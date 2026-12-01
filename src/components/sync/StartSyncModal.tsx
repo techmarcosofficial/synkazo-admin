@@ -7,6 +7,7 @@ import StatusBadge from '@/components/shared/StatusBadge';
 import LimitSyncModal from '@/components/sync/LimitSyncModal';
 import RunConfirmModal from '@/components/sync/RunConfirmModal';
 import SyncAllTab from '@/components/sync/SyncAllTab';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -85,13 +86,14 @@ function ManualSyncContent({
       {!job?.isEnabled && !isLimitRunningOrDone && (
         <Alert className="border-primary/30 bg-primary/5 text-foreground px-3 py-2">
           <Info className="text-primary size-4 shrink-0" />
-          <AlertDescription className="text-xs">
+          <AlertDescription className="flex items-center gap-1.5 text-xs">
             <strong className="text-foreground font-semibold">
-              Automatic activation on sync:
-            </strong>{' '}
-            This sync job is currently inactive. Starting this sync will
-            automatically activate the job so records can sync between your
-            platforms.
+              Starting this sync activates the job
+            </strong>
+            <InfoTip>
+              This sync job is currently inactive. Starting the sync activates
+              it automatically so records can move between your platforms.
+            </InfoTip>
           </AlertDescription>
         </Alert>
       )}

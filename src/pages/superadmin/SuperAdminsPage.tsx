@@ -238,13 +238,13 @@ export default function SuperAdminsPage() {
           disabled={cannotDeactivate}
           title={
             row.id === currentUser?.id
-              ? 'You cannot deactivate your own account'
+              ? 'You cannot delete your own account'
               : activeCount <= 1
                 ? 'At least one active super admin is required'
                 : undefined
           }
         >
-          <ShieldAlert className="size-3.5" aria-hidden /> Deactivate
+          <ShieldAlert className="size-3.5" aria-hidden /> Delete
         </Button>
       ) : (
         <Button
@@ -252,7 +252,7 @@ export default function SuperAdminsPage() {
           variant="outline"
           onClick={() => setReactivateTarget(row)}
         >
-          Reactivate
+          Restore
         </Button>
       ),
     };
@@ -377,18 +377,18 @@ export default function SuperAdminsPage() {
       <LifecycleConfirmDialog
         open={deactivateTarget !== null}
         onOpenChange={(o) => (o ? undefined : setDeactivateTarget(null))}
-        title="Deactivate super admin"
+        title="Delete super admin"
         description={
           deactivateTarget
-            ? `Deactivates ${deactivateTarget.email}. The last active super admin is blocked server-side.`
-            : 'Deactivate super admin'
+            ? `Removes ${deactivateTarget.email}. The last active super admin is blocked server-side.`
+            : 'Delete super admin'
         }
-        actionLabel="Deactivate"
+        actionLabel="Delete"
         tone="danger"
         organisationName={deactivateTarget?.email ?? ''}
         requiresNameConfirm={true}
         minReasonLength={10}
-        reasonPlaceholder="Why is this super admin being deactivated?"
+        reasonPlaceholder="Why is this super admin being deleted?"
         isSubmitting={deactivateMutation.isPending}
         errorMessage={
           deactivateMutation.isError
@@ -405,7 +405,7 @@ export default function SuperAdminsPage() {
             },
             {
               onSuccess: () => {
-                showToast.success('Super admin deactivated.');
+                showToast.success('Super admin deleted.');
                 setDeactivateTarget(null);
               },
             },
@@ -416,18 +416,18 @@ export default function SuperAdminsPage() {
       <LifecycleConfirmDialog
         open={reactivateTarget !== null}
         onOpenChange={(o) => (o ? undefined : setReactivateTarget(null))}
-        title="Reactivate super admin"
+        title="Restore super admin"
         description={
           reactivateTarget
             ? `Restores super-admin access for ${reactivateTarget.email}.`
-            : 'Reactivate super admin'
+            : 'Restore super admin'
         }
-        actionLabel="Reactivate"
+        actionLabel="Restore"
         tone="warning"
         organisationName=""
         requiresNameConfirm={false}
         minReasonLength={10}
-        reasonPlaceholder="Why is this super admin being reactivated?"
+        reasonPlaceholder="Why is this super admin being restored?"
         isSubmitting={reactivateMutation.isPending}
         errorMessage={
           reactivateMutation.isError
@@ -444,7 +444,7 @@ export default function SuperAdminsPage() {
             },
             {
               onSuccess: () => {
-                showToast.success('Super admin reactivated.');
+                showToast.success('Super admin restored.');
                 setReactivateTarget(null);
               },
             },

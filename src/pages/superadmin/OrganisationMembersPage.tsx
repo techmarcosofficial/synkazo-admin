@@ -594,12 +594,12 @@ export default function OrganisationMembersPage() {
                                   {member.isActive ? (
                                     <>
                                       <UserX className="size-4" />
-                                      Deactivate member
+                                      Delete member
                                     </>
                                   ) : (
                                     <>
                                       <UserCheck className="size-4" />
-                                      Reactivate member
+                                      Restore member
                                     </>
                                   )}
                                 </DropdownMenuItem>
@@ -687,18 +687,18 @@ export default function OrganisationMembersPage() {
       <LifecycleConfirmDialog
         open={deactivateMember !== null}
         onOpenChange={(o) => (o ? undefined : setDeactivateMember(null))}
-        title="Deactivate member"
+        title="Delete member"
         description={
           deactivateMember
-            ? `Blocks ${deactivateMember.email} from signing in. Owner + last-active-admin are protected server-side.`
+            ? `Removes ${deactivateMember.email} from the organisation. Owner + last-active-admin are protected server-side.`
             : ''
         }
-        actionLabel="Deactivate"
+        actionLabel="Delete"
         tone="danger"
         organisationName={deactivateMember?.email ?? ''}
         requiresNameConfirm={true}
         minReasonLength={10}
-        reasonPlaceholder="Why is this member being deactivated?"
+        reasonPlaceholder="Why is this member being deleted?"
         isSubmitting={deactivateMemberMutation.isPending}
         errorMessage={
           deactivateMemberMutation.isError
@@ -715,7 +715,7 @@ export default function OrganisationMembersPage() {
             },
             {
               onSuccess: () => {
-                showToast.success('Member deactivated.');
+                showToast.success('Member deleted.');
                 setDeactivateMember(null);
               },
             },
@@ -726,18 +726,18 @@ export default function OrganisationMembersPage() {
       <LifecycleConfirmDialog
         open={reactivateMember !== null}
         onOpenChange={(o) => (o ? undefined : setReactivateMember(null))}
-        title="Reactivate member"
+        title="Restore member"
         description={
           reactivateMember
             ? `Restores sign-in for ${reactivateMember.email}.`
             : ''
         }
-        actionLabel="Reactivate"
+        actionLabel="Restore"
         tone="warning"
         organisationName=""
         requiresNameConfirm={false}
         minReasonLength={10}
-        reasonPlaceholder="Why is this member being reactivated?"
+        reasonPlaceholder="Why is this member being restored?"
         isSubmitting={reactivateMemberMutation.isPending}
         errorMessage={
           reactivateMemberMutation.isError
@@ -754,7 +754,7 @@ export default function OrganisationMembersPage() {
             },
             {
               onSuccess: () => {
-                showToast.success('Member reactivated.');
+                showToast.success('Member restored.');
                 setReactivateMember(null);
               },
             },

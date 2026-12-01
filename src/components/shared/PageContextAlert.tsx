@@ -14,6 +14,7 @@ import {
   AlertTitle,
 } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import InfoTip from '@/components/shared/InfoTip';
 import { cn } from '@/lib/utils';
 import { useAlertDismissStore } from '@/stores/useAlertDismissStore';
 
@@ -119,11 +120,17 @@ export default function PageContextAlert({
 
       {/* Content */}
       <div className="min-w-0">
-        <AlertTitle className="text-xs leading-4 font-semibold">
-          {title}
+        <AlertTitle className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs leading-4 font-semibold">
+          <span className="min-w-0">{title}</span>
+          {/* A plain-text description is explanation, so it collapses into the
+              tip and the alert stays one line. A node may carry links or a
+              checklist the reader has to click, so it stays visible. */}
+          {typeof description === 'string' && (
+            <InfoTip>{description}</InfoTip>
+          )}
         </AlertTitle>
 
-        {description && (
+        {description && typeof description !== 'string' && (
           <AlertDescription className="mt-0.5 text-xs leading-4">
             {description}
           </AlertDescription>

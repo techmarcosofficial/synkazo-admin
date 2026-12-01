@@ -6,6 +6,7 @@ import PlatformObjectSelector, {
 } from '../PlatformObjectSelector';
 
 import HeadingPair from '@/components/shared/HeadingPair';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -342,12 +343,16 @@ export default function JobDetailsStep({
                           {recipe.badge}
                         </Badge>
                       )}
+                      {recipe.description && (
+                        <>
+                          <InfoTip as="span">{recipe.description}</InfoTip>
+                          {/* The row is itself a button, so the tip's trigger
+                              is a plain span; this keeps the description in
+                              the row's accessible name. */}
+                          <span className="sr-only">{recipe.description}</span>
+                        </>
+                      )}
                     </span>
-                    {recipe.description && (
-                      <span className="text-muted-foreground mt-0.5 block truncate text-xs">
-                        {recipe.description}
-                      </span>
-                    )}
                   </span>
                   <span
                     className={cn(

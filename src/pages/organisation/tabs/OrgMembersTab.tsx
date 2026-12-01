@@ -317,8 +317,8 @@ export default function OrgMembersTab() {
                                 Edit Permissions
                               </Button>
                             )}
-                            {/* Deactivating yourself would lock you out mid-session,
-                                and a super_admin is never deactivated from here. */}
+                            {/* Deleting yourself would lock you out mid-session,
+                                and a super_admin is never deleted from here. */}
                             {!isCurrent && rawRole !== 'super_admin' && (
                               <Button
                                 variant="outline"
@@ -331,7 +331,7 @@ export default function OrgMembersTab() {
                                 disabled={m.id === ownerId}
                                 title={
                                   m.id === ownerId
-                                    ? 'Cannot deactivate organisation owner'
+                                    ? 'Cannot delete organisation owner'
                                     : undefined
                                 }
                                 onClick={() =>
@@ -339,8 +339,8 @@ export default function OrgMembersTab() {
                                 }
                               >
                                 {m.isActive === false
-                                  ? 'Reactivate'
-                                  : 'Deactivate'}
+                                  ? 'Restore'
+                                  : 'Delete'}
                               </Button>
                             )}
                           </div>

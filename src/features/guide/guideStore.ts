@@ -67,7 +67,10 @@ interface GuideState {
   /** Session-only: the unfinished step, as last computed by a guided page. */
   currentStep: GuideStepId | null;
 
-  bindUser: (userId: string) => void;
+  bindUser: (
+    userId: string,
+    serverState?: { status: GuideStatus; projectId: string | null; jobId: string | null },
+  ) => void;
   start: () => void;
   finish: () => void;
   setProject: (projectId: string | null) => void;
@@ -91,12 +94,19 @@ export const useGuideStore = create<GuideState>()(
       spots: [],
       currentStep: null,
 
-      bindUser: (userId) =>
-        set((s) =>
-          s.userId === userId
-            ? s
-            : { userId, status: 'idle', projectId: null, jobId: null },
-        ),
+      bindUser: (userId, serverState) =>
+        set((s) => {
+          if (s.userId === userId) return s;
+          if (serverState) {
+            return {
+              userId,
+              status: serverState.status,
+              projectId: serverState.projectId,
+              jobId: serverState.jobId,
+            };
+          }
+          return { userId, status: 'idle', projectId: null, jobId: null };
+        }),
       start: () => set({ status: 'active', collapsed: {} }),
       finish: () => set({ status: 'done', spots: [] }),
       setProject: (projectId) => set({ projectId, jobId: null }),

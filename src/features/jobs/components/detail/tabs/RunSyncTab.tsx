@@ -62,7 +62,10 @@ export default function RunSyncTab() {
       )}
 
       {canRunJob && (
-        <div className="bg-card border-border/60 overflow-hidden rounded-3xl border">
+        <div
+          className="bg-card border-border/60 overflow-hidden rounded-3xl border"
+          data-guide="test-results"
+        >
           <StartSyncModal
             embedded
             projectId={projectId}

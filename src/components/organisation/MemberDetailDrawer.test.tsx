@@ -282,28 +282,28 @@ describe('MemberDetailDrawer', () => {
     expect(screen.getByText('Run Jobs')).toBeInTheDocument();
   });
 
-  it('handles inline deactivation with optional reason input', async () => {
+  it('handles inline deletion with optional reason input', async () => {
     renderDrawer();
 
-    const deactivateBtn = screen.getByRole('button', { name: /Deactivate/i });
-    expect(deactivateBtn).toBeInTheDocument();
+    const deleteBtn = screen.getByRole('button', { name: /Delete/i });
+    expect(deleteBtn).toBeInTheDocument();
 
-    await userEvent.click(deactivateBtn);
+    await userEvent.click(deleteBtn);
 
     // Shows inline confirmation banner with reason field
-    expect(screen.getByText(/Deactivate John Doe\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Delete John Doe\?/i)).toBeInTheDocument();
     const reasonInput = screen.getByPlaceholderText(/Employee offboarding/i);
     expect(reasonInput).toBeInTheDocument();
 
     await userEvent.type(reasonInput, 'Contract ended');
 
     expect(
-      screen.getByRole('button', { name: /Confirm Deactivate/i }),
+      screen.getByRole('button', { name: /Confirm Delete/i }),
     ).toBeInTheDocument();
 
-    // Confirm inline deactivation
+    // Confirm inline deletion
     await userEvent.click(
-      screen.getByRole('button', { name: /Confirm Deactivate/i }),
+      screen.getByRole('button', { name: /Confirm Delete/i }),
     );
 
     expect(mockMutateAsync).toHaveBeenCalledWith({

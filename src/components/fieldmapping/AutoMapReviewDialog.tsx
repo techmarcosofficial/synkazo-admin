@@ -473,21 +473,18 @@ export default function AutoMapReviewDialog({
 
                         {/* Match Quality & Actions */}
                         <div className="border-border/40 flex items-center justify-between gap-3 border-t pt-2 shrink-0 sm:border-t-0 sm:pt-0">
-                          <div className="flex items-center gap-1.5 text-xs">
-                            <Badge
-                              variant="secondary"
-                              size="xs"
-                              className="font-mono font-bold"
-                            >
-                              {r.score}%
-                            </Badge>
-                            <span
-                              className="text-muted-foreground max-w-32 truncate text-[11px] sm:max-w-40"
-                              title={r.reason}
-                            >
-                              · {r.reason}
-                            </span>
-                          </div>
+                          {/* The how-it-matched wording is deliberately not shown:
+                              it repeats for nearly every row and the footnote
+                              already states the matching rules. It stays as a
+                              title so the detail is still reachable on hover. */}
+                          <Badge
+                            variant="secondary"
+                            size="xs"
+                            className="w-12 shrink-0 justify-center font-mono font-bold tabular-nums"
+                            title={r.reason}
+                          >
+                            {r.score}%
+                          </Badge>
 
                           {state.status === 'accepted' ? (
                             <div className="flex shrink-0 gap-1.5">
@@ -623,7 +620,7 @@ export default function AutoMapReviewDialog({
                     {preview.matched.map((m) => (
                       <div
                         key={m.source.key}
-                        className="hover:bg-muted/20 flex items-center gap-3 px-4 py-2 text-xs transition-colors"
+                        className="hover:bg-muted/20 flex items-center gap-4 px-4 py-2.5 text-xs transition-colors"
                       >
                         <div className="min-w-0 flex-1 truncate">
                           <span className="text-foreground font-semibold">
@@ -642,16 +639,11 @@ export default function AutoMapReviewDialog({
                             ({m.dest.key})
                           </span>
                         </div>
-                        <span
-                          className="text-muted-foreground w-28 shrink-0 truncate text-right text-[11px]"
-                          title={m.reason}
-                        >
-                          {m.reason}
-                        </span>
                         <Badge
                           variant="secondary"
                           size="xs"
-                          className="w-12 shrink-0 justify-center font-mono font-bold"
+                          className="w-12 shrink-0 justify-center font-mono font-bold tabular-nums"
+                          title={m.reason}
                         >
                           {m.score}%
                         </Badge>

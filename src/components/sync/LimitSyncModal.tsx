@@ -16,6 +16,7 @@ import { jobsApi, type SyncRunDirection } from '@/api/jobs';
 import { syncLogsApi } from '@/api/syncLogs';
 import UpgradeRequiredDialog from '@/components/shared/UpgradeRequiredDialog';
 import SyncRunProgress from '@/components/sync/SyncRunProgress';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -637,17 +638,17 @@ export default function LimitSyncModal({
 
               <Alert className="bg-primary/5 border-primary/20 px-3 py-2">
                 <Info className="text-primary size-4 shrink-0" />
-                <AlertDescription className="space-y-0.5 text-xs [&_p:not(:last-child)]:mb-0">
-                  <p className="text-foreground font-semibold">
+                <AlertDescription className="flex items-center gap-1.5 text-xs">
+                  <span className="text-foreground font-semibold">
                     {isSandboxTest
                       ? 'Test Run (Recommended)'
                       : 'About Limited Runs'}
-                  </p>
-                  <p>
+                  </span>
+                  <InfoTip>
                     {isSandboxTest
                       ? 'Run a small sample through your field mappings. This adds or updates records in your Test destination and won’t change where your regular sync is up to.'
                       : `Process a controlled subset using this job's existing sync rules. This adds or updates records in ${destinationLabel} and won’t change where your regular sync is up to.`}
-                  </p>
+                  </InfoTip>
                 </AlertDescription>
               </Alert>
 

@@ -173,6 +173,7 @@ export default function CreateOrganisationProjectDialog({
                   stackOnMobile
                   sourceValue={source}
                   destValue="hubspot"
+                  syncMode={mode ?? ''}
                   platforms={options}
                   sourcePlatforms={sources}
                   destPlatforms={destinations}

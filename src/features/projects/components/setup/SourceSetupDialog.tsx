@@ -112,6 +112,7 @@ export default function SourceSetupDialog() {
         <PlatformPairField
           sourceValue={source}
           destValue="hubspot"
+          syncMode={syncMode}
           platforms={platformOptions}
           sourcePlatforms={sourcePlatformOptions}
           destPlatforms={destPlatformOptions}

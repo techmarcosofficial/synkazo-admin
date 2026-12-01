@@ -15,3 +15,18 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     }),
   });
 }
+
+// jsdom ships no ResizeObserver. Radix's popper layer (tooltips, selects,
+// dropdowns) measures its trigger with it, so any component rendering one
+// crashes without this stub.
+if (typeof window !== 'undefined' && !window.ResizeObserver) {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  window.ResizeObserver =
+    ResizeObserverStub as unknown as typeof window.ResizeObserver;
+  globalThis.ResizeObserver =
+    ResizeObserverStub as unknown as typeof globalThis.ResizeObserver;
+}

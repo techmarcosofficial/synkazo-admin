@@ -80,8 +80,6 @@ export default function ConfirmDialog() {
   const meta = VARIANT_META[variant];
   const Icon = meta.icon;
 
-  // Local state for the "type DELETE to confirm" gate. Reset whenever the
-  // dialog opens or the required word changes.
   const [typed, setTyped] = useState('');
   useEffect(() => {
     setTyped('');

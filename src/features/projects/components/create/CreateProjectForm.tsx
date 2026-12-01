@@ -188,6 +188,7 @@ const CreateProjectForm = forwardRef<
         compact
         sourceValue={sourcePlatformId}
         destValue={destPlatformId}
+        syncMode={syncMode ?? ''}
         platforms={platformOptions}
         sourcePlatforms={sourcePlatformOptions}
         destPlatforms={destPlatformOptions}

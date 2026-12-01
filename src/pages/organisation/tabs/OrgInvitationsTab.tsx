@@ -484,8 +484,8 @@ export default function OrgInvitationsTab() {
                                     }
                                   >
                                     {member.isActive === false
-                                      ? 'Reactivate'
-                                      : 'Deactivate'}
+                                      ? 'Restore'
+                                      : 'Delete'}
                                   </Button>
                                 )}
                               </>
