@@ -53,6 +53,7 @@ import {
 } from '../ui/select';
 
 import IdentifierHelp from './IdentifierHelp';
+import InfoTip from '@/components/shared/InfoTip';
 import AutoMapReviewDialog, {
   type AutoMapPreview,
   type AutoMapPreviewRow,
@@ -1357,7 +1358,11 @@ export default function FieldMappingCanvas({
       if (issue === 'cast' && destRules.length > 0) return [];
       if (
         issue === 'value_map' &&
-        destRules.some((r) => r.type === 'value_map')
+        destRules.some(
+          (r) =>
+            r.type === 'value_map' &&
+            Object.keys((r as { map?: Record<string, string> }).map || {}).length > 0,
+        )
       )
         return [];
       return [{ mapping: m, destKey: dk, destField: df, issue, sourceType }];
@@ -2441,24 +2446,6 @@ export default function FieldMappingCanvas({
               </span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={mappings.length === 0}
-            onClick={() =>
-              confirm({
-                variant: 'danger',
-                title: 'Clear all mappings?',
-                description:
-                  "This removes every field mapping below. This can't be undone.",
-                confirmLabel: 'Clear all',
-                onConfirm: () => onMappingsChange([]),
-              })
-            }
-            className="text-destructive focus:text-destructive focus:bg-destructive/10 cursor-pointer gap-2 text-xs"
-          >
-            <Trash2 className="size-3.5" />
-            <span>Clear all mappings</span>
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -2901,9 +2888,9 @@ export default function FieldMappingCanvas({
                   </Droppable>
                 </DragDropContext>
               ) : (
-                <span className="text-muted-foreground shrink-0 text-xs italic">
-                  No identifiers selected
-                </span>
+                /* The empty "Choose identifier" select beside this already
+                   says there is nothing picked yet. */
+                null
               )}
 
               <Select
@@ -3123,6 +3110,27 @@ export default function FieldMappingCanvas({
                   />
                 )}
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={mappings.length === 0}
+                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 ml-auto shrink-0 gap-1.5 text-xs"
+                aria-label="Clear all mappings"
+                onClick={() =>
+                  confirm({
+                    variant: 'danger',
+                    title: 'Clear all mappings?',
+                    description:
+                      "This removes every field mapping below. This can't be undone.",
+                    confirmLabel: 'Clear all',
+                    onConfirm: () => onMappingsChange([]),
+                  })
+                }
+              >
+                <Trash2 className="size-3.5" />
+                <span className="hidden sm:inline">Clear all mappings</span>
+                <span className="sm:hidden">Clear all</span>
+              </Button>
             </div>
 
             {showComposer && (
@@ -3153,11 +3161,11 @@ export default function FieldMappingCanvas({
                     Auto-mapped {autoMapBanner.count} field
                     {autoMapBanner.count !== 1 ? 's' : ''}.
                   </span>
-                  <span className="text-muted-foreground hidden sm:inline">
+                  <InfoTip>
                     {autoMapBanner.previousCount > 0
                       ? `Your ${autoMapBanner.previousCount} previous mapping${autoMapBanner.previousCount !== 1 ? 's were' : ' was'} untouched.`
                       : 'Added as new mappings.'}
-                  </span>
+                  </InfoTip>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
@@ -3293,10 +3301,11 @@ export default function FieldMappingCanvas({
                                         : 'Recommendation'}
                                     </span>
                                   </Badge>
+                                  {/* The paragraph of explanation moved behind
+                                      the tip: with several issues listed it was
+                                      a wall of text above the mapping table. */}
+                                  <InfoTip>{n.why || n.note}</InfoTip>
                                 </div>
-                                <p className="text-muted-foreground max-w-3xl text-xs leading-relaxed">
-                                  {n.why || n.note}
-                                </p>
                               </div>
                             </TableCell>
                             <TableCell className="py-2.5 pr-4 text-right align-middle">
@@ -3309,35 +3318,6 @@ export default function FieldMappingCanvas({
                                     onClick={() => {
                                       if (canUseTransforms) {
                                         if (n.sourceField) {
-                                          const existing = mappings.find(
-                                            (item) =>
-                                              item.sourceField ===
-                                              n.sourceField,
-                                          );
-                                          const existingRules = (existing
-                                            ?.destRules?.[n.destKey] ??
-                                            []) as Rule[];
-                                          if (
-                                            !existingRules.some(
-                                              (r) =>
-                                                r.type === 'value_map' ||
-                                                r.type === 'value_mapping',
-                                            )
-                                          ) {
-                                            saveRules(
-                                              n.sourceField,
-                                              n.destKey,
-                                              [
-                                                ...existingRules,
-                                                {
-                                                  type: 'value_map',
-                                                  enabled: true,
-                                                  map: {},
-                                                  fallback: '',
-                                                },
-                                              ],
-                                            );
-                                          }
                                           openSettingsDrawer(
                                             n.sourceField,
                                             n.destKey,
@@ -3500,12 +3480,12 @@ export default function FieldMappingCanvas({
                       <TableHead className="text-foreground/80 dark:text-foreground/75 w-[34%] px-2 py-3 text-xs font-semibold">
                         Destination field
                       </TableHead>
-                      <TableHead className="text-foreground/80 dark:text-foreground/75 w-32 px-2 py-3 text-xs font-semibold">
+                      <TableHead className="text-foreground/80 dark:text-foreground/75 w-16 px-2 py-3 text-center text-xs font-semibold">
                         <span
                           className="inline-flex items-center gap-1"
                           data-guide="identifier-column"
                         >
-                          Identifier
+                          Key
                           <IdentifierHelp />
                         </span>
                       </TableHead>
@@ -3641,13 +3621,17 @@ export default function FieldMappingCanvas({
                                           )}
                                       </span>
                                       {isAutoMapped ? (
+                                        /* Icon only: the word repeats on every
+                                           auto-mapped row and crowds the field
+                                           name. The label lives on hover. */
                                         <Badge
                                           variant="secondary"
                                           size="xs"
-                                          className="bg-success/10 text-success gap-1 border-0 font-medium"
+                                          className="bg-success/10 text-success size-4 shrink-0 justify-center border-0 p-0"
+                                          title="Auto-mapped"
+                                          aria-label="Auto-mapped"
                                         >
                                           <Sparkles className="text-success size-2.5 shrink-0" />
-                                          <span>Auto-mapped</span>
                                         </Badge>
                                       ) : isNewlyAdded ? (
                                         <Badge
@@ -3812,41 +3796,41 @@ export default function FieldMappingCanvas({
                             )}
                           </TableCell>
 
-                          {/* Column 4: Identifier */}
-                          <TableCell className="w-32 px-2 py-2 align-middle">
+                          {/* Column 4: Identifier — the key alone carries the
+                              meaning, so the column stays narrow and the words
+                              are on hover. */}
+                          <TableCell className="w-16 px-2 py-2 text-center align-middle">
                             {!isEditing &&
                               (isMatch ? (
-                                <Badge
-                                  variant="secondary"
-                                  size="xs"
-                                  className="bg-primary/10 text-primary hover:bg-primary/20 shrink-0 cursor-pointer gap-1.5 border-0 font-medium"
+                                <button
+                                  type="button"
+                                  className="bg-primary/10 text-primary hover:bg-primary/20 inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-semibold transition-colors"
                                   onClick={() => toggleMatch(m.sourceField, dk)}
+                                  aria-label="Identifier — click to unset"
                                   title={
                                     isNewlySetIdentifier
                                       ? 'Identifier (will move to top on save) — click to unset'
                                       : 'Identifier (click to unset)'
                                   }
                                 >
-                                  <KeyRound className="text-primary size-3 shrink-0" />
-                                  <span>
-                                    Identifier
-                                    {matchMode === 'or' &&
-                                      m.matchOrder != null &&
-                                      ` #${m.matchOrder}`}
-                                  </span>
-                                </Badge>
+                                  <KeyRound className="size-3.5 shrink-0" />
+                                  {matchMode === 'or' &&
+                                    m.matchOrder != null && (
+                                      <span>{m.matchOrder}</span>
+                                    )}
+                                </button>
                               ) : (
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
-                                  className="text-muted-foreground hover:text-primary hover:bg-primary/10 border-border/70 hover:border-primary/40 h-7.5 shrink-0 cursor-pointer gap-1.5 rounded-lg border border-dashed px-2 text-xs font-medium opacity-0 transition-opacity group-hover/row:opacity-100"
+                                  size="icon-sm"
+                                  className="text-muted-foreground hover:text-primary hover:bg-primary/10 border-border/70 hover:border-primary/40 size-7 shrink-0 cursor-pointer rounded-lg border border-dashed opacity-0 transition-opacity group-hover/row:opacity-100"
                                   onClick={() => toggleMatch(m.sourceField, dk)}
                                   data-guide="set-identifier"
+                                  aria-label="Set as identifier"
                                   title="Set as identifier (will move to top on save)"
                                 >
                                   <KeyRound className="size-3.5" />
-                                  Set Identifier
                                 </Button>
                               ))}
                           </TableCell>
@@ -3911,26 +3895,6 @@ export default function FieldMappingCanvas({
                                         primaryIssue.actionType === 'value_map'
                                       ) {
                                         if (canUseTransforms) {
-                                          const existingRules = (m.destRules?.[
-                                            dk
-                                          ] ?? []) as Rule[];
-                                          if (
-                                            !existingRules.some(
-                                              (r) =>
-                                                r.type === 'value_map' ||
-                                                r.type === 'value_mapping',
-                                            )
-                                          ) {
-                                            saveRules(m.sourceField, dk, [
-                                              ...existingRules,
-                                              {
-                                                type: 'value_map',
-                                                enabled: true,
-                                                map: {},
-                                                fallback: '',
-                                              },
-                                            ]);
-                                          }
                                           openSettingsDrawer(
                                             m.sourceField,
                                             dk,
