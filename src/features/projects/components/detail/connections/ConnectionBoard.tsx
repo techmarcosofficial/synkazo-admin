@@ -690,11 +690,6 @@ export default function ConnectionBoard({
               ? setTestingSource
               : setTestingDest
           }
-          onInviteTeammate={
-            audience === 'tenant'
-              ? () => navigate('/organization/members?invite=1')
-              : undefined
-          }
           initialError={readVerificationError(projectId, activeConn)}
           willCompleteBoth={false}
         />

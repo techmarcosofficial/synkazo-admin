@@ -1,6 +1,7 @@
 export type ProjectSettingsSectionId =
   | 'general'
   | 'associations'
+  | 'hubspot-object'
   | 'environments'
   | 'activity';
 
@@ -32,6 +33,12 @@ export const PROJECT_SETTINGS_SECTION_DEFS: ProjectSettingsSectionDef[] = [
     label: 'Associations',
     description: 'Create and monitor relationships between synced records.',
     requires: { connections: true, jobs: true },
+  },
+  {
+    id: 'hubspot-object',
+    label: 'HubSpot Object',
+    description: 'Create custom objects and view their property schemas.',
+    requires: { connections: true, jobs: false },
   },
   {
     id: 'environments',

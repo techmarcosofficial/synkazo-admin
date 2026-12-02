@@ -1,5 +1,6 @@
 import {
   Activity,
+  Boxes,
   Layers3,
   Link2,
   Lock,
@@ -31,6 +32,7 @@ import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import type { ProjectEnvironment } from '@/types';
 
 const AssociationsSection = lazy(() => import('./AssociationsTab'));
+const ObjectsPropertiesSection = lazy(() => import('./ObjectsPropertiesTab'));
 const EnvironmentsSection = lazy(() => import('./EnvironmentSyncTab'));
 const ActivitySection = lazy(() => import('./ActivityTab'));
 
@@ -40,6 +42,7 @@ const SECTION_ICONS: Record<
 > = {
   general: Settings2,
   associations: Link2,
+  'hubspot-object': Boxes,
   environments: Layers3,
   activity: Activity,
 };
@@ -98,6 +101,7 @@ function SectionContent({
     return <GeneralSection environmentsHref={environmentsHref} />;
   }
   if (id === 'associations') return <AssociationsSection />;
+  if (id === 'hubspot-object') return <ObjectsPropertiesSection />;
   if (id === 'activity') return <ActivitySection />;
   return <EnvironmentsSection />;
 }
@@ -199,6 +203,7 @@ export default function SettingsTab() {
       />
 
       {activeSection.id === 'associations' ||
+      activeSection.id === 'hubspot-object' ||
       activeSection.id === 'activity' ? (
         <section
           className="min-w-0"

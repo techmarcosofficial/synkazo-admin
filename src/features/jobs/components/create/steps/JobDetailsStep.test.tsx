@@ -62,9 +62,6 @@ describe('JobDetailsStep Recipes', () => {
         { id: 'deals', label: 'Deals' },
       ],
     },
-    customSourceObjects: [],
-    customDestObjects: [],
-    onAddCustomObject: vi.fn(),
     projectId: 'proj-1',
   };
 

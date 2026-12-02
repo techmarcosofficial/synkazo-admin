@@ -56,6 +56,8 @@ export interface AutoMapPreview {
 interface AutoMapReviewDialogProps {
   preview: AutoMapPreview;
   destFields: FieldDef[];
+  sourceLabel?: string;
+  destLabel?: string;
   onCancel: () => void;
   onApply: (rows: { source: MatchableField; dest: MatchableField }[]) => void;
 }
@@ -65,6 +67,8 @@ type FilterView = 'all' | 'review' | 'matched' | 'unmatched';
 export default function AutoMapReviewDialog({
   preview,
   destFields,
+  sourceLabel = 'Source',
+  destLabel = 'Destination',
   onCancel,
   onApply,
 }: AutoMapReviewDialogProps) {
@@ -307,6 +311,22 @@ export default function AutoMapReviewDialog({
                 </div>
               </div>
             )}
+
+            {/* Column Headers */}
+            <div className="flex items-center gap-3 px-4 pb-0">
+              <div className="min-w-0 flex-1">
+                <span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+                  {sourceLabel}
+                </span>
+              </div>
+              <ArrowRight className="size-4 shrink-0 invisible" />
+              <div className="min-w-0 flex-1">
+                <span className="text-muted-foreground text-[11px] font-semibold uppercase tracking-wider">
+                  {destLabel}
+                </span>
+              </div>
+              <div className="w-[140px] shrink-0" />
+            </div>
 
             {/* Section 1: Review Suggestions (Flattened High-Density List) */}
             {showReview && (

@@ -4182,6 +4182,8 @@ export default function FieldMappingCanvas({
         <AutoMapReviewDialog
           preview={autoMapPreview}
           destFields={destFields}
+          sourceLabel={PLATFORM_LABEL[sourcePlatform] ?? sourcePlatform}
+          destLabel={PLATFORM_LABEL[destPlatform] ?? destPlatform}
           onCancel={() => setAutoMapPreview(null)}
           onApply={applyAutoMap}
         />
