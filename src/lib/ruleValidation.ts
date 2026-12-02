@@ -48,6 +48,18 @@ export function validateRule(rule: Rule): string[] {
       missing.push('thenAction');
     return missing;
   }
+  if (rule.type === 'value_map' && rule.passThrough === true) {
+    const entries = Object.entries(rule.map ?? {});
+    if (
+      entries.some(
+        ([source, destination]) =>
+          source.trim() === '' || typeof destination !== 'string',
+      )
+    ) {
+      return ['map'];
+    }
+    return [];
+  }
   return (REQUIRED_RULE_PARAMS[rule.type] ?? []).filter((param) => {
     if (param === 'map') {
       const entries = Object.entries(rule.map ?? {});

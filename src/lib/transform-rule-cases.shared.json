@@ -1072,6 +1072,35 @@
     "expect": "open"
   },
   {
+    "name": "value_map passThrough with empty map",
+    "input": "Commercial Roof Construction",
+    "rules": [
+      {
+        "type": "value_map",
+        "passThrough": true,
+        "map": {},
+        "fallback": ""
+      }
+    ],
+    "expect": "Commercial Roof Construction"
+  },
+  {
+    "name": "value_map passThrough ignores stale blank entry and keeps explicit override",
+    "input": "test",
+    "rules": [
+      {
+        "type": "value_map",
+        "passThrough": true,
+        "map": {
+          "test": "Internal Ops",
+          "Commercial Roof Construction": ""
+        },
+        "fallback": "default"
+      }
+    ],
+    "expect": "Internal Ops"
+  },
+  {
     "name": "value_mapping normalized",
     "input": " balance_due ",
     "rules": [

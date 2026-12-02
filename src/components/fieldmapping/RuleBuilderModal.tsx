@@ -87,6 +87,7 @@ import {
   validateRule,
   validateRules,
 } from '@/lib/ruleValidation';
+import { ValueMapPassThroughToggle } from './RuleCardParts';
 import type { FieldMapping } from '@/types';
 
 const NUMERIC_VALUE_RULES = new Set([
@@ -212,8 +213,9 @@ function ValueMapEditor({
       </p>
       {entries.length === 0 && (
         <p className="text-muted-foreground text-xs">
-          No values mapped yet — add one for each source value this field can
-          hold.
+          {rule.passThrough
+            ? 'Unmapped values will pass through as-is. Add pairs below only to rename specific values.'
+            : 'No values mapped yet — add one for each source value this field can hold.'}
         </p>
       )}
       {entries.map(([from, to], i) => (
@@ -534,7 +536,21 @@ function ActiveRule({
         </div>
       </div>
 
-      {hasParams && isEnabled && (
+      {isValueMap && isEnabled && (
+        <ValueMapPassThroughToggle
+          paddingClass="px-12 pb-2.5"
+          checked={rule.passThrough === true}
+          onCheckedChange={(checked) =>
+            onUpdate(index, {
+              ...rule,
+              passThrough: checked,
+              ...(checked ? { fallback: '' } : {}),
+            })
+          }
+        />
+      )}
+
+      {hasParams && isEnabled && !(isValueMap && rule.passThrough === true) && (
         <div className="grid gap-2 px-12 pb-2.5 sm:grid-cols-2">
           {(isValueMap ? ['fallback'] : inlineParams).map((p) => {
             const isRequired = (REQUIRED_RULE_PARAMS[rule.type] || []).includes(

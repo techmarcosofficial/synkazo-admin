@@ -363,3 +363,39 @@ export function StepResult({ step }: { step?: PipelineStep }) {
     </div>
   );
 }
+
+/** Checkbox toggle for sending unmapped values verbatim & auto-creating HubSpot options. */
+export function ValueMapPassThroughToggle({
+  checked,
+  onCheckedChange,
+  paddingClass = 'px-8 pb-2.5',
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  paddingClass?: string;
+}) {
+  return (
+    <div className={paddingClass}>
+      <label
+        className="border-border/70 bg-muted/30 flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 text-xs"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Checkbox
+          checked={checked}
+          onCheckedChange={(state) => onCheckedChange(state === true)}
+          className="mt-0.5"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="text-foreground font-medium">
+            Pass source values as-is & auto-create missing HubSpot options
+          </span>
+          <span className="text-muted-foreground text-[11px] leading-4">
+            Unmapped source values are sent verbatim instead of falling back, and
+            Synkazo will try adding missing options to the HubSpot dropdown before
+            writing.
+          </span>
+        </span>
+      </label>
+    </div>
+  );
+}

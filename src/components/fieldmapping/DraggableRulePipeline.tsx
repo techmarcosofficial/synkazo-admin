@@ -38,6 +38,7 @@ import {
   LegacyConditionNotice,
   RuleParamInput,
   StepResult,
+  ValueMapPassThroughToggle,
   convertLegacyCondition,
   isLegacyCondition,
 } from './RuleCardParts';
@@ -126,7 +127,9 @@ function ValueMapEditor({
       </p>
       {entries.length === 0 && (
         <p className="text-muted-foreground text-xs">
-          No values mapped yet. Add a rule for each source value to convert.
+          {rule.passThrough
+            ? 'Unmapped values will pass through as-is. Add pairs below only to rename specific values.'
+            : 'No values mapped yet. Add a rule for each source value to convert.'}
         </p>
       )}
       {entries.map(([from, to], i) => (
@@ -448,7 +451,24 @@ function ActiveRuleCard({
         />
       )}
 
-      {hasParams && isEnabled && !isLegacy && !isCondition && (
+      {isValueMap && isEnabled && !isLegacy && (
+        <ValueMapPassThroughToggle
+          checked={rule.passThrough === true}
+          onCheckedChange={(checked) =>
+            onUpdate(index, {
+              ...rule,
+              passThrough: checked,
+              ...(checked ? { fallback: '' } : {}),
+            })
+          }
+        />
+      )}
+
+      {hasParams &&
+        isEnabled &&
+        !isLegacy &&
+        !isCondition &&
+        !(isValueMap && rule.passThrough === true) && (
         <div className="grid gap-x-3 gap-y-2 px-8 pt-1 pb-2.5 sm:grid-cols-2">
           {(isValueMap ? ['fallback'] : inlineParams).map((p) => (
             <RuleParamInput

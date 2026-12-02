@@ -623,7 +623,10 @@ export function applyTransformRule(input: unknown, rule: TransformRule): RuleRes
     // Lookups
     case 'value_map': {
       const map = (rule.map ?? {}) as Record<string, string>;
-      if (map[v] !== undefined) return map[v];
+      if (map[v] !== undefined && (map[v] !== '' || !rule.passThrough)) {
+        return map[v];
+      }
+      if (rule.passThrough) return v;
       return rule.fallback != null && rule.fallback !== '' ? str(rule.fallback) : v;
     }
     case 'value_mapping': {
