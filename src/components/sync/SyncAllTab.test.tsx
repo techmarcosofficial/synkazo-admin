@@ -1,10 +1,13 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SyncAllTab from '@/components/sync/SyncAllTab';
 import type { Job } from '@/types';
 
 describe('SyncAllTab', () => {
+  afterEach(() => {
+    cleanup();
+  });
   const baseJob: Job = {
     id: 'job-1',
     projectId: 'proj-1',
@@ -65,5 +68,26 @@ describe('SyncAllTab', () => {
     // Clicking resume triggers onConfirm with empty range (resuming from checkpoint)
     fireEvent.click(resumeBtn);
     expect(onConfirm).toHaveBeenCalledWith({});
+  });
+
+  it('shows Starting Customer ID instead of date inputs for Dataforma customers', () => {
+    const onConfirm = vi.fn();
+    render(
+      <SyncAllTab
+        projectId="proj-1"
+        jobId="job-1"
+        job={{ ...baseJob, sourceObject: 'customers' }}
+        sourcePlatformId="dataforma"
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(screen.queryByText(/Start Date/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/End Date/i)).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText(/Starting Customer ID/i);
+    fireEvent.change(input, { target: { value: '450' } });
+    fireEvent.click(screen.getByRole('button', { name: /run sync now/i }));
+    expect(onConfirm).toHaveBeenCalledWith({ startingCustomerId: 450 });
   });
 });

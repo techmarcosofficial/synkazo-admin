@@ -189,6 +189,7 @@ export function useJobRunState({
     range?: {
       startDate?: string;
       endDate?: string;
+      startingCustomerId?: number;
       direction?: SyncRunDirection;
     },
   ) => {
@@ -214,7 +215,8 @@ export function useJobRunState({
         job?.syncAllPage != null &&
         range?.direction !== 'b_to_a' &&
         range?.startDate === undefined &&
-        range?.endDate === undefined;
+        range?.endDate === undefined &&
+        range?.startingCustomerId === undefined;
       const resp = (await jobsApi.runJob(projectId, jobId, {
         full: true,
         startPage: isResume ? (job?.syncAllPage ?? undefined) : undefined,
@@ -224,6 +226,7 @@ export function useJobRunState({
         endDate:
           range?.endDate ??
           (isResume ? (job?.syncAllRangeEnd ?? undefined) : undefined),
+        startingCustomerId: range?.startingCustomerId,
         direction: range?.direction,
       })) as {
         alreadyRunning?: boolean;

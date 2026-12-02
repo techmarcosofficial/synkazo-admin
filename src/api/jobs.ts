@@ -29,6 +29,8 @@ interface RunOptions {
    *  ISO date strings. See Job.syncAllRangeStart/syncAllRangeEnd. */
   startDate?: string;
   endDate?: string;
+  /** Dataforma Customers high-water mark (id >= startingCustomerId). */
+  startingCustomerId?: number;
   /** Two-way jobs: which leg to run. Defaults to a_to_b (source → destination). */
   direction?: SyncRunDirection;
 }
@@ -38,6 +40,7 @@ interface LimitSyncOptions {
   batchSize?: number;
   startDate?: string;
   endDate?: string;
+  startingCustomerId?: number;
   direction?: SyncRunDirection;
 }
 export type SyncRunDirection = 'a_to_b' | 'b_to_a';
@@ -92,13 +95,24 @@ export const jobsApi = {
   runJob: (
     projectId: string,
     jobId: string,
-    { full = false, startPage, startDate, endDate, direction }: RunOptions = {},
+    {
+      full = false,
+      startPage,
+      startDate,
+      endDate,
+      startingCustomerId,
+      direction,
+    }: RunOptions = {},
   ): Promise<unknown> =>
     apiClient
       .post(
         `/projects/${projectId}/jobs/${jobId}/run${full ? '?full=true' : ''}`,
-        startPage || startDate || endDate || direction
-          ? { startPage, startDate, endDate, direction }
+        startPage ||
+          startDate ||
+          endDate ||
+          startingCustomerId !== undefined ||
+          direction
+          ? { startPage, startDate, endDate, startingCustomerId, direction }
           : undefined,
       )
       .then((r) => r.data),
@@ -106,7 +120,7 @@ export const jobsApi = {
   getEstimate: (
     projectId: string,
     jobId: string,
-    { full = false, startDate, endDate }: RunOptions = {},
+    { full = false, startDate, endDate, startingCustomerId }: RunOptions = {},
   ): Promise<SyncEstimate> =>
     apiClient
       .get(`/projects/${projectId}/jobs/${jobId}/estimate`, {
@@ -114,6 +128,7 @@ export const jobsApi = {
           ...(full && { full: true }),
           ...(startDate && { startDate }),
           ...(endDate && { endDate }),
+          ...(startingCustomerId !== undefined && { startingCustomerId }),
         },
       })
       .then((r) => r.data),
@@ -127,13 +142,20 @@ export const jobsApi = {
       batchSize = 100,
       startDate,
       endDate,
+      startingCustomerId,
       direction,
     }: LimitSyncOptions = {},
   ): Promise<unknown> =>
     apiClient
       .post(
         `/projects/${projectId}/jobs/${jobId}/run?limit=${limit}&startPage=${startPage}&batchSize=${batchSize}${direction ? `&direction=${direction}` : ''}`,
-        startDate || endDate ? { startDate, endDate } : undefined,
+        startDate || endDate || startingCustomerId !== undefined
+          ? {
+              ...(startDate && { startDate }),
+              ...(endDate && { endDate }),
+              ...(startingCustomerId !== undefined && { startingCustomerId }),
+            }
+          : undefined,
       )
       .then((r) => r.data),
 

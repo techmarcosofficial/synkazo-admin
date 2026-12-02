@@ -38,6 +38,7 @@ interface StartSyncModalProps {
   onSyncAll: (range: {
     startDate?: string;
     endDate?: string;
+    startingCustomerId?: number;
     direction?: SyncRunDirection;
   }) => void;
   disabled?: boolean;
@@ -171,6 +172,8 @@ function ManualSyncContent({
               projectId={projectId}
               jobId={jobId}
               job={job}
+              sourcePlatformId={sourcePlatformId}
+              direction={isTwoWay ? direction : undefined}
               onConfirm={(range) =>
                 onSyncAll(isTwoWay ? { ...range, direction } : range)
               }
