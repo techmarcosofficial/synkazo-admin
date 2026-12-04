@@ -45,17 +45,26 @@ function formatLastSyncedAt(lastSyncedAt?: string | null) {
 export default function JobGeneralCard({
   projectId,
   job,
+  sourcePlatformId,
   onUpdated,
   saveJob,
 }: {
   projectId: string;
   job: Pick<
     ExtJob,
-    'id' | 'name' | 'sourceObject' | 'destObject' | 'lastSyncedAt'
+    | 'id'
+    | 'name'
+    | 'sourceObject'
+    | 'destObject'
+    | 'lastSyncedAt'
+    | 'dataformaCustomerIdCursor'
   >;
+  sourcePlatformId?: string | null;
   onUpdated: (patch: { name: string }) => void;
   saveJob?: (name: string) => Promise<unknown>;
 }) {
+  const showDataformaCustomerHighWatermark =
+    sourcePlatformId === 'dataforma' && job.sourceObject === 'customers';
   const { hasPermission } = useSynkazoAuth();
   const canEditJob = hasPermission('job.edit');
   const form = useForm<JobGeneralValues>({
@@ -128,16 +137,50 @@ export default function JobGeneralCard({
           </div>
         </FieldGroup>
 
-        <Field>
-          <FieldLabel htmlFor="last-synced-at">Last Synced Date</FieldLabel>
-          <FieldContent>
-            <Input
-              id="last-synced-at"
-              readOnly
-              value={formatLastSyncedAt(job.lastSyncedAt)}
-            />
-          </FieldContent>
-        </Field>
+        {showDataformaCustomerHighWatermark ? (
+          <FieldGroup className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="last-synced-at">Last Synced Date</FieldLabel>
+              <FieldContent>
+                <Input
+                  id="last-synced-at"
+                  readOnly
+                  value={formatLastSyncedAt(job.lastSyncedAt)}
+                />
+              </FieldContent>
+            </Field>
+            <Field>
+              <FieldLabel
+                htmlFor="last-synced-customer-id"
+                hint="Highest customer ID synced so far (high watermark). Updated automatically after each sync."
+              >
+                Latest Synced Customer ID
+              </FieldLabel>
+              <FieldContent>
+                <Input
+                  id="last-synced-customer-id"
+                  readOnly
+                  value={
+                    job.dataformaCustomerIdCursor != null
+                      ? String(job.dataformaCustomerIdCursor)
+                      : 'Not synced yet'
+                  }
+                />
+              </FieldContent>
+            </Field>
+          </FieldGroup>
+        ) : (
+          <Field>
+            <FieldLabel htmlFor="last-synced-at">Last Synced Date</FieldLabel>
+            <FieldContent>
+              <Input
+                id="last-synced-at"
+                readOnly
+                value={formatLastSyncedAt(job.lastSyncedAt)}
+              />
+            </FieldContent>
+          </Field>
+        )}
 
         <Button
           type="submit"

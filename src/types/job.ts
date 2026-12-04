@@ -1,4 +1,5 @@
 import type { DestinationSkipCondition, ExcludeCondition } from './conditions';
+import type { QueueJobBaselineMode } from './priorityQueue';
 
 export type JobStatus =
   'active' | 'paused' | 'error' | 'idle' | 'running' | 'draft';
@@ -41,6 +42,10 @@ export interface Job {
   cronExpression?: string | null;
   intervalMinutes?: number | null;
   timezone?: string | null;
+  baselineMode?: QueueJobBaselineMode | null;
+  customBaselineAt?: string | null;
+  baselineCustomAt?: string;
+  baselineTimezone?: string | null;
   dependsOnJobId?: string | null;
   maxRetries?: number;
   retryBackoffBaseSec?: number;

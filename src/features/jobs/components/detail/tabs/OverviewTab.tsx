@@ -426,6 +426,7 @@ export default function OverviewTab() {
         <JobScheduleModal
           projectId={projectId}
           jobId={job.id}
+          sourcePlatformId={project?.sourcePlatformId ?? undefined}
           job={job}
           open={scheduleModalOpen}
           onOpenChange={setScheduleModalOpen}

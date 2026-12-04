@@ -199,9 +199,9 @@ export default function OrganisationProjectScheduler({
     const staged = Object.values(startingCustomerEdits).find(
       (value) => value.jobId === job.id,
     );
-    return staged?.startingCustomerId == null
-      ? job
-      : { ...job, dataformaStartingCustomerId: staged.startingCustomerId };
+    return staged && staged.startingCustomerId !== undefined
+      ? { ...job, dataformaStartingCustomerId: staged.startingCustomerId }
+      : job;
   });
   const hasChanges =
     modeDraft !== null ||
@@ -310,7 +310,10 @@ export default function OrganisationProjectScheduler({
         }
         for (const [id, payload] of Object.entries(jobUpdates)) {
           const startingCustomer = startingCustomerEdits[id];
-          if (startingCustomer?.startingCustomerId != null)
+          if (
+            startingCustomer &&
+            startingCustomer.startingCustomerId !== undefined
+          )
             await superAdminOperationsApi.updateJob(
               organisationId,
               projectId,
@@ -348,7 +351,7 @@ export default function OrganisationProjectScheduler({
           setOrderDirty(false);
         }
         for (const draft of stagedJobs) {
-          if (draft.startingCustomerId != null)
+          if (draft.startingCustomerId !== undefined)
             await superAdminOperationsApi.updateJob(
               organisationId,
               projectId,
@@ -648,7 +651,7 @@ export default function OrganisationProjectScheduler({
                   const row = localJobs.find((item) => item.id === id);
                   if (row) {
                     stageJobUpdate(row, queueJobValuesToPayload(values));
-                    if (values.startingCustomerId != null)
+                    if (values.startingCustomerId !== undefined)
                       setStartingCustomerEdits((current) => ({
                         ...current,
                         [id]: values,
@@ -949,6 +952,7 @@ export default function OrganisationProjectScheduler({
         <JobScheduleModal
           projectId={projectId}
           jobId={configuringJob.id}
+          sourcePlatformId={sourcePlatformId ?? undefined}
           job={
             individualScheduleDrafts[configuringJob.id]
               ? {

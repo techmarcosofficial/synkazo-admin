@@ -22,6 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import ScheduleEnableToggle from '@/features/jobs/components/schedule/ScheduleEnableToggle';
+import RecordBaselineField from '@/features/jobs/components/schedule/RecordBaselineField';
 import {
   FrequencyPresetPicker,
   ScheduleModeCards,
@@ -30,6 +31,7 @@ import TimeInput from '@/features/jobs/components/TimeInput';
 import {
   buildScheduleUpdatePayload,
   getIntervalMinutes,
+  initialBaselineFromJob,
   type IntervalConfig,
   type ScheduleDraft,
 } from '@/features/jobs/lib/jobScheduleSettings';
@@ -155,9 +157,13 @@ export function JobScheduleSettingsHeader() {
 }
 
 export default function JobScheduleSettings() {
-  const { projectId, job, refetch, upgradeDialog, setUpgradeDialog } =
+  const { projectId, job, project, refetch, upgradeDialog, setUpgradeDialog } =
     useJobDetailContext();
 
+  const initialBaseline = initialBaselineFromJob(
+    job,
+    project?.sourcePlatformId,
+  );
   const initialDraft: ScheduleDraft = {
     mode: job.scheduleMode || 'daily_time',
     times: job.scheduleTimes?.length ? job.scheduleTimes : ['09:00'],
@@ -169,6 +175,10 @@ export default function JobScheduleSettings() {
         ? { amount: minutes / 60, unit: 'hours' as const }
         : { amount: minutes, unit: 'minutes' as const };
     })(),
+    baselineMode: initialBaseline.baselineMode,
+    baselineCustomAt: initialBaseline.baselineCustomAt,
+    baselineTimezone: initialBaseline.baselineTimezone,
+    dataformaStartingCustomerId: initialBaseline.dataformaStartingCustomerId,
   };
 
   const [mode, setMode] = useState(initialDraft.mode);
@@ -177,6 +187,15 @@ export default function JobScheduleSettings() {
   const [interval, setInterval] = useState<IntervalConfig>(
     initialDraft.interval,
   );
+  const [baselineMode, setBaselineMode] = useState(initialDraft.baselineMode ?? null);
+  const [baselineCustomAt, setBaselineCustomAt] = useState(
+    initialDraft.baselineCustomAt ?? '',
+  );
+  const [baselineTimezone, setBaselineTimezone] = useState(
+    initialDraft.baselineTimezone ?? BROWSER_TIMEZONE,
+  );
+  const [dataformaStartingCustomerId, setDataformaStartingCustomerId] =
+    useState<number | null>(initialDraft.dataformaStartingCustomerId ?? null);
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
     JSON.stringify(initialDraft),
   );
@@ -185,10 +204,46 @@ export default function JobScheduleSettings() {
   const [frequencyChoice, setFrequencyChoice] = useState<string | null>(null);
 
   const currentDraft = useMemo<ScheduleDraft>(
-    () => ({ mode, times, days, interval }),
-    [mode, times, days, interval],
+    () => ({
+      mode,
+      times,
+      days,
+      interval,
+      baselineMode: initialBaseline.isDataformaCustomers ? undefined : baselineMode,
+      baselineCustomAt:
+        !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+          ? baselineCustomAt
+          : undefined,
+      baselineTimezone:
+        !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+          ? baselineTimezone
+          : undefined,
+      dataformaStartingCustomerId: initialBaseline.isDataformaCustomers
+        ? dataformaStartingCustomerId
+        : undefined,
+    }),
+    [
+      mode,
+      times,
+      days,
+      interval,
+      initialBaseline.isDataformaCustomers,
+      baselineMode,
+      baselineCustomAt,
+      baselineTimezone,
+      dataformaStartingCustomerId,
+    ],
   );
-  const currentSnapshot = JSON.stringify(currentDraft);
+  const currentSnapshot = JSON.stringify({
+    mode,
+    times,
+    days,
+    interval,
+    baselineMode,
+    baselineCustomAt,
+    baselineTimezone,
+    dataformaStartingCustomerId,
+  });
   const isDirty = currentSnapshot !== savedSnapshot;
 
   useEffect(() => {
@@ -254,6 +309,12 @@ export default function JobScheduleSettings() {
     setTimes(savedDraft.times);
     setDays(savedDraft.days);
     setInterval(savedDraft.interval);
+    setBaselineMode(savedDraft.baselineMode ?? null);
+    setBaselineCustomAt(savedDraft.baselineCustomAt ?? '');
+    setBaselineTimezone(savedDraft.baselineTimezone ?? BROWSER_TIMEZONE);
+    setDataformaStartingCustomerId(
+      savedDraft.dataformaStartingCustomerId ?? null,
+    );
     setFrequencyChoice(null);
   };
 
@@ -270,6 +331,14 @@ export default function JobScheduleSettings() {
       toast.error(
         `Interval must be at least ${minIntervalMinutes} minute${minIntervalMinutes === 1 ? '' : 's'}.`,
       );
+      return;
+    }
+    if (
+      !initialBaseline.isDataformaCustomers &&
+      baselineMode === 'custom' &&
+      !baselineCustomAt
+    ) {
+      toast.error('Choose the custom baseline date and time.');
       return;
     }
 
@@ -469,6 +538,20 @@ export default function JobScheduleSettings() {
                     </div>
                   </div>
                 )}
+
+                <RecordBaselineField
+                  isDataformaCustomers={initialBaseline.isDataformaCustomers}
+                  baselineMode={baselineMode}
+                  baselineCustomAt={baselineCustomAt}
+                  baselineTimezone={baselineTimezone}
+                  dataformaStartingCustomerId={dataformaStartingCustomerId}
+                  dataformaCustomerIdCursor={job.dataformaCustomerIdCursor}
+                  onChangeBaselineMode={setBaselineMode}
+                  onChangeBaselineCustomAt={setBaselineCustomAt}
+                  onChangeBaselineTimezone={setBaselineTimezone}
+                  onChangeStartingCustomerId={setDataformaStartingCustomerId}
+                  disabled={saving}
+                />
               </>
             )}
           </div>

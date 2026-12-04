@@ -46,11 +46,13 @@ function schedulePaused(job: SchedulerJob): boolean {
 
 export default function IndividualSchedulerList({
   projectId,
+  sourcePlatformId,
   refreshKey = 0,
   scheduleDrafts = {},
   onStageSchedule,
 }: {
   projectId: string;
+  sourcePlatformId?: string;
   refreshKey?: number;
   scheduleDrafts?: Record<string, IndividualScheduleDraft>;
   onStageSchedule?: (jobId: string, draft: IndividualScheduleDraft) => void;
@@ -215,6 +217,7 @@ export default function IndividualSchedulerList({
         <JobScheduleModal
           projectId={projectId}
           jobId={configuringJob.id}
+          sourcePlatformId={sourcePlatformId}
           job={
             configuringDraft
               ? { ...configuringJob, ...configuringDraft }

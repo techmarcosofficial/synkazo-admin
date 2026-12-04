@@ -243,6 +243,7 @@ export default function SettingsTab() {
           <JobGeneralCard
             projectId={projectId}
             job={job}
+            sourcePlatformId={project?.sourcePlatformId}
             onUpdated={patchJob}
           />
         </div>

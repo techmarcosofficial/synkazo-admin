@@ -407,6 +407,7 @@ function JobSettings({
                   <JobGeneralCard
                     projectId={projectId}
                     job={job}
+                    sourcePlatformId={project.sourcePlatformId}
                     onUpdated={() => undefined}
                     saveJob={saveName}
                   />
@@ -1044,6 +1045,7 @@ export default function OrganisationJobDetailPage() {
       <JobScheduleModal
         projectId={projectId}
         jobId={jobId}
+        sourcePlatformId={project.sourcePlatformId}
         job={job}
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
