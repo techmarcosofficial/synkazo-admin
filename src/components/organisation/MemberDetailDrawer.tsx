@@ -267,7 +267,7 @@ export default function MemberDetailDrawer({
             id: member.id,
             data: { isActive: false },
           });
-          toast.success('Member deactivated.');
+          toast.success('Member deleted.');
         }
       } else {
         if (onReactivate) {
@@ -277,7 +277,7 @@ export default function MemberDetailDrawer({
             id: member.id,
             data: { isActive: true },
           });
-          toast.success('Member reactivated.');
+          toast.success('Member restored.');
         }
       }
 
@@ -721,12 +721,12 @@ export default function MemberDetailDrawer({
                     <div className="space-y-1 min-w-0 flex-1">
                       <p className="text-xs font-semibold text-foreground">
                         {confirmAction === 'deactivate'
-                          ? `Deactivate ${member.fullName || member.email}?`
-                          : `Reactivate ${member.fullName || member.email}?`}
+                          ? `Delete ${member.fullName || member.email}?`
+                          : `Restore ${member.fullName || member.email}?`}
                       </p>
                       <p className="text-[11px] text-muted-foreground leading-relaxed">
                         {confirmAction === 'deactivate'
-                          ? 'This member will lose access to all projects and sync jobs immediately until reactivated.'
+                          ? 'This member will lose access to all projects and sync jobs immediately until restored.'
                           : 'This member will regain their assigned project access and capabilities.'}
                       </p>
                     </div>
@@ -737,7 +737,7 @@ export default function MemberDetailDrawer({
                         htmlFor="deactivate-reason"
                         className="text-xs text-foreground font-medium"
                       >
-                        Reason for deactivation
+                        Reason for deletion
                       </Label>
                       <Input
                         id="deactivate-reason"
@@ -773,8 +773,8 @@ export default function MemberDetailDrawer({
                       onClick={handleExecuteLifecycleAction}
                     >
                       {confirmAction === 'deactivate'
-                        ? 'Confirm Deactivate'
-                        : 'Confirm Reactivate'}
+                        ? 'Confirm Delete'
+                        : 'Confirm Restore'}
                     </Button>
                   </div>
                 </div>
@@ -782,12 +782,12 @@ export default function MemberDetailDrawer({
                 <div className="flex items-center justify-between pt-1">
                   <div className="space-y-0.5">
                     <p className="text-xs font-medium text-foreground">
-                      {isActive ? 'Active Member' : 'Deactivated Member'}
+                      {isActive ? 'Active Member' : 'Deleted Member'}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {isActive
                         ? 'Has active access to assigned projects and organisation.'
-                        : 'Access is suspended until reactivated.'}
+                        : 'Access is suspended until restored.'}
                     </p>
                   </div>
                   <div>
@@ -799,13 +799,13 @@ export default function MemberDetailDrawer({
                         disabled={member.isOwner}
                         title={
                           member.isOwner
-                            ? 'Cannot deactivate organisation owner'
+                            ? 'Cannot delete organisation owner'
                             : undefined
                         }
                         onClick={() => setConfirmAction('deactivate')}
                       >
                         <UserX className="size-3.5" />
-                        Deactivate
+                        Delete
                       </Button>
                     ) : (
                       <Button
@@ -815,7 +815,7 @@ export default function MemberDetailDrawer({
                         onClick={() => setConfirmAction('reactivate')}
                       >
                         <UserCheck className="size-3.5" />
-                        Reactivate
+                        Restore
                       </Button>
                     )}
                   </div>

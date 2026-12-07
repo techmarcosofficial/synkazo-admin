@@ -6,6 +6,7 @@ import PlatformObjectSelector, {
 } from '../PlatformObjectSelector';
 
 import HeadingPair from '@/components/shared/HeadingPair';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,6 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import SyncDirectionFields from '@/features/jobs/components/SyncDirectionFields';
 import { KNOWN_PIPELINE_OBJECTS, type JobConfig } from '@/features/jobs/types';
-import { supportsCustomObjects } from '@/lib/platformCapabilities';
 import { cn } from '@/lib/utils';
 import type { ObjectCapability } from '@/api/connections';
 import {
@@ -108,25 +108,6 @@ const PRESET_RECIPES: SyncRecipe[] = [
   },
 ];
 
-const DEFAULT_CUSTOM_OBJECT_TOOLTIP = (side: 'source' | 'destination') =>
-  `This platform's objects are fixed — custom objects must be created in the ${side} platform`;
-
-function customObjectGating(
-  platformId: string,
-  connection: Connection | undefined,
-  side: 'source' | 'destination',
-) {
-  const blocked = connection?.providerMetadata?.supportsCustomObjects === false;
-  return {
-    canAddCustomObject: supportsCustomObjects(platformId) && !blocked,
-    customObjectTooltip: blocked
-      ? (connection?.providerMetadata?.customObjectsBlockedReason ??
-        "Custom objects aren't available on this HubSpot connection")
-      : DEFAULT_CUSTOM_OBJECT_TOOLTIP(side),
-    customObjectsWarning:
-      connection?.providerMetadata?.customObjectsScopeWarning,
-  };
-}
 
 export default function JobDetailsStep({
   config,
@@ -135,18 +116,14 @@ export default function JobDetailsStep({
   setErrors,
   availablePlatforms,
   objectsByPlatform,
-  customSourceObjects,
-  customDestObjects,
   sourceConnection,
   destConnection,
-  onAddCustomObject,
   projectId,
   projectSyncMode = null,
   deletionAllowed,
   compact = false,
   existingJobs = [],
   ObjectSelector = PlatformObjectSelector,
-  allowCustomObjectCreation = true,
   allowPlatformSwap = true,
   twoWayNotice,
 }: {
@@ -156,11 +133,8 @@ export default function JobDetailsStep({
   setErrors: Dispatch<SetStateAction<Record<string, string | undefined>>>;
   availablePlatforms: { platformId: string; label: string }[];
   objectsByPlatform: Record<string, ObjectItem[]>;
-  customSourceObjects: string[];
-  customDestObjects: string[];
   sourceConnection?: Connection;
   destConnection?: Connection;
-  onAddCustomObject: (side: 'source' | 'dest') => void;
   projectId: string;
   /** Project-level gate — locks the Job Type radio to the project's mode. Null = unrestricted. */
   projectSyncMode?: 'one_way' | 'two_way' | null;
@@ -174,7 +148,6 @@ export default function JobDetailsStep({
     status?: string;
   }>;
   ObjectSelector?: ComponentType<PlatformObjectSelectorProps>;
-  allowCustomObjectCreation?: boolean;
   allowPlatformSwap?: boolean;
   twoWayNotice?: ReactNode;
 }) {
@@ -225,16 +198,6 @@ export default function JobDetailsStep({
   });
   const displayedRecipes = relevantRecipes.slice(0, 2);
 
-  const sourceGating = customObjectGating(
-    config.sourcePlatform,
-    sourceConnection,
-    'source',
-  );
-  const destGating = customObjectGating(
-    config.destPlatform,
-    destConnection,
-    'destination',
-  );
   // Two-way jobs write back to the source, so objects either side can't write
   // to are greyed out with the reason (capability endpoint).
   const isTwoWay = (projectSyncMode ?? config.syncDirection) === 'two_way';
@@ -342,12 +305,16 @@ export default function JobDetailsStep({
                           {recipe.badge}
                         </Badge>
                       )}
+                      {recipe.description && (
+                        <>
+                          <InfoTip as="span">{recipe.description}</InfoTip>
+                          {/* The row is itself a button, so the tip's trigger
+                              is a plain span; this keeps the description in
+                              the row's accessible name. */}
+                          <span className="sr-only">{recipe.description}</span>
+                        </>
+                      )}
                     </span>
-                    {recipe.description && (
-                      <span className="text-muted-foreground mt-0.5 block truncate text-xs">
-                        {recipe.description}
-                      </span>
-                    )}
                   </span>
                   <span
                     className={cn(
@@ -366,14 +333,24 @@ export default function JobDetailsStep({
         </section>
       )}
 
+      {displayedRecipes.length > 0 && !compact && (
+        <div className="flex items-center gap-2">
+          <span className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground text-xs">
+            Or set it up manually
+          </span>
+          <span className="bg-border h-px flex-1" />
+        </div>
+      )}
+
       {/* Connection */}
       <div className={cn(compact ? 'space-y-2' : 'space-y-3')}>
         {!compact && (
           <HeadingPair
             visualLevel="card"
             level="h3"
-            title="Objects to sync"
-            subtitle="Choose the source and destination records for this sync."
+            title="What to sync"
+            subtitle="Pick the records you want to keep in sync — or use a 1-click recipe above."
           />
         )}
 
@@ -394,13 +371,6 @@ export default function JobDetailsStep({
               object={config.sourceObject}
               onObjectChange={(val) => handleObjectChange('sourceObject', val)}
               error={errors.sourceObject}
-              customObjects={customSourceObjects}
-              onAddCustomObject={() => onAddCustomObject('source')}
-              canAddCustomObject={
-                allowCustomObjectCreation && sourceGating.canAddCustomObject
-              }
-              customObjectTooltip={sourceGating.customObjectTooltip}
-              customObjectsWarning={sourceGating.customObjectsWarning}
             />
           </div>
 
@@ -442,13 +412,6 @@ export default function JobDetailsStep({
               object={config.destObject}
               onObjectChange={(val) => handleObjectChange('destObject', val)}
               error={errors.destObject}
-              customObjects={customDestObjects}
-              onAddCustomObject={() => onAddCustomObject('dest')}
-              canAddCustomObject={
-                allowCustomObjectCreation && destGating.canAddCustomObject
-              }
-              customObjectTooltip={destGating.customObjectTooltip}
-              customObjectsWarning={destGating.customObjectsWarning}
             />
           </div>
         </div>

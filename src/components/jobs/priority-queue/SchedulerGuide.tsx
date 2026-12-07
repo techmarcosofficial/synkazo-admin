@@ -1,4 +1,4 @@
-import { useGuideSpot, useIsGuideStep, type GuideSpot } from '@/features/guide';
+import { useGuideSpot, useGuideStore, useIsGuideStep, type GuideSpot } from '@/features/guide';
 
 /**
  * First-run guide on the project scheduler (the last setup step). It first
@@ -21,6 +21,9 @@ export default function SchedulerGuide({
   hasChanges: boolean;
 }) {
   const guiding = useIsGuideStep(projectId, 'schedule');
+  const scheduleConfigured = useGuideStore(
+    (s) => s.collapsed['schedule-queue-configure'] === true,
+  );
 
   let spot: GuideSpot | null = null;
   if (guiding) {
@@ -61,14 +64,21 @@ export default function SchedulerGuide({
             title: 'Add your sync job to the queue',
             body: 'The priority scheduler runs queued jobs in order on one shared schedule.',
           };
+    } else if (hasChanges && !scheduleConfigured) {
+      spot = {
+        id: 'schedule-queue-configure',
+        target: '[data-guide="queue-schedule"]',
+        placement: 'bottom',
+        title: 'Set your schedule type & timing',
+        body: 'Choose how often your priority queue runs (e.g. Once per day or Repeat interval) and set your preferred start time.',
+      };
     } else if (hasChanges) {
       spot = {
         id: 'schedule-queue-save',
         target: '[data-guide="scheduler-save"]',
-        extras: [{ target: '[data-guide="queue-schedule"]', mode: 'panel' }],
         placement: 'top',
-        title: 'Set how often, then save',
-        body: 'Check the queue’s frequency in the schedule card, then save to start it.',
+        title: 'Save to start your schedule',
+        body: 'Click Save changes to activate your priority schedule and complete your setup.',
       };
     }
   }

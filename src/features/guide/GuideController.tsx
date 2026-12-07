@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import GuideLayer from './GuideLayer';
 import { useGuideStore } from './guideStore';
+import { syncGuideToServer } from './guideSync';
 import { useGuideSpot } from './useGuideSpot';
 
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
@@ -27,8 +28,29 @@ export default function GuideController() {
   const setProject = useGuideStore((s) => s.setProject);
 
   useEffect(() => {
-    if (currentUser?.id) bindUser(currentUser.id);
+    if (currentUser?.id)
+      bindUser(currentUser.id, currentUser.onboardingState ?? undefined);
   }, [currentUser?.id, bindUser]);
+
+  useEffect(() => {
+    let prev = useGuideStore.getState();
+    const unsub = useGuideStore.subscribe((s) => {
+      if (
+        s.userId &&
+        (s.status !== prev.status ||
+          s.projectId !== prev.projectId ||
+          s.jobId !== prev.jobId)
+      ) {
+        syncGuideToServer({
+          status: s.status,
+          projectId: s.projectId,
+          jobId: s.jobId,
+        });
+      }
+      prev = s;
+    });
+    return unsub;
+  }, []);
 
   const isFetching = projectsQuery.isFetching;
   useEffect(() => {

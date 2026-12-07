@@ -1,6 +1,7 @@
 import apiClient from './apiClient';
 
 import type { PaginatedResponse } from '@/types';
+import type { Rule } from '@/lib/ruleEngine';
 
 export type ConditionOperator =
   | 'equals'
@@ -40,6 +41,7 @@ export interface AssociationRule {
   name?: string;
   sourceObject: string;
   sourceMatchField: string;
+  sourceTransformRules?: Rule[] | null;
   targetObject: string;
   targetMatchField: string;
   associationType?: string;

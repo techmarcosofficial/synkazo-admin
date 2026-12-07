@@ -25,7 +25,7 @@ function ScopedObjectSelector(props: PlatformObjectSelectorProps) {
   return (
     <PlatformObjectSelectorView
       {...props}
-      policy={{ objectTierAllowed: () => true, planAllowsCustomObjects: false }}
+      policy={{ objectTierAllowed: () => true }}
     />
   );
 }
@@ -140,15 +140,11 @@ export default function OrganisationCreateJobDialog({
           [config.sourcePlatform]: (sourceObjects.data ?? []) as ObjectItem[],
           [config.destPlatform]: (destObjects.data ?? []) as ObjectItem[],
         }}
-        customSourceObjects={[]}
-        customDestObjects={[]}
-        onAddCustomObject={() => undefined}
         projectId={project.id}
         projectSyncMode={project.syncMode === 'one_way' || project.syncMode === 'two_way' ? project.syncMode : null}
         compact
         existingJobs={jobs}
         ObjectSelector={ScopedObjectSelector}
-        allowCustomObjectCreation={false}
         allowPlatformSwap={false}
         twoWayNotice={null}
       />

@@ -177,6 +177,14 @@ export const queryKeys = {
       detail: (organisationId: string) =>
         ['superAdmin', 'organisations', organisationId] as const,
     },
+    // Platform-wide trash across every organisation.
+    trash: {
+      all: ['superAdmin', 'trash'] as const,
+      list: (filters: Record<string, unknown> = {}) =>
+        ['superAdmin', 'trash', filters] as const,
+      deleteImpact: (organisationId: string) =>
+        ['superAdmin', 'trash', 'deleteImpact', organisationId] as const,
+    },
     members: {
       all: (organisationId: string) =>
         ['superAdmin', organisationId, 'members'] as const,

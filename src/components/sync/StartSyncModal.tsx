@@ -7,6 +7,7 @@ import StatusBadge from '@/components/shared/StatusBadge';
 import LimitSyncModal from '@/components/sync/LimitSyncModal';
 import RunConfirmModal from '@/components/sync/RunConfirmModal';
 import SyncAllTab from '@/components/sync/SyncAllTab';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +39,7 @@ interface StartSyncModalProps {
   onSyncAll: (range: {
     startDate?: string;
     endDate?: string;
+    startingCustomerId?: number;
     direction?: SyncRunDirection;
   }) => void;
   disabled?: boolean;
@@ -84,13 +86,14 @@ function ManualSyncContent({
       {!job?.isEnabled && !isLimitRunningOrDone && (
         <Alert className="border-primary/30 bg-primary/5 text-foreground px-3 py-2">
           <Info className="text-primary size-4 shrink-0" />
-          <AlertDescription className="text-xs">
+          <AlertDescription className="flex items-center gap-1.5 text-xs">
             <strong className="text-foreground font-semibold">
-              Automatic activation on sync:
-            </strong>{' '}
-            This sync job is currently inactive. Starting this sync will
-            automatically activate the job so records can sync between your
-            platforms.
+              Starting this sync activates the job
+            </strong>
+            <InfoTip>
+              This sync job is currently inactive. Starting the sync activates
+              it automatically so records can move between your platforms.
+            </InfoTip>
           </AlertDescription>
         </Alert>
       )}
@@ -171,6 +174,8 @@ function ManualSyncContent({
               projectId={projectId}
               jobId={jobId}
               job={job}
+              sourcePlatformId={sourcePlatformId}
+              direction={isTwoWay ? direction : undefined}
               onConfirm={(range) =>
                 onSyncAll(isTwoWay ? { ...range, direction } : range)
               }
@@ -262,13 +267,11 @@ export default function StartSyncModal(props: StartSyncModalProps) {
               {props.environment && (
                 <StatusBadge
                   status={props.environment}
-                  label={
-                    isSandbox ? 'Sandbox' : 'Production'
-                  }
+                  label={isSandbox ? 'Test' : 'Live'}
                   title={
                     isSandbox
-                      ? 'Operating in Sandbox — Live customer data is not affected'
-                      : 'Production Sync active'
+                      ? 'Test mode — your real customer data is never changed'
+                      : 'Live sync active'
                   }
                   size="sm"
                 />

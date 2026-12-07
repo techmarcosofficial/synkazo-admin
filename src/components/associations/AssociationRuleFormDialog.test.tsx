@@ -27,6 +27,7 @@ vi.mock('@/api/associations', async () => {
       getAssociationTypes: vi.fn(),
       createRule: vi.fn(),
       updateRule: vi.fn(),
+      getFieldValueSamples: vi.fn().mockResolvedValue([]),
     },
   };
 });
@@ -439,6 +440,49 @@ describe('AssociationRuleFormDialog', () => {
       screen.queryByText('HubSpot association type'),
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Cardinality')).not.toBeInTheDocument();
+  });
+
+  it('adds and submits sourceTransformRules from Edit association rule dialog', async () => {
+    const user = userEvent.setup();
+    vi.mocked(associationsApi.updateRule).mockResolvedValue(rule);
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <AssociationRuleFormDialog
+        mode="edit"
+        projectId="project-1"
+        rule={{
+          ...rule,
+          sourceObject: 'ar-invoices',
+          sourceMatchField: 'prjWoRootId',
+        }}
+        onSuccess={onSuccess}
+        onClose={onClose}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: /Transform source value/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /Add Prefix/i }));
+    await user.type(screen.getByLabelText('Prefix'), 'WO-');
+
+    expect(
+      screen.getByTestId('source-transform-preview-output'),
+    ).toHaveTextContent('WO-112');
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(associationsApi.updateRule).toHaveBeenCalledWith(
+        'project-1',
+        'rule-1',
+        expect.objectContaining({
+          sourceTransformRules: [{ type: 'prefix', value: 'WO-', enabled: true }],
+        }),
+      );
+    });
   });
 });
 

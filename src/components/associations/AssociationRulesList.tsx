@@ -822,6 +822,22 @@ function RuleCard({
                       </span>
                     </>
                   )}
+
+                  {(() => {
+                    const activeTransforms = (
+                      rule.sourceTransformRules ?? []
+                    ).filter((r) => r.enabled !== false).length;
+                    if (activeTransforms === 0) return null;
+                    return (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {activeTransforms}{' '}
+                          {activeTransforms === 1 ? 'transform' : 'transforms'}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 <div className="text-muted-foreground mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11px] leading-4">

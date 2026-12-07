@@ -62,13 +62,10 @@ describe('JobDetailsStep Recipes', () => {
         { id: 'deals', label: 'Deals' },
       ],
     },
-    customSourceObjects: [],
-    customDestObjects: [],
-    onAddCustomObject: vi.fn(),
     projectId: 'proj-1',
   };
 
-  it('renders only two recommended recipes at a time with descriptions and badges', () => {
+  it('renders only two recommended recipes at a time with info tips and badges', () => {
     render(
       <TooltipProvider>
         <JobDetailsStep {...defaultProps} />
@@ -78,13 +75,15 @@ describe('JobDetailsStep Recipes', () => {
     expect(screen.getByText('Recommended Sync Recipes (1-Click)')).toBeInTheDocument();
     // Only first 2 suggestions should be visible
     expect(screen.getByText('Customers → Contacts')).toBeInTheDocument();
+    expect(screen.getByText('Customers → Companies')).toBeInTheDocument();
+    // Descriptions moved behind an InfoTip; they stay in the DOM as the row's
+    // screen-reader copy rather than as a visible line.
     expect(
       screen.getByText(/Sync homeowner and commercial client profiles/i),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Customers → Companies')).toBeInTheDocument();
+    ).toHaveClass('sr-only');
     expect(
       screen.getByText(/Sync commercial accounts and business clients/i),
-    ).toBeInTheDocument();
+    ).toHaveClass('sr-only');
 
     // 3rd and 4th should NOT be shown yet
     expect(screen.queryByText('Jobs → Deals')).not.toBeInTheDocument();

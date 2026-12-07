@@ -120,4 +120,52 @@ describe('buildScheduleUpdatePayload', () => {
       cronExpression: null,
     });
   });
+
+  it('includes baseline or dataformaStartingCustomerId when configured', () => {
+    expect(
+      buildScheduleUpdatePayload(
+        {
+          mode: 'interval',
+          times: ['09:00'],
+          days: [1, 2, 3, 4, 5],
+          interval: { amount: 15, unit: 'minutes' },
+          baselineMode: 'custom',
+          baselineCustomAt: '2026-12-01T10:30',
+          baselineTimezone: 'UTC',
+        },
+        'UTC',
+      ),
+    ).toEqual({
+      scheduleMode: 'interval',
+      scheduleTimes: null,
+      scheduleDays: null,
+      intervalMinutes: 15,
+      timezone: 'UTC',
+      cronExpression: null,
+      baselineMode: 'custom',
+      baselineCustomAt: '2026-12-01T10:30',
+      baselineTimezone: 'UTC',
+    });
+
+    expect(
+      buildScheduleUpdatePayload(
+        {
+          mode: 'daily_time',
+          times: ['09:00'],
+          days: [1, 2, 3, 4, 5],
+          interval: { amount: 15, unit: 'minutes' },
+          dataformaStartingCustomerId: null,
+        },
+        'UTC',
+      ),
+    ).toEqual({
+      scheduleMode: 'daily_time',
+      scheduleTimes: ['09:00'],
+      scheduleDays: null,
+      intervalMinutes: null,
+      timezone: 'UTC',
+      cronExpression: null,
+      dataformaStartingCustomerId: null,
+    });
+  });
 });

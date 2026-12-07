@@ -20,10 +20,7 @@ import { usePriorityQueueQuery } from '@/queries/usePriorityQueue';
 
 // Finishing a step here moves straight on: a saved mapping opens Run Sync, and
 // a passed test heads to the project's scheduler after a moment to read it.
-const AUTO_ADVANCE_FROM: GuideStepId[] = ['map', 'test'];
-const AUTO_ADVANCE_DELAYS: Partial<Record<GuideStepId, number>> = {
-  test: 3000,
-};
+const AUTO_ADVANCE_FROM: GuideStepId[] = ['map'];
 
 /**
  * First-run setup on the sync-job page: the same six-step header as the
@@ -111,7 +108,6 @@ function JobGuideActive({ className }: { className?: string }) {
     viewStep,
     from: AUTO_ADVANCE_FROM,
     go,
-    delays: AUTO_ADVANCE_DELAYS,
   });
 
   let spot: GuideSpot | null = null;
@@ -144,12 +140,24 @@ function JobGuideActive({ className }: { className?: string }) {
       };
     }
   } else if (current === 'schedule') {
-    spot = {
-      id: 'job-to-schedule',
-      target: '[data-guide="guide-next"]',
-      title: 'Test passed. One step left',
-      body: 'Back on the project, set a schedule so this job keeps syncing on its own.',
-    };
+    spot =
+      activeTab === 'run-sync'
+        ? {
+            id: 'test-review-results',
+            target: '[data-guide="test-results"]',
+            extras: [
+              { target: '[data-guide="guide-next"]', mode: 'control' },
+            ],
+            placement: 'top',
+            title: 'Test passed — review your records',
+            body: "Check the synced records above to make sure everything landed as expected. When you're ready, click Next to set a schedule.",
+          }
+        : {
+            id: 'job-to-schedule',
+            target: '[data-guide="guide-next"]',
+            title: 'Test passed. One step left',
+            body: 'Back on the project, set a schedule so this job keeps syncing on its own.',
+          };
   } else if (!current) {
     spot = {
       id: 'guide-complete',

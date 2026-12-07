@@ -181,6 +181,10 @@ export interface SuperAdminJobListItem {
   checkpointRunId: string | null;
   syncAllPage: number | null;
   dataformaStartingCustomerId: number | null;
+  dataformaCustomerIdCursor?: number | null;
+  baselineMode?: import('./priorityQueue').QueueJobBaselineMode | null;
+  customBaselineAt?: string | null;
+  baselineTimezone?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -281,6 +285,9 @@ export interface SuperAdminCreateJobDto {
   scheduleDays?: number[] | null;
   intervalMinutes?: number | null;
   timezone?: string;
+  baselineMode?: import('./priorityQueue').QueueJobBaselineMode | null;
+  baselineCustomAt?: string;
+  baselineTimezone?: string;
   destPipelineId?: string;
   statusMapping?: Record<string, string>;
   skipUpdateOnMatch?: boolean;

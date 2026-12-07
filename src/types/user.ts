@@ -42,6 +42,11 @@ export interface User {
    */
   notifySyncCompleted?: boolean;
   notifySyncFailed?: boolean;
+  onboardingState?: {
+    status: 'idle' | 'active' | 'done';
+    projectId: string | null;
+    jobId: string | null;
+  } | null;
   joinedAt?: string;
   createdAt?: string;
   updatedAt?: string;

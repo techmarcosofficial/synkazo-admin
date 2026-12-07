@@ -148,8 +148,16 @@ export default function FieldSettingsDrawer({
     setReverseOnEmpty(mapping.destReverseOnEmpty?.[destKey] ?? 'none');
     setReverseDefaultValue(mapping.destReverseDefaults?.[destKey] ?? '');
     const savedRules = (mapping.destRules?.[destKey] ?? []) as Rule[];
-    setRules(savedRules);
-    setCleaningSection(defaultCleaningSection(savedRules, destFieldDef));
+    const needsValueMapDraft =
+      targetSection === 'transforms' &&
+      destFieldDef?.type &&
+      ['enumeration', 'enum', 'picklist', 'select', 'dropdown', 'radio', 'checkbox', 'multicheckbox'].includes(destFieldDef.type) &&
+      !savedRules.some((r) => r.type === 'value_map' || r.type === 'value_mapping');
+    const initialRules = needsValueMapDraft
+      ? [...savedRules, { type: 'value_map' as const, enabled: true, map: {}, fallback: '' } as Rule]
+      : savedRules;
+    setRules(initialRules);
+    setCleaningSection(defaultCleaningSection(initialRules, destFieldDef));
     setSaveAttempted(false);
     setActiveTab(TAB_FOR_SECTION[targetSection] ?? 'matching');
     // Opened for this field only: later edits to its definition don't reset it.

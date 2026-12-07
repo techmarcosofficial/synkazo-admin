@@ -10,7 +10,6 @@ import HeadingPair from '@/components/shared/HeadingPair';
 import UpgradeRequiredDialog from '@/components/shared/UpgradeRequiredDialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { CardAction } from '@/components/ui/card';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -23,6 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import ScheduleEnableToggle from '@/features/jobs/components/schedule/ScheduleEnableToggle';
+import RecordBaselineField from '@/features/jobs/components/schedule/RecordBaselineField';
 import {
   FrequencyPresetPicker,
   ScheduleModeCards,
@@ -31,6 +31,7 @@ import TimeInput from '@/features/jobs/components/TimeInput';
 import {
   buildScheduleUpdatePayload,
   getIntervalMinutes,
+  initialBaselineFromJob,
   type IntervalConfig,
   type ScheduleDraft,
 } from '@/features/jobs/lib/jobScheduleSettings';
@@ -41,10 +42,61 @@ import {
   matchFrequency,
   type FrequencyPreset,
 } from '@/features/jobs/utils';
+import type { ExtJob } from '@/features/jobs/hooks';
 import { BROWSER_TIMEZONE } from '@/lib/timezones';
 import { showToast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import { useEntitlements } from '@/queries/useEntitlements';
 import { usePriorityQueueQuery } from '@/queries/usePriorityQueue';
+
+function ScheduleStatusBadge({ job }: { job: ExtJob }) {
+  const isTwoWay = job.syncDirection === 'two_way';
+  const isHeld = job.scheduleState === 'held';
+  const isActive =
+    job.syncEnabled &&
+    (job.scheduleState === 'active' ||
+      job.scheduleState === 'retry_pending' ||
+      job.scheduleState === 'resume_pending');
+
+  const { label, className } = isTwoWay
+    ? {
+        label: 'Managed',
+        className:
+          'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400',
+      }
+    : isHeld
+      ? {
+          label: 'Held',
+          className:
+            'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+        }
+      : isActive
+        ? {
+            label: 'Active',
+            className:
+              'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+          }
+        : {
+            label: 'Paused',
+            className:
+              'border-border bg-muted text-muted-foreground',
+          };
+
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
+        className,
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className="size-1.5 rounded-full bg-current opacity-70"
+      />
+      {label}
+    </span>
+  );
+}
 
 export function JobScheduleSettingsHeader() {
   const {
@@ -61,23 +113,32 @@ export function JobScheduleSettingsHeader() {
     priorityQueueQuery.data?.schedulerMode === 'priority';
 
   return (
-    <>
+    <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-start gap-3">
         <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
           <CalendarClock className="size-4.5" aria-hidden="true" />
         </span>
-        <HeadingPair
-          visualLevel="card"
-          titleId="job-settings-section-title"
-          title="Schedule"
-          subtitle="Control when this job runs automatically."
-        />
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <HeadingPair
+              visualLevel="card"
+              titleId="job-settings-section-title"
+              title="Scheduler"
+              subtitle="Control when this job runs automatically."
+            />
+          </div>
+          {!priorityModeActive &&
+            !priorityQueueQuery.isLoading &&
+            !priorityQueueQuery.isError && (
+              <ScheduleStatusBadge job={job} />
+            )}
+        </div>
       </div>
 
-      <CardAction>
-        {!priorityModeActive &&
-          !priorityQueueQuery.isLoading &&
-          !priorityQueueQuery.isError && (
+      {!priorityModeActive &&
+        !priorityQueueQuery.isLoading &&
+        !priorityQueueQuery.isError && (
+          <div className="shrink-0">
             <ScheduleEnableToggle
               projectId={projectId}
               jobId={job.id}
@@ -89,16 +150,20 @@ export function JobScheduleSettingsHeader() {
               onScheduleToggle={handleScheduleToggle}
               className="w-auto"
             />
-          )}
-      </CardAction>
-    </>
+          </div>
+        )}
+    </div>
   );
 }
 
 export default function JobScheduleSettings() {
-  const { projectId, job, refetch, upgradeDialog, setUpgradeDialog } =
+  const { projectId, job, project, refetch, upgradeDialog, setUpgradeDialog } =
     useJobDetailContext();
 
+  const initialBaseline = initialBaselineFromJob(
+    job,
+    project?.sourcePlatformId,
+  );
   const initialDraft: ScheduleDraft = {
     mode: job.scheduleMode || 'daily_time',
     times: job.scheduleTimes?.length ? job.scheduleTimes : ['09:00'],
@@ -110,6 +175,10 @@ export default function JobScheduleSettings() {
         ? { amount: minutes / 60, unit: 'hours' as const }
         : { amount: minutes, unit: 'minutes' as const };
     })(),
+    baselineMode: initialBaseline.baselineMode,
+    baselineCustomAt: initialBaseline.baselineCustomAt,
+    baselineTimezone: initialBaseline.baselineTimezone,
+    dataformaStartingCustomerId: initialBaseline.dataformaStartingCustomerId,
   };
 
   const [mode, setMode] = useState(initialDraft.mode);
@@ -118,6 +187,15 @@ export default function JobScheduleSettings() {
   const [interval, setInterval] = useState<IntervalConfig>(
     initialDraft.interval,
   );
+  const [baselineMode, setBaselineMode] = useState(initialDraft.baselineMode ?? null);
+  const [baselineCustomAt, setBaselineCustomAt] = useState(
+    initialDraft.baselineCustomAt ?? '',
+  );
+  const [baselineTimezone, setBaselineTimezone] = useState(
+    initialDraft.baselineTimezone ?? BROWSER_TIMEZONE,
+  );
+  const [dataformaStartingCustomerId, setDataformaStartingCustomerId] =
+    useState<number | null>(initialDraft.dataformaStartingCustomerId ?? null);
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
     JSON.stringify(initialDraft),
   );
@@ -126,10 +204,46 @@ export default function JobScheduleSettings() {
   const [frequencyChoice, setFrequencyChoice] = useState<string | null>(null);
 
   const currentDraft = useMemo<ScheduleDraft>(
-    () => ({ mode, times, days, interval }),
-    [mode, times, days, interval],
+    () => ({
+      mode,
+      times,
+      days,
+      interval,
+      baselineMode: initialBaseline.isDataformaCustomers ? undefined : baselineMode,
+      baselineCustomAt:
+        !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+          ? baselineCustomAt
+          : undefined,
+      baselineTimezone:
+        !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+          ? baselineTimezone
+          : undefined,
+      dataformaStartingCustomerId: initialBaseline.isDataformaCustomers
+        ? dataformaStartingCustomerId
+        : undefined,
+    }),
+    [
+      mode,
+      times,
+      days,
+      interval,
+      initialBaseline.isDataformaCustomers,
+      baselineMode,
+      baselineCustomAt,
+      baselineTimezone,
+      dataformaStartingCustomerId,
+    ],
   );
-  const currentSnapshot = JSON.stringify(currentDraft);
+  const currentSnapshot = JSON.stringify({
+    mode,
+    times,
+    days,
+    interval,
+    baselineMode,
+    baselineCustomAt,
+    baselineTimezone,
+    dataformaStartingCustomerId,
+  });
   const isDirty = currentSnapshot !== savedSnapshot;
 
   useEffect(() => {
@@ -195,6 +309,12 @@ export default function JobScheduleSettings() {
     setTimes(savedDraft.times);
     setDays(savedDraft.days);
     setInterval(savedDraft.interval);
+    setBaselineMode(savedDraft.baselineMode ?? null);
+    setBaselineCustomAt(savedDraft.baselineCustomAt ?? '');
+    setBaselineTimezone(savedDraft.baselineTimezone ?? BROWSER_TIMEZONE);
+    setDataformaStartingCustomerId(
+      savedDraft.dataformaStartingCustomerId ?? null,
+    );
     setFrequencyChoice(null);
   };
 
@@ -211,6 +331,14 @@ export default function JobScheduleSettings() {
       toast.error(
         `Interval must be at least ${minIntervalMinutes} minute${minIntervalMinutes === 1 ? '' : 's'}.`,
       );
+      return;
+    }
+    if (
+      !initialBaseline.isDataformaCustomers &&
+      baselineMode === 'custom' &&
+      !baselineCustomAt
+    ) {
+      toast.error('Choose the custom baseline date and time.');
       return;
     }
 
@@ -410,6 +538,20 @@ export default function JobScheduleSettings() {
                     </div>
                   </div>
                 )}
+
+                <RecordBaselineField
+                  isDataformaCustomers={initialBaseline.isDataformaCustomers}
+                  baselineMode={baselineMode}
+                  baselineCustomAt={baselineCustomAt}
+                  baselineTimezone={baselineTimezone}
+                  dataformaStartingCustomerId={dataformaStartingCustomerId}
+                  dataformaCustomerIdCursor={job.dataformaCustomerIdCursor}
+                  onChangeBaselineMode={setBaselineMode}
+                  onChangeBaselineCustomAt={setBaselineCustomAt}
+                  onChangeBaselineTimezone={setBaselineTimezone}
+                  onChangeStartingCustomerId={setDataformaStartingCustomerId}
+                  disabled={saving}
+                />
               </>
             )}
           </div>

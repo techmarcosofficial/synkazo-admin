@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import PasswordInput from '@/components/auth/PasswordInput';
 import PasswordStrength from '@/components/auth/PasswordStrength';
+import HeadingPair from '@/components/shared/HeadingPair';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,7 +14,6 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import { getPasswordError } from '@/lib/passwordValidation';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
@@ -64,32 +64,19 @@ export default function SecurityTab() {
     }
   };
 
-  const handleDeactivateAccount = () => {
-    let typedConfirmation = '';
+  const handleDeleteAccount = () => {
     confirm({
       variant: 'danger',
-      title: 'Deactivate your account?',
-      description: `You will be signed out immediately. An administrator can reactivate your account later.${currentUser?.role === 'super_admin' ? '' : ' Jobs you created will be paused.'}`,
-      body: (
-        <Input
-          aria-label="Type DEACTIVATE to confirm"
-          placeholder='Type "DEACTIVATE" to confirm'
-          onChange={(e) => {
-            typedConfirmation = e.target.value;
-          }}
-        />
-      ),
-      confirmLabel: 'Deactivate Account',
+      title: 'Delete your account?',
+      requireType: 'DELETE',
+      description: `You will be signed out immediately. An administrator can restore your account later.${currentUser?.role === 'super_admin' ? '' : ' Jobs you created will be paused.'}`,
+      confirmLabel: 'Delete Account',
       onConfirm: async () => {
-        if (typedConfirmation.trim().toUpperCase() !== 'DEACTIVATE') {
-          showToast.error('Type "DEACTIVATE" to confirm.');
-          throw new Error('confirmation text mismatch');
-        }
         try {
           await deactivateMeMutation.mutateAsync();
           logout();
         } catch (err) {
-          showToast.error(errorMessage(err, 'Failed to deactivate account'));
+          showToast.error(errorMessage(err, 'Failed to delete account'));
           throw err;
         }
       },
@@ -176,20 +163,19 @@ export default function SecurityTab() {
         </CardHeader>
         <CardContent>
           <div className="border-destructive/20 bg-destructive/5 flex flex-col gap-3 rounded-3xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-medium">Deactivate Account</p>
-              <p className="text-muted-foreground text-xs">
-                Sign out and disable access until an administrator reactivates
-                your account.
-              </p>
-            </div>
+            <HeadingPair
+              level="h3"
+              visualLevel="item"
+              title="Delete Account"
+              subtitle="Sign out and remove your account. An administrator can restore it later."
+            />
             <Button
               className="w-fit shrink-0"
               variant="destructive"
-              onClick={handleDeactivateAccount}
+              onClick={handleDeleteAccount}
               loading={deactivateMeMutation.isPending}
             >
-              Deactivate Account
+              Delete Account
             </Button>
           </div>
         </CardContent>

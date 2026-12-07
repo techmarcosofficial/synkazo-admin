@@ -43,11 +43,11 @@ export default function RunSyncTab() {
         {activeEnvironment && (
           <StatusBadge
             status={activeEnvironment}
-            label={isSandbox ? 'Sandbox' : 'Production'}
+            label={isSandbox ? 'Test' : 'Live'}
             title={
               isSandbox
-                ? 'Operating in Sandbox — Live customer data is not affected'
-                : 'Production Sync active'
+                ? 'Test mode — your real customer data is never changed'
+                : 'Live sync active'
             }
             size="sm"
           />
@@ -62,7 +62,10 @@ export default function RunSyncTab() {
       )}
 
       {canRunJob && (
-        <div className="bg-card border-border/60 overflow-hidden rounded-3xl border">
+        <div
+          className="bg-card border-border/60 overflow-hidden rounded-3xl border"
+          data-guide="test-results"
+        >
           <StartSyncModal
             embedded
             projectId={projectId}

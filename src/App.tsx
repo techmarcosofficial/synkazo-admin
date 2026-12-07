@@ -73,6 +73,9 @@ const OrganisationBillingPage = lazy(
   () => import('@/pages/superadmin/OrganisationBillingPage'),
 );
 const UsersPage = lazy(() => import('@/pages/superadmin/UsersPage'));
+const SuperAdminTrashPage = lazy(
+  () => import('@/pages/superadmin/TrashPage'),
+);
 const MarketingPage = lazy(() => import('@/pages/superadmin/MarketingPage'));
 const PlanManagementPage = lazy(
   () => import('@/pages/admin/PlanManagementPage'),
@@ -114,6 +117,7 @@ const SuperAdminLayout = lazy(
   () => import('@/pages/superadmin/SuperAdminLayout'),
 );
 const CheckoutPage = lazy(() => import('@/pages/checkout/CheckoutPage'));
+const ChoosePlanPage = lazy(() => import('@/pages/checkout/ChoosePlanPage'));
 const Dashboard = lazy(() => import('@/pages/dashboard/Dashboard'));
 const ProjectsPage = lazy(() => import('@/pages/projects/ProjectsPage'));
 const ProjectDetail = lazy(() => import('@/pages/projects/ProjectDetail'));
@@ -225,6 +229,14 @@ function App() {
                 element={
                   <TenantOnlyPage>
                     <CheckoutPage />
+                  </TenantOnlyPage>
+                }
+              />
+              <Route
+                path="/plans"
+                element={
+                  <TenantOnlyPage>
+                    <ChoosePlanPage />
                   </TenantOnlyPage>
                 }
               />
@@ -430,6 +442,7 @@ function App() {
                     />
                   </Route>
                   <Route path="users" element={<UsersPage />} />
+                  <Route path="trash" element={<SuperAdminTrashPage />} />
                   <Route
                     path="super-admins"
                     element={

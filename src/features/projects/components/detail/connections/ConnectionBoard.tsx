@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import ConnectionsReadyDialog from './ConnectionsReadyDialog';
 import PlatformCard from './PlatformCard';
@@ -9,6 +10,7 @@ import ErrorState from '@/components/shared/ErrorState';
 import ConnectionEnvDropdown from '@/components/connections/ConnectionEnvToggle';
 import { PLATFORM_META } from '@/components/connections/platformMeta';
 import HeadingPair from '@/components/shared/HeadingPair';
+import InfoTip from '@/components/shared/InfoTip';
 import CredentialsModal from '@/components/connections/CredentialsModal';
 import type {
   ExtConnection,
@@ -21,7 +23,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
@@ -46,7 +47,6 @@ interface ConnectionBoardProps {
   onContinue?: () => void;
   className?: string;
   asCard?: boolean;
-  subtitleInTooltip?: boolean;
 }
 
 function verificationErrorKey(projectId: string, conn: ExtConnection): string {
@@ -230,9 +230,9 @@ export default function ConnectionBoard({
   onContinue,
   className,
   asCard = true,
-  subtitleInTooltip = false,
 }: ConnectionBoardProps) {
   const { api: connectionsApi, audience } = useConnectionAccess();
+  const navigate = useNavigate();
   const {
     loading,
     loadError,
@@ -472,15 +472,11 @@ export default function ConnectionBoard({
   const envBadge = (
     <StatusBadge
       status={activeEnv === 'production' ? 'production' : 'sandbox'}
-      label={
-        activeEnv === 'production'
-          ? 'Production'
-          : 'Sandbox'
-      }
+      label={activeEnv === 'production' ? 'Live' : 'Test'}
       title={
         activeEnv === 'production'
-          ? 'Production Sync active'
-          : 'Operating in Sandbox — Live customer data is not affected'
+          ? 'Live sync active'
+          : 'Test mode — your real customer data is never changed'
       }
       size="sm"
     />
@@ -609,17 +605,29 @@ export default function ConnectionBoard({
           >
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>Connections</CardTitle>
+              <InfoTip>{boardDescription}</InfoTip>
               {envBadge}
             </div>
-            <CardDescription>{boardDescription}</CardDescription>
             {envToggle && (
-              <CardAction className="col-start-1 row-span-1 row-start-3 w-full justify-self-start sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:w-auto sm:justify-self-end">
+              <CardAction className="col-start-1 row-span-1 row-start-2 w-full justify-self-start sm:col-start-2 sm:row-span-1 sm:row-start-1 sm:w-auto sm:justify-self-end">
                 {envToggle}
               </CardAction>
             )}
           </CardHeader>
 
           <CardContent className="space-y-6 pt-2">
+            {destinationComplete && !sourceComplete && (
+              <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+                <p className="font-medium text-primary">
+                  Connect your source platform
+                </p>
+                <p className="text-muted-foreground mt-1">
+                  HubSpot is connected as the destination. Add your source
+                  platform credentials below so Synkazo can start syncing
+                  records.
+                </p>
+              </div>
+            )}
             {stepsContent}
           </CardContent>
           {continueBanner}
@@ -632,7 +640,6 @@ export default function ConnectionBoard({
               visualLevel="section"
               title="Connections"
               subtitle={boardDescription}
-              subtitleInTooltip={subtitleInTooltip}
               trailing={envBadge}
             />
             {envToggle && (
@@ -642,6 +649,17 @@ export default function ConnectionBoard({
             )}
           </div>
 
+          {destinationComplete && !sourceComplete && (
+            <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+              <p className="font-medium text-primary">
+                Connect your source platform
+              </p>
+              <p className="text-muted-foreground mt-1">
+                HubSpot is connected as the destination. Add your source
+                platform credentials below so Synkazo can start syncing records.
+              </p>
+            </div>
+          )}
           {stepsContent}
           {continueBanner}
         </div>

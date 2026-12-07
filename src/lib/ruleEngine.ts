@@ -41,6 +41,8 @@ export interface Rule {
   map?: Record<string, string>;
   /** value_map: used when a source value isn't in `map`. Blank = pass through. */
   fallback?: string;
+  /** value_map: pass unlisted source values through as-is and auto-create missing HubSpot enum options. */
+  passThrough?: boolean;
   /** value_mapping: used when the normalized input isn't in `map`, or is empty. */
   defaultValue?: string;
   /** value_mapping: applied to both the input and the map's keys before lookup. */

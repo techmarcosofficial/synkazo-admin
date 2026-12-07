@@ -82,25 +82,16 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       key: 'project-inactive',
       variant: 'warning',
       icon: AlertTriangle,
-      title: 'This project must be Active before sync operations can run',
-      description: (
-        <>
-          This project is currently{' '}
-          <strong className="text-foreground">
-            {project?.status ?? 'inactive'}
-          </strong>
-          .{' '}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={handleActivateProject}
-            disabled={activatingProject}
-          >
-            {activatingProject ? 'Activating…' : 'Activate Project'}
-          </Button>{' '}
-          to enable synchronization.
-        </>
+      title: 'Project must be Active to sync',
+      description: `This project is currently ${project?.status ?? 'inactive'}. Activate it to enable synchronization.`,
+      actions: (
+        <Button
+          size="xs"
+          onClick={handleActivateProject}
+          disabled={activatingProject}
+        >
+          {activatingProject ? 'Activating…' : 'Activate Project'}
+        </Button>
       ),
     });
   }
@@ -152,25 +143,13 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       key: 'ready-to-activate',
       variant: 'warning',
       icon: AlertTriangle,
-      title: 'Job is Inactive — Activation required for data movement',
-      description: (
-        <>
-          This job is fully configured, but currently{' '}
-          <strong className="text-foreground">Inactive</strong>. Synkazo
-          requires an Active status before any sync can move data. When Inactive,
-          all manual runs, automated schedules, and priority queue cycles are
-          frozen.{' '}
-          <Button
-            variant="link"
-            size="xs"
-            className="text-foreground h-auto p-0 font-semibold underline"
-            onClick={handleToggle}
-            disabled={toggling}
-          >
-            {toggling ? 'Activating…' : 'Activate Job'}
-          </Button>{' '}
-          to enable synchronization, or toggle the Status dropdown in the header.
-        </>
+      title: 'Job is Inactive — activate it to move data',
+      description:
+        'This job is fully configured but Inactive, so manual runs, schedules and priority queue cycles are all frozen. Activate it here, or from the Status dropdown in the header.',
+      actions: (
+        <Button size="xs" onClick={handleToggle} disabled={toggling}>
+          {toggling ? 'Activating…' : 'Activate Job'}
+        </Button>
       ),
     });
   }
@@ -180,14 +159,9 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       key: 'checkpoint-resume',
       variant: 'info',
       icon: Bookmark,
-      title: `Paused at batch ${job.checkpointPage + 1} — next run will resume from where it left off`,
-      description: (
-        <>
-          Click <strong className="text-foreground">Run</strong> to resume ·{' '}
-          <strong className="text-foreground">Sync All</strong> to restart from
-          scratch
-        </>
-      ),
+      title: `Paused at batch ${job.checkpointPage + 1} — the next run resumes here`,
+      description:
+        'Run continues from this batch. Sync All restarts the pass from scratch.',
     });
   }
 
@@ -199,13 +173,8 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       key: 'sync-all-resume',
       variant: 'info',
       icon: Bookmark,
-      title: `Sync All paused at page ${job.syncAllPage} — next Sync All will resume from there`,
-      description: (
-        <>
-          Click <strong className="text-foreground">Sync All</strong> to
-          continue from page {job.syncAllPage}.
-        </>
-      ),
+      title: `Sync All paused at page ${job.syncAllPage}`,
+      description: `The next Sync All continues from page ${job.syncAllPage} instead of restarting at page 1.`,
     });
   }
 
@@ -221,14 +190,8 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       variant: 'info',
       icon: SkipForward,
       title: 'First run — no historical data loaded yet',
-      description: (
-        <>
-          <strong className="text-foreground">Run Now</strong> only syncs
-          records changed since this moment (returns 0 on first run). Use{' '}
-          <strong className="text-foreground">Full Resync</strong> to load all
-          historical records from ServiceTitan.
-        </>
-      ),
+      description:
+        'Run Now only syncs records changed from this moment on, so it returns 0 the first time. Use Full Resync to load existing historical records.',
     });
   }
 

@@ -135,9 +135,9 @@ export default function PriorityQueuePanel({
     const staged = Object.values(startingCustomerEdits).find(
       (value) => value.jobId === job.id,
     );
-    return staged?.startingCustomerId == null
-      ? job
-      : { ...job, dataformaStartingCustomerId: staged.startingCustomerId };
+    return staged && staged.startingCustomerId !== undefined
+      ? { ...job, dataformaStartingCustomerId: staged.startingCustomerId }
+      : job;
   });
   const hasChanges =
     modeDraft !== null ||
@@ -191,8 +191,8 @@ export default function PriorityQueuePanel({
     if (
       projectQuery.data?.sourcePlatformId === 'dataforma' &&
       job?.sourceObject === 'customers' &&
-      values.startingCustomerId != null &&
-      values.startingCustomerId !== (job.dataformaStartingCustomerId ?? 0)
+      values.startingCustomerId !== undefined &&
+      values.startingCustomerId !== (job.dataformaStartingCustomerId ?? null)
     ) {
       await jobsApi.updateJob(projectId, values.jobId, {
         dataformaStartingCustomerId: values.startingCustomerId,
@@ -417,7 +417,7 @@ export default function PriorityQueuePanel({
                   const row = localJobs.find((item) => item.id === id);
                   if (row) {
                     stageJobUpdate(row, queueJobValuesToPayload(values));
-                    if (values.startingCustomerId != null)
+                    if (values.startingCustomerId !== undefined)
                       setStartingCustomerEdits((current) => ({
                         ...current,
                         [id]: values,
@@ -444,6 +444,7 @@ export default function PriorityQueuePanel({
       {!priority && (
         <IndividualSchedulerList
           projectId={projectId}
+          sourcePlatformId={projectQuery.data?.sourcePlatformId ?? undefined}
           refreshKey={individualRefreshKey}
           scheduleDrafts={individualScheduleDrafts}
           onStageSchedule={(jobId, draft) =>

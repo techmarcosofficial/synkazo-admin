@@ -131,4 +131,105 @@ describe('QueueJobInlineEditor', () => {
       }).overrideSyncConfig,
     ).toEqual({ batchSize: 100 });
   });
+
+  it('offers High-watermark ID option only for Dataforma customers', () => {
+    const onUpdate = vi.fn();
+    render(
+      <QueueJobInlineEditor
+        open
+        sourcePlatformId="dataforma"
+        onClose={vi.fn()}
+        jobs={[
+          {
+            id: 'job-cust',
+            name: 'Customers -> Companies',
+            sourceObject: 'customers',
+            destObject: 'companies',
+            dataformaStartingCustomerId: 5365,
+            dataformaCustomerIdCursor: 6200,
+          },
+        ]}
+        existingJobIds={['job-cust']}
+        editing={{
+          id: 'qj-1',
+          queueId: 'q-1',
+          jobId: 'job-cust',
+          position: 0,
+          enabled: true,
+          executionWindowSec: 1800,
+          consecutiveFailures: 0,
+          blocked: false,
+        }}
+        onApply={vi.fn()}
+        onUpdate={onUpdate}
+        busy={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('spinbutton', { name: 'Starting customer ID for row 1' }),
+    ).toHaveValue(5365);
+
+    fireEvent.click(
+      screen.getByRole('combobox', { name: 'Record baseline for row 1' }),
+    );
+    fireEvent.click(screen.getByText('High-watermark ID (6200)'));
+
+    expect(
+      screen.queryByRole('spinbutton', {
+        name: 'Starting customer ID for row 1',
+      }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onUpdate).toHaveBeenCalledWith(
+      'qj-1',
+      expect.objectContaining({
+        jobId: 'job-cust',
+        startingCustomerId: null,
+        customerBaselineMode: 'high_watermark',
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('keeps standard date baselines for ServiceTitan/Texada jobs', () => {
+    render(
+      <QueueJobInlineEditor
+        open
+        sourcePlatformId="servicetitan"
+        onClose={vi.fn()}
+        jobs={[
+          {
+            id: 'job-st',
+            name: 'Customers -> Contacts',
+            sourceObject: 'customers',
+            destObject: 'contacts',
+          },
+        ]}
+        existingJobIds={['job-st']}
+        editing={{
+          id: 'qj-st',
+          queueId: 'q-1',
+          jobId: 'job-st',
+          position: 0,
+          enabled: true,
+          executionWindowSec: 1800,
+          consecutiveFailures: 0,
+          blocked: false,
+        }}
+        onApply={vi.fn()}
+        onUpdate={vi.fn()}
+        busy={false}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('combobox', { name: 'Record baseline for row 1' }),
+    );
+    expect(
+      screen.queryByText(/High-watermark ID/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Last 24 hours')).toBeInTheDocument();
+  });
 });

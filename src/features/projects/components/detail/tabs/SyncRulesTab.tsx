@@ -472,10 +472,6 @@ export default function SyncRulesTab() {
             //   icon: Plus,
             //   dataFlowNextAction: true,
             // }}
-            helpLink={{
-              label: 'Learn how sync flows work',
-              href: 'https://docs.synkazo.com/sync-flows',
-            }}
           />
         ) : (
           jobs.map((job) => {

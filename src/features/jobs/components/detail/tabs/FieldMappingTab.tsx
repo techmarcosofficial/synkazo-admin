@@ -28,6 +28,7 @@ import { FieldMappingDraftFooter, FieldMappingWorkspaceHeader } from '@/componen
 import { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 export { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 import JobFiltersDialog from '@/components/fieldmapping/JobFiltersDialog';
+import InfoTip from '@/components/shared/InfoTip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -518,7 +519,7 @@ export default function FieldMappingTab() {
     if (!pairs.some((m) => m.isMatchField)) {
       setAttentionSignal((s) => s + 1);
       toast.error(
-        'At least one Unique Identifier is required — designate an identifier key (like Email or ID) to look up matching records.',
+        'At least one Identifier is required — designate an identifier key (like Email or ID) to look up matching records.',
         {
           action: {
             label: 'Review Issues',
@@ -530,30 +531,50 @@ export default function FieldMappingTab() {
       return false;
     }
 
-    const unmappedEnums = toSave.flatMap((m) => {
+    const unmappedEnumDetails = toSave.flatMap((m) => {
       if (m.dismissed) return [];
       const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
       const sourceType = effectiveSourceFields.find(
         (f) => f.key === m.sourceField,
       )?.type;
-      return dests.filter((dk) => {
+      return dests.flatMap((dk) => {
         const df = destFields.find((f) => f.key === dk);
-        if (classifyTypePair(sourceType, df?.type) !== 'value_map')
-          return false;
-        const rules = (m.destRules?.[dk] ?? []) as { type: string }[];
-        return !rules.some((r) => r.type === 'value_map');
+        if (classifyTypePair(sourceType, df?.type) !== 'value_map') return [];
+        const rules = (m.destRules?.[dk] ?? []) as { type: string; map?: Record<string, string> }[];
+        const hasPopulated = rules.some(
+          (r) => r.type === 'value_map' && Object.keys(r.map || {}).length > 0,
+        );
+        if (hasPopulated) return [];
+        const sf = effectiveSourceFields.find((f) => f.key === m.sourceField);
+        return [{ destKey: dk, destLabel: df?.label ?? dk, sourceLabel: sf?.label ?? m.sourceField }];
       });
     });
-    if (unmappedEnums.length > 0) {
+    if (unmappedEnumDetails.length > 0) {
+      const firstUnmapped = unmappedEnumDetails[0];
       setAttentionSignal((s) => s + 1);
+      const fieldList = unmappedEnumDetails
+        .map((f) => `'${f.destLabel}' (from ${f.sourceLabel})`)
+        .join(', ');
       toast.error(
-        `Destination platform requires a Map Values rule for dropdown options: ${unmappedEnums.join(', ')}`,
+        unmappedEnumDetails.length === 1
+          ? `Field '${firstUnmapped.destLabel}' (${firstUnmapped.sourceLabel} → ${firstUnmapped.destLabel}) requires dropdown values to be mapped to destination options.`
+          : `Dropdown fields require value mapping: ${fieldList}.`,
         {
           action: {
-            label: 'Review Issues',
-            onClick: () => setAttentionSignal((s) => s + 1),
+            label: 'Map Values',
+            onClick: () => {
+              setSearchParams(
+                (prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('field', firstUnmapped.destKey);
+                  next.set('action', 'transforms');
+                  return next;
+                },
+                { replace: true },
+              );
+            },
           },
-          duration: 6000,
+          duration: 8000,
         },
       );
       return false;
@@ -828,27 +849,25 @@ export default function FieldMappingTab() {
             !fieldMappings.some((mapping) => mapping.matchDestKey) && (
               <div className="border-warning/30 bg-warning/10 flex items-start gap-3 rounded-3xl border px-4 py-3.5">
                 <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" />
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <p className="text-foreground text-xs font-semibold">
-                      How should we identify matching records?
-                    </p>
-                    <Badge
-                      size="xs"
-                      variant="secondary"
-                      className="bg-primary/10 text-primary border-primary/20 border"
-                    >
-                      Unique Identifier
-                    </Badge>
-                  </div>
-                  <p className="text-muted-foreground text-xs leading-relaxed">
-                    Set at least one mapped field (like{' '}
-                    <strong className="text-foreground">Email</strong> or{' '}
-                    <strong className="text-foreground">Record ID</strong>) as
-                    a unique identifier using the Set Identifier button or row
-                    options. Synkazo uses this to identify matching records
-                    and update them instead of creating duplicates.
+                {/* One line plus an info tip: the full explanation was three
+                    lines of banner above the table everyone had to scroll past. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <p className="text-foreground text-xs font-semibold">
+                    Pick a field to match records on
                   </p>
+                  <Badge
+                    size="xs"
+                    variant="secondary"
+                    className="bg-primary/10 text-primary border-primary/20 border"
+                  >
+                    Identifier
+                  </Badge>
+                  <InfoTip>
+                    Set at least one mapped field (like Email or Record ID) as
+                    a unique identifier, using the key button on any row.
+                    Synkazo uses it to find matching records and update them
+                    instead of creating duplicates.
+                  </InfoTip>
                 </div>
               </div>
             )}

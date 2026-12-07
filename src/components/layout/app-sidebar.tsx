@@ -56,7 +56,7 @@ const TENANT_NAV: NavGroup[] = [
     ],
   },
   {
-    label: 'Administrator',
+    label: 'Account',
     items: [
       {
         // Replaced with the organization's own name at render time.

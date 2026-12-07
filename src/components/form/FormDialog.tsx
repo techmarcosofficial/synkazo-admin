@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { useDialogCloseGuard } from '@/hooks/useDialogCloseGuard';
+import InfoTip from '@/components/shared/InfoTip';
 import { cn } from '@/lib/utils';
 
 interface FormDialogProps {
@@ -175,10 +176,14 @@ export default function FormDialog({
                   )}
                 >
                   {Icon && <Icon className="text-primary size-5 shrink-0" />}
-                  <span>{title}</span>
+                  <span className="min-w-0 break-words">{title}</span>
+                  {description && <InfoTip>{description}</InfoTip>}
                 </DialogTitle>
+                {/* The description lives in the InfoTip above; this keeps it as
+                    the dialog's accessible description for screen readers and
+                    satisfies Radix's aria-describedby requirement. */}
                 {description && (
-                  <DialogDescription className="text-muted-foreground text-xs">
+                  <DialogDescription className="sr-only">
                     {description}
                   </DialogDescription>
                 )}

@@ -294,4 +294,31 @@ describe('RuleBuilderModal guidance', () => {
       { type: 'value_map', map: { pending: '' }, fallback: 'other' },
     ]);
   });
+
+  it('allows saving a Map Values rule without fallback or pairs when pass-through is checked', () => {
+    const onSave = vi.fn();
+    render(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(RuleBuilderModal, {
+          ...baseProps,
+          initialRules: [{ type: 'value_map', map: {}, fallback: 'default' }],
+          onSave,
+        }),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Apply rules' }));
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: /Pass source values as-is/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Apply rules' }));
+    expect(onSave).toHaveBeenCalledWith([
+      { type: 'value_map', map: {}, fallback: '', passThrough: true },
+    ]);
+  });
 });

@@ -116,12 +116,12 @@ function JobOverview({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">Sync overview</h2>
-          <p className="text-muted-foreground text-sm">
-            Current job and schedule state.
-          </p>
-        </div>
+        <HeadingPair
+          level="h2"
+          visualLevel="section"
+          title="Sync overview"
+          subtitle="Current job and schedule state."
+        />
         {runAction}
       </div>
       {runStatus}
@@ -314,7 +314,7 @@ function JobSetupJourney({
       }
       description={
         stage === 'field-mapping'
-          ? 'Map source and destination fields, then choose at least one Match Field.'
+          ? 'Map source and destination fields, then choose at least one Identifier.'
           : stage === 'pipeline'
             ? 'Choose the destination pipeline required before running this job.'
             : 'Run a limited sync to verify records move cleanly between platforms.'
@@ -407,6 +407,7 @@ function JobSettings({
                   <JobGeneralCard
                     projectId={projectId}
                     job={job}
+                    sourcePlatformId={project.sourcePlatformId}
                     onUpdated={() => undefined}
                     saveJob={saveName}
                   />
@@ -1044,6 +1045,7 @@ export default function OrganisationJobDetailPage() {
       <JobScheduleModal
         projectId={projectId}
         jobId={jobId}
+        sourcePlatformId={project.sourcePlatformId}
         job={job}
         open={scheduleOpen}
         onOpenChange={setScheduleOpen}
