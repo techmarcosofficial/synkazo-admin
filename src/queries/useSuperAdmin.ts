@@ -80,6 +80,29 @@ export function useRetryInvoiceMutation(organisationId: string) {
   });
 }
 
+export function useRefundRazorpayInvoiceMutation(organisationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      invoiceId,
+      reason,
+    }: {
+      invoiceId: string;
+      reason: string;
+    }) =>
+      superAdminBillingApi.refundRazorpayInvoice(
+        organisationId,
+        invoiceId,
+        reason,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['superAdmin', organisationId, 'billing'],
+      });
+    },
+  });
+}
+
 // SA-702 / GAP-051 — assign a plan to the selected organisation. Hits
 // the SA-canonical PATCH /billing/plan route (not the legacy
 // /billing/admin alias). On success, invalidates every query keyed

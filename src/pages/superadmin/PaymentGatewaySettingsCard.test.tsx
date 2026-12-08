@@ -362,7 +362,7 @@ describe('Payment gateway connections', () => {
     expect(screen.getByText('Failed')).toBeInTheDocument();
   });
 
-  it('keeps switching disabled even with connected credentials until migration is available', async () => {
+  it('offers activation once Razorpay credentials and webhook are connected', async () => {
     state.razorpaySandboxReady = true;
     const user = userEvent.setup();
     render(<PaymentGatewaySettingsCard />);
@@ -370,10 +370,13 @@ describe('Payment gateway connections', () => {
     expect(
       await screen.findByRole('switch', { name: 'Stripe active' }),
     ).toBeChecked();
-    expect(
-      screen.getByRole('switch', { name: 'Razorpay active' }),
-    ).toBeDisabled();
-    expect(state.save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('switch', { name: 'Razorpay active' }));
+    await giveReasonAndSubmit(user, /Activate Razorpay/);
+    await waitFor(() =>
+      expect(state.save).toHaveBeenCalledWith(
+        expect.objectContaining({ activeGateway: 'razorpay', reason: REASON }),
+      ),
+    );
   });
 
   it('cannot activate a gateway whose environment is not connected', async () => {

@@ -1015,9 +1015,10 @@ function GatewaySettingsDialog({
         <DialogHeader>
           <DialogTitle>Payment gateway settings</DialogTitle>
           <DialogDescription>
-            Exactly one gateway processes new subscriptions. A gateway can be
-            activated only through a verified subscription migration. Switching
-            is currently unavailable; existing billing continues.
+            Exactly one gateway processes new subscriptions. Existing
+            subscriptions stay on their original gateway. Finish any checkout in
+            progress, set up the webhook, and manually sync plans before
+            accepting payments.
           </DialogDescription>
         </DialogHeader>
         <ul className="divide-border divide-y">
@@ -1044,7 +1045,7 @@ function GatewaySettingsDialog({
                   aria-label={`${LABEL[g]} active`}
                   checked={active}
                   // The active gateway is turned off by activating the other one.
-                  disabled={true}
+                  disabled={active || !ready || save.isPending}
                   onCheckedChange={(on) => on && activate(g)}
                 />
               </li>

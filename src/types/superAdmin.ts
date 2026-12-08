@@ -362,12 +362,14 @@ export interface SuperAdminBillingOverview {
 
 export interface SuperAdminInvoiceListItem {
   id: string;
+  gateway?: 'stripe' | 'razorpay';
   invoiceNumber: string | null;
   status: string;
   amount?: number;
   totalAmount?: number;
   amountDue: number;
   amountPaid: number;
+  refundedAmount?: number;
   currency: string;
   createdAt: string;
   paidAt: string | null;
