@@ -45,16 +45,9 @@ let customLoading: Promise<RazorpayCustomConstructor> | null = null;
 
 /** Loads razorpay.js (Custom Checkout) once, on first use. */
 export function loadRazorpayCustom(): Promise<RazorpayCustomConstructor> {
-  const existing = (window as { Razorpay?: RazorpayCustomConstructor })
-    .Razorpay;
-  // Checkout.js and razorpay.js both expose `window.Razorpay`; a constructor loaded by either
-  // supports `createPayment` only when razorpay.js is the one present. We key off our own
-  // load promise rather than the global to avoid grabbing the modal-only build.
+  // Both SDKs use window.Razorpay. The global may belong to Checkout.js, so only
+  // reuse a constructor that this loader obtained from razorpay.js.
   if (customLoading) return customLoading;
-  if (existing && 'prototype' in existing) {
-    // Already on the page from a prior load in this tab.
-    return Promise.resolve(existing);
-  }
   customLoading = new Promise<RazorpayCustomConstructor>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = CUSTOM_SCRIPT_SRC;
@@ -63,7 +56,10 @@ export function loadRazorpayCustom(): Promise<RazorpayCustomConstructor> {
       const ctor = (window as { Razorpay?: RazorpayCustomConstructor })
         .Razorpay;
       if (ctor) resolve(ctor);
-      else reject(new Error('Razorpay Checkout failed to load.'));
+      else {
+        customLoading = null;
+        reject(new Error('Razorpay Checkout failed to load.'));
+      }
     };
     script.onerror = () => {
       customLoading = null;
@@ -141,8 +137,8 @@ let loading: Promise<RazorpayConstructor> | null = null;
 
 /** Loads Razorpay Checkout.js once, on first use (not on every page). */
 export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
-  const existing = (window as { Razorpay?: RazorpayConstructor }).Razorpay;
-  if (existing) return Promise.resolve(existing);
+  // razorpay.js uses the same global but does not provide the modal's open().
+  // Reuse only a constructor obtained by this Checkout.js loader.
   loading ??= new Promise<RazorpayConstructor>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = SCRIPT_SRC;
@@ -150,7 +146,10 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
     script.onload = () => {
       const ctor = (window as { Razorpay?: RazorpayConstructor }).Razorpay;
       if (ctor) resolve(ctor);
-      else reject(new Error('Razorpay Checkout failed to load.'));
+      else {
+        loading = null;
+        reject(new Error('Razorpay Checkout failed to load.'));
+      }
     };
     script.onerror = () => {
       loading = null;

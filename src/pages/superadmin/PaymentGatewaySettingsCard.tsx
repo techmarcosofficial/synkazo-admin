@@ -837,7 +837,13 @@ function GatewayConnectionCard({
                   Edit
                 </Button>
                 {!inUse && (
-                  <Button variant="outline" size="sm" onClick={useEnvironment}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={useEnvironment}
+                    disabled
+                    title="Environment switching requires preserved account mappings"
+                  >
                     <EnvDot env={env} />
                     Use {ENV_LABEL[env]}
                   </Button>
@@ -1010,7 +1016,8 @@ function GatewaySettingsDialog({
           <DialogTitle>Payment gateway settings</DialogTitle>
           <DialogDescription>
             Exactly one gateway processes new subscriptions. A gateway can be
-            activated once its environment in use is connected.
+            activated only through a verified subscription migration. Switching
+            is currently unavailable; existing billing continues.
           </DialogDescription>
         </DialogHeader>
         <ul className="divide-border divide-y">
@@ -1037,7 +1044,7 @@ function GatewaySettingsDialog({
                   aria-label={`${LABEL[g]} active`}
                   checked={active}
                   // The active gateway is turned off by activating the other one.
-                  disabled={active || !ready}
+                  disabled={true}
                   onCheckedChange={(on) => on && activate(g)}
                 />
               </li>

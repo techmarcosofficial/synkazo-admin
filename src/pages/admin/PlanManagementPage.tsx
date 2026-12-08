@@ -997,6 +997,7 @@ const CREATE_PLAN_STEP_LABELS = [
   'Basics & Marketing',
   'Limits & Sync Scope',
   'Capabilities & Trial',
+  'Prices',
 ];
 const EDIT_PLAN_STEP_LABELS = [
   'Basics & Marketing',
@@ -1039,11 +1040,13 @@ function PlanFormDialog(
   >([]);
   const [loadingPriceId, setLoadingPriceId] = useState<string | null>(null);
 
+  const addPrice = useAddPriceMutation();
   const create = useCreatePlanMutation();
   const update = useUpdatePlanMutation();
   const updateFeatures = useUpdateFeaturesMutation();
   const updatePrice = useUpdatePriceMutation();
   const isPending =
+    addPrice.isPending ||
     create.isPending ||
     update.isPending ||
     updateFeatures.isPending;
@@ -1168,7 +1171,7 @@ function PlanFormDialog(
     }
     try {
       if (mode === 'create') {
-        await create.mutateAsync({
+        const createdPlan = await create.mutateAsync({
           name: name.trim(),
           description: description.trim() || undefined,
           sortOrder: Number(sortOrder) || 0,
@@ -1176,9 +1179,8 @@ function PlanFormDialog(
           features: buildFeaturesPayload(),
           lockedFields: Array.from(lockedKeys),
         });
-        showToast.success(
-          'Plan created. You can now add prices using "+ Add price" on the plan card.',
-        );
+        await submitStagedPrices(createdPlan.id);
+        showToast.success('Plan created.');
       } else if (plan) {
         await update.mutateAsync({
           id: plan.id,
@@ -1521,7 +1523,7 @@ function PlanFormDialog(
                 </div>
               )}
             </div>
-            {mode === 'edit' && plan && pricesByInterval.length > 0 && (
+            {mode === 'edit' && plan && pricesByInterval.length > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Existing prices</p>
                 {pricesByInterval.map((group) => (
@@ -1564,11 +1566,11 @@ function PlanStatusDropdown({ plan }: { plan: AdminApiPlan }) {
     if (next === plan.isActive || update.isPending) return;
     confirm({
       variant: 'danger',
-      title: `Deactivate ${plan.name}?`,
+      title: `${next ? 'Activate' : 'Deactivate'} ${plan.name}?`,
       description:
         'The plan is hidden from the pricing page and its Stripe product is archived. Existing subscribers are not affected. You can re-activate it later by editing it.',
       requireType: 'DELETE',
-      confirmLabel: 'Deactivate',
+      confirmLabel: next ? 'Activate' : 'Deactivate',
       onConfirm: () =>
         update.mutate(
           { id: plan.id, body: { isActive: next } },

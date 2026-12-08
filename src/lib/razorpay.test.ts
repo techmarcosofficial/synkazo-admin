@@ -1,6 +1,46 @@
 import { describe, expect, it, vi } from 'vitest';
 import { payWithCard } from './razorpay';
 
+describe('Razorpay SDK loaders', () => {
+  it('loads the custom SDK even when the modal SDK already owns the global', async () => {
+    vi.resetModules();
+    const modalConstructor = class ModalRazorpay {};
+    const customConstructor = class CustomRazorpay {};
+    Object.assign(window, { Razorpay: modalConstructor });
+    const { loadRazorpayCustom } = await import('./razorpay');
+
+    const promise = loadRazorpayCustom();
+    const script = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/razorpay.js"]',
+    );
+    expect(script).not.toBeNull();
+    Object.assign(window, { Razorpay: customConstructor });
+    script!.dispatchEvent(new Event('load'));
+    await expect(promise).resolves.toBe(customConstructor);
+    script!.remove();
+    Reflect.deleteProperty(window, 'Razorpay');
+  });
+
+  it('loads the modal SDK even when the custom SDK already owns the global', async () => {
+    vi.resetModules();
+    const customConstructor = class CustomRazorpay {};
+    const modalConstructor = class ModalRazorpay {};
+    Object.assign(window, { Razorpay: customConstructor });
+    const { loadRazorpayCheckout } = await import('./razorpay');
+
+    const promise = loadRazorpayCheckout();
+    const script = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    expect(script).not.toBeNull();
+    Object.assign(window, { Razorpay: modalConstructor });
+    script!.dispatchEvent(new Event('load'));
+    await expect(promise).resolves.toBe(modalConstructor);
+    script!.remove();
+    Reflect.deleteProperty(window, 'Razorpay');
+  });
+});
+
 describe('payWithCard', () => {
   it('sends an uppercase currency to Razorpay (lowercase is rejected as unsupported)', async () => {
     const createPayment = vi.fn();

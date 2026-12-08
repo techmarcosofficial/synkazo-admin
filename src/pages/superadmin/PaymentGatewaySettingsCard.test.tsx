@@ -123,8 +123,12 @@ const REASON = 'Moving new checkouts to Razorpay';
 type User = ReturnType<typeof userEvent.setup>;
 
 async function pickEnvironment(user: User, name: 'Sandbox' | 'Production') {
-  await user.click(screen.getByRole('button', { name: 'Sandbox' }));
-  await user.click(await screen.findByRole('menuitem', { name }));
+  await user.click(screen.getByRole('button', { name: 'Test' }));
+  await user.click(
+    await screen.findByRole('menuitem', {
+      name: name === 'Sandbox' ? /^Test/ : /^Live/,
+    }),
+  );
 }
 async function giveReasonAndSubmit(user: User, actionLabel: RegExp) {
   await user.type(await screen.findByLabelText(/Reason/), REASON);
@@ -358,25 +362,18 @@ describe('Payment gateway connections', () => {
     expect(screen.getByText('Failed')).toBeInTheDocument();
   });
 
-  it('activates exactly one gateway from Gateway settings, with a reason', async () => {
+  it('keeps switching disabled even with connected credentials until migration is available', async () => {
     state.razorpaySandboxReady = true;
     const user = userEvent.setup();
     render(<PaymentGatewaySettingsCard />);
     await user.click(screen.getByRole('button', { name: /Gateway settings/ }));
-    const stripeSwitch = await screen.findByRole('switch', {
-      name: 'Stripe active',
-    });
-    expect(stripeSwitch).toBeChecked();
-    expect(stripeSwitch).toBeDisabled();
-    await user.click(screen.getByRole('switch', { name: 'Razorpay active' }));
-    await giveReasonAndSubmit(user, /Activate Razorpay/);
-    await waitFor(() =>
-      expect(state.save).toHaveBeenCalledWith({
-        activeGateway: 'razorpay',
-        reason: REASON,
-        idempotencyKey: expect.any(String),
-      }),
-    );
+    expect(
+      await screen.findByRole('switch', { name: 'Stripe active' }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole('switch', { name: 'Razorpay active' }),
+    ).toBeDisabled();
+    expect(state.save).not.toHaveBeenCalled();
   });
 
   it('cannot activate a gateway whose environment is not connected', async () => {
@@ -388,51 +385,14 @@ describe('Payment gateway connections', () => {
     ).toBeDisabled();
   });
 
-  it('switches environment only after a reason and the typed name when subscribers exist', async () => {
-    state.save
-      .mockRejectedValueOnce({
-        response: {
-          status: 409,
-          data: {
-            code: 'ENVIRONMENT_HAS_SUBSCRIBERS',
-            message: '3 Stripe subscriptions are live on Sandbox.',
-          },
-        },
-      })
-      .mockResolvedValueOnce({
-        settings: settings(),
-        catalogMoves: [
-          {
-            gateway: 'stripe',
-            created: 9,
-            cleared: { customers: 3 },
-            failed: [],
-          },
-        ],
-      });
+  it('disables environment switching to preserve historical account mappings', async () => {
     const user = userEvent.setup();
     render(<PaymentGatewaySettingsCard />);
     await pickEnvironment(user, 'Production');
-    await user.click(
+    expect(
       await screen.findByRole('button', { name: /Use Production/ }),
-    );
-    await giveReasonAndSubmit(user, /^Use Production$/);
-    expect(
-      await screen.findByText('3 Stripe subscriptions are live on Sandbox.'),
-    ).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/to confirm/), 'PRODUCTION');
-    await user.click(screen.getByRole('button', { name: /^Use Production$/ }));
-    await waitFor(() =>
-      expect(state.save).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          stripe: { environment: 'production' },
-          confirmEnvironmentSwitch: true,
-        }),
-      ),
-    );
-    expect(
-      await screen.findByText(/Stripe catalog moved: 9 created/),
-    ).toBeInTheDocument();
+    ).toBeDisabled();
+    expect(state.save).not.toHaveBeenCalled();
   });
 
   it('shows a recovery action if settings cannot load', () => {
