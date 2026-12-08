@@ -14,6 +14,7 @@ describe('project settings section definitions', () => {
     expect(PROJECT_SETTINGS_SECTION_DEFS.map((section) => section.id)).toEqual([
       'general',
       'associations',
+      'hubspot-object',
       'environments',
       'activity',
     ]);
