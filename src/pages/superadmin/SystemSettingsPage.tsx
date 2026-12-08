@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flag, Gauge, Lock, Store, Webhook } from 'lucide-react';
+import { CreditCard, Flag, Gauge, Lock, Store, Webhook } from 'lucide-react';
 
 import FeatureFlagsCard from './FeatureFlagsCard';
 import HubspotWebhookSettingsCard from './HubspotWebhookSettingsCard';
@@ -7,12 +7,55 @@ import MarketplaceCatalogCard from './MarketplaceCatalogCard';
 import ScheduleAndTimeSettingsCard from './ScheduleAndTimeSettingsCard';
 import ManageAuthPagesCard from './ManageAuthPagesCard';
 import BillingRecoveryCard from './BillingRecoveryCard';
+import PaymentGatewaySettingsCard from './PaymentGatewaySettingsCard';
 
 import InfoTip from '@/components/shared/InfoTip';
 import PageHeader from '@/components/shared/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type TabId = 'sync' | 'webhooks' | 'auth' | 'flags' | 'marketplace' | 'billing';
+type TabId =
+  | 'sync'
+  | 'webhooks'
+  | 'auth'
+  | 'flags'
+  | 'marketplace'
+  | 'billing'
+  | 'payments';
+
+// First visit defaults to Payment Gateways, but the last-selected tab is
+// remembered across refreshes so an operator mid-task (e.g. on Auth Pages)
+// stays where they were. Stored per-browser; reads are guarded because
+// localStorage can throw or be unavailable (private windows, blocked storage).
+const ACTIVE_TAB_STORAGE_KEY = 'superadmin.systemSettings.activeTab';
+
+// "Coming soon" tabs: the Feature flags + Marketplace surfaces exist in the
+// admin UI but nothing in the product consumes them yet, so they are disabled
+// and shown with a "coming soon" hint instead of being selectable. Keeping the
+// ids here (rather than hard-deleting the tabs) makes re-enabling a one-liner.
+const DISABLED_TAB_IDS: readonly TabId[] = ['flags', 'marketplace'];
+
+// Only enabled tabs are valid targets to open or restore. A stored value
+// pointing at a now-disabled tab (e.g. saved before it was disabled) falls
+// back to the default.
+const SELECTABLE_TAB_IDS: readonly TabId[] = [
+  'sync',
+  'webhooks',
+  'auth',
+  'billing',
+  'payments',
+];
+
+function readStoredTab(): TabId {
+  try {
+    const stored = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+    if (stored && SELECTABLE_TAB_IDS.includes(stored as TabId)) {
+      return stored as TabId;
+    }
+  } catch {
+    // ignore — fall back to the default
+  }
+  return 'payments';
+}
 
 // "Coming soon" tabs: the Feature flags + Marketplace surfaces exist in the
 // admin UI but nothing in the product consumes them yet, so they are disabled
@@ -50,6 +93,11 @@ export default function SystemSettingsPage() {
   const [activeTab, setActiveTab] = useState<TabId>(readStoredTab);
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
+    {
+      id: 'payments',
+      label: 'Payment Gateways',
+      icon: <CreditCard className="size-4" />,
+    },
     {
       id: 'billing',
       label: 'Billing Recovery',
@@ -91,7 +139,7 @@ export default function SystemSettingsPage() {
       <PageHeader
         backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
         title="Platform Settings"
-        description="Configure sync schedules, billing recovery, webhooks, authentication pages, feature flags, and marketplace catalog."
+        description="Configure sync schedules, payment gateways, billing recovery, webhooks, authentication pages, feature flags, and marketplace catalog."
       />
 
       <Tabs
@@ -144,6 +192,9 @@ export default function SystemSettingsPage() {
 
         <TabsContent value="sync" className="space-y-6">
           <ScheduleAndTimeSettingsCard />
+        </TabsContent>
+        <TabsContent value="payments">
+          <PaymentGatewaySettingsCard />
         </TabsContent>
         <TabsContent value="billing">
           <BillingRecoveryCard />

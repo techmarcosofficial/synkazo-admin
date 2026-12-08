@@ -1,7 +1,7 @@
 import {
-  Archive,
   ArrowLeftRight,
   Check,
+  ChevronDown,
   Copy,
   Database,
   Eye,
@@ -15,7 +15,6 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import {
   FEATURE_GROUPS,
@@ -42,7 +41,19 @@ import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import PageHeader from '@/components/shared/PageHeader';
 import StatusBadge from '@/components/shared/StatusBadge';
-import { Badge } from '@/components/ui/badge';
+import {
+  Badge,
+  badgeToneClasses,
+  useBadgeAppearance,
+} from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -87,13 +98,38 @@ import {
   useAdminPlansQuery,
   useCreatePlanMutation,
   useUpdatePlanMutation,
-  useDeactivatePlanMutation,
   useAddPriceMutation,
   useUpdatePriceMutation,
+  useSyncPlanToRazorpayMutation,
   useUpdateFeaturesMutation,
   useResyncPlanMutation,
 } from '@/queries/useBilling';
+import { usePublicPaymentConfigQuery } from '@/queries/usePaymentGateways';
+import type { PaymentGateway } from '@/api/paymentGateways';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { AdminApiPlan, AdminApiPrice, BillingInterval } from '@/types';
+
+/** A price is buyable on Stripe always (it has a Stripe price); on Razorpay only once synced. */
+function priceOnGateway(
+  price: AdminApiPrice,
+  gateway: PaymentGateway,
+): boolean {
+  return gateway === 'razorpay'
+    ? !!price.razorpayPlanId && price.billingInterval !== 'day'
+    : !!price.stripePriceId;
+}
+
+/** A plan belongs to a gateway's tab if it has an active price buyable on that gateway. */
+function planOnGateway(plan: AdminApiPlan, gateway: PaymentGateway): boolean {
+  return plan.prices.some((p) => p.isActive && priceOnGateway(p, gateway));
+}
+
+/** Active, non-day prices still missing a Razorpay plan — what "Sync to Razorpay" would create. */
+function planHasUnsyncedRazorpay(plan: AdminApiPlan): boolean {
+  return plan.prices.some(
+    (p) => p.isActive && p.billingInterval !== 'day' && !p.razorpayPlanId,
+  );
+}
 
 const money = (cents: number, currency: string) =>
   new Intl.NumberFormat('en-US', {
@@ -839,6 +875,18 @@ function PriceGroup({
                 </Badge>
               )}
               <CopyPriceIdButton priceId={price.stripePriceId} />
+              {price.isActive && price.billingInterval !== 'day' && (
+                <Badge
+                  size="xs"
+                  tone={price.razorpayPlanId ? 'success' : 'warning'}
+                  title={
+                    price.razorpayPlanId ??
+                    'Not synced to Razorpay yet. Use the "Sync to Razorpay" button on this plan.'
+                  }
+                >
+                  {price.razorpayPlanId ? 'Razorpay' : 'Not on Razorpay'}
+                </Badge>
+              )}
               <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-1 text-xs">
                 {!price.isActive && loadingPriceId === price.id && (
                   <Loader2 className="size-3 animate-spin" />
@@ -847,9 +895,6 @@ function PriceGroup({
               </span>
               {price.isActive && (
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button asChild type="button" size="xs" variant="outline">
-                    <Link to={`/checkout?priceId=${price.id}`}>Buy</Link>
-                  </Button>
                   <Button
                     type="button"
                     size="xs"
@@ -948,19 +993,26 @@ function ToggleCard({
 // One unified 4-step wizard used for both creating and editing a plan (replaces the old
 // CreatePlanDialog / EditPlanDialog / FeaturesDialog split). Create mode is strictly
 // sequential; edit mode also allows clicking any step circle to jump directly to it.
-const PLAN_FORM_STEP_LABELS = [
+const CREATE_PLAN_STEP_LABELS = [
   'Basics & Marketing',
   'Limits & Sync Scope',
   'Capabilities & Trial',
-  'Price',
 ];
-const PLAN_FORM_TOTAL_STEPS = PLAN_FORM_STEP_LABELS.length;
+const EDIT_PLAN_STEP_LABELS = [
+  'Basics & Marketing',
+  'Limits & Sync Scope',
+  'Capabilities & Trial',
+  'Prices',
+];
 
 function PlanFormDialog(
   props: { mode: 'create' } | { mode: 'edit'; plan: AdminApiPlan },
 ) {
   const { mode } = props;
   const plan = mode === 'edit' ? props.plan : undefined;
+  const stepLabels =
+    mode === 'create' ? CREATE_PLAN_STEP_LABELS : EDIT_PLAN_STEP_LABELS;
+  const totalSteps = stepLabels.length;
 
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(1);
@@ -990,13 +1042,11 @@ function PlanFormDialog(
   const create = useCreatePlanMutation();
   const update = useUpdatePlanMutation();
   const updateFeatures = useUpdateFeaturesMutation();
-  const addPrice = useAddPriceMutation();
   const updatePrice = useUpdatePriceMutation();
   const isPending =
     create.isPending ||
     update.isPending ||
-    updateFeatures.isPending ||
-    addPrice.isPending;
+    updateFeatures.isPending;
 
   // Edit mode: keys already locked at a prior publish — disabled + badged, can't be changed here.
   const existingLockedKeys = useMemo(
@@ -1072,7 +1122,7 @@ function PlanFormDialog(
       setNameError('Plan name is required.');
       return;
     }
-    setStep(Math.min(PLAN_FORM_TOTAL_STEPS, Math.max(1, target)));
+    setStep(Math.min(totalSteps, Math.max(1, target)));
   };
 
   const buildFeaturesPayload = (): Record<string, string> => ({
@@ -1118,7 +1168,7 @@ function PlanFormDialog(
     }
     try {
       if (mode === 'create') {
-        const created = await create.mutateAsync({
+        await create.mutateAsync({
           name: name.trim(),
           description: description.trim() || undefined,
           sortOrder: Number(sortOrder) || 0,
@@ -1126,8 +1176,9 @@ function PlanFormDialog(
           features: buildFeaturesPayload(),
           lockedFields: Array.from(lockedKeys),
         });
-        await submitStagedPrices(created.id);
-        showToast.success('Plan created.');
+        showToast.success(
+          'Plan created. You can now add prices using "+ Add price" on the plan card.',
+        );
       } else if (plan) {
         await update.mutateAsync({
           id: plan.id,
@@ -1142,7 +1193,6 @@ function PlanFormDialog(
           id: plan.id,
           features: buildFeaturesPayload(),
         });
-        await submitStagedPrices(plan.id);
         showToast.success('Plan updated.');
       }
       setOpen(false);
@@ -1151,7 +1201,7 @@ function PlanFormDialog(
     }
   };
 
-  const isLastStep = step === PLAN_FORM_TOTAL_STEPS;
+  const isLastStep = step === totalSteps;
   const isDirty =
     mode === 'create'
       ? name.trim() !== '' || description.trim() !== '' || step > 1
@@ -1194,8 +1244,8 @@ function PlanFormDialog(
         size="lg"
         isDirty={isDirty}
         currentStep={step}
-        totalSteps={PLAN_FORM_TOTAL_STEPS}
-        stepLabels={PLAN_FORM_STEP_LABELS}
+        totalSteps={totalSteps}
+        stepLabels={stepLabels}
         onStepClick={mode === 'edit' ? goToStep : undefined}
         footer={(requestClose) => (
           <>
@@ -1486,6 +1536,11 @@ function PlanFormDialog(
                   />
                 ))}
               </div>
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                No prices exist for this plan yet. Use '+ Add price' on the plan
+                card to add prices.
+              </p>
             )}
           </div>
         )}
@@ -1494,11 +1549,19 @@ function PlanFormDialog(
   );
 }
 
-function DeactivatePlanButton({ plan }: { plan: AdminApiPlan }) {
-  const deactivate = useDeactivatePlanMutation();
+/**
+ * Active/Inactive control for a plan, matching the job/project status dropdown: a status pill
+ * that opens a menu to switch status, with a confirmation before either change. Deactivating a
+ * plan hides it everywhere and strips its features from current subscribers, so the confirm
+ * copy spells that out.
+ */
+function PlanStatusDropdown({ plan }: { plan: AdminApiPlan }) {
+  const update = useUpdatePlanMutation();
   const { confirm } = useConfirmDialog();
+  const tinted = useBadgeAppearance() === 'tinted';
 
-  const run = () => {
+  const change = (next: boolean) => {
+    if (next === plan.isActive || update.isPending) return;
     confirm({
       variant: 'danger',
       title: `Deactivate ${plan.name}?`,
@@ -1507,23 +1570,59 @@ function DeactivatePlanButton({ plan }: { plan: AdminApiPlan }) {
       requireType: 'DELETE',
       confirmLabel: 'Deactivate',
       onConfirm: () =>
-        deactivate.mutate(plan.id, {
-          onSuccess: () => showToast.success('Plan deactivated.'),
-          onError: (err) => showToast.error(getUserFriendlyError(err as never)),
-        }),
+        update.mutate(
+          { id: plan.id, body: { isActive: next } },
+          {
+            onSuccess: () =>
+              showToast.success(next ? 'Plan activated.' : 'Plan deactivated.'),
+            onError: (err) =>
+              showToast.error(getUserFriendlyError(err as never)),
+          },
+        ),
     });
   };
 
   return (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      className="text-destructive"
-      onClick={run}
-      title="Deactivate plan"
-    >
-      <Archive />
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={update.isPending}>
+        <Button
+          variant={tinted ? 'ghost' : 'outline'}
+          size="sm"
+          shape="pill"
+          data-badge-control={tinted ? 'tinted' : undefined}
+          className={cn(
+            'group transition-all duration-300',
+            tinted && 'border-0 shadow-none',
+            tinted && badgeToneClasses[plan.isActive ? 'success' : 'muted'],
+          )}
+          title="Change plan status"
+        >
+          <StatusBadge
+            variant="menu"
+            status={plan.isActive ? 'active' : 'inactive'}
+          />
+          <ChevronDown className="text-muted-foreground size-4 transition-transform group-data-[state=open]:rotate-180" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-56" align="start">
+        <DropdownMenuLabel>Change plan status</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          disabled={plan.isActive}
+          onSelect={() => change(true)}
+        >
+          <StatusBadge status="active" variant="menu" />
+          {plan.isActive && <Check className="text-primary ml-auto size-4" />}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!plan.isActive}
+          onSelect={() => change(false)}
+        >
+          <StatusBadge status="inactive" variant="menu" />
+          {!plan.isActive && <Check className="text-primary ml-auto size-4" />}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -1556,6 +1655,35 @@ function ResyncPlanButton({ plan }: { plan: AdminApiPlan }) {
   );
 }
 
+function SyncToRazorpayButton({ plan }: { plan: AdminApiPlan }) {
+  const sync = useSyncPlanToRazorpayMutation();
+  const run = async () => {
+    try {
+      await sync.mutateAsync(plan.id);
+      showToast.success('Plan synced to Razorpay.');
+    } catch (err) {
+      showToast.error(getUserFriendlyError(err as never));
+    }
+  };
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      onClick={run}
+      disabled={sync.isPending}
+      title="Create Razorpay plans for this plan's active prices"
+    >
+      {sync.isPending ? (
+        <Loader2 className="size-3 animate-spin" />
+      ) : (
+        <ArrowLeftRight className="size-3" />
+      )}
+      Sync to Razorpay
+    </Button>
+  );
+}
+
 function PlanCard({ plan }: { plan: AdminApiPlan }) {
   const inactive = !plan.isActive;
   // Shared across all of this plan's interval groups (Monthly/Yearly/Daily) so activating or
@@ -1565,21 +1693,13 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
   const [loadingPriceId, setLoadingPriceId] = useState<string | null>(null);
   return (
     <Card className="flex flex-col">
-      {/* Plan identity + content dim when archived. Edit stays outside this wrapper so it
-          never gets the dimmed/disabled treatment — it's the only way to re-activate. */}
-      <div
-        className={cn(
-          'flex flex-1 flex-col gap-(--card-spacing)',
-          inactive && 'opacity-60',
-        )}
-      >
+      {/* Content dims when archived, but the header (with the status control) stays crisp so the
+          plan can be reactivated from here. Edit also stays outside the dim as a second path. */}
+      <div className="flex flex-1 flex-col gap-(--card-spacing)">
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-2 font-semibold">
             {plan.name}
-            <StatusBadge
-              status={plan.isActive ? 'active' : 'inactive'}
-              size="sm"
-            />
+            <PlanStatusDropdown plan={plan} />
             {plan.features[SHOW_ON_PRICING_KEY] === 'true' ? (
               <Badge
                 variant="outline"
@@ -1604,7 +1724,12 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="flex flex-1 flex-col space-y-4">
+        <CardContent
+          className={cn(
+            'flex flex-1 flex-col space-y-4',
+            inactive && 'opacity-60',
+          )}
+        >
           {/* Pricing */}
           {plan.prices.length === 0 ? (
             <p className="text-muted-foreground text-sm">No prices yet.</p>
@@ -1666,10 +1791,12 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
           rest are compact icon buttons so the footer stays a single tidy row. */}
       <CardFooter className="justify-between gap-2 border-t">
         <AddPriceDialog plan={plan} disabled={inactive} />
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-1">
+          {plan.isActive && planHasUnsyncedRazorpay(plan) && (
+            <SyncToRazorpayButton plan={plan} />
+          )}
           <PlanFormDialog mode="edit" plan={plan} />
           <ResyncPlanButton plan={plan} />
-          {plan.isActive && <DeactivatePlanButton plan={plan} />}
         </div>
       </CardFooter>
     </Card>
@@ -1678,12 +1805,20 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
 
 export default function PlanManagementPage() {
   const { data, isLoading, isError, refetch } = useAdminPlansQuery();
+  const configQuery = usePublicPaymentConfigQuery();
+  const activeGateway: PaymentGateway =
+    configQuery.data?.activeGateway ?? 'stripe';
+  // Default the tab to the gateway currently taking payments; the admin can switch.
+  const [selectedGateway, setSelectedGateway] = useState<PaymentGateway | null>(
+    null,
+  );
+  const gateway = selectedGateway ?? activeGateway;
 
   const header = (
     <PageHeader
       backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
       title="Plan Management"
-      description="Manage the plan catalogue, pricing, and feature limits. Every change syncs to Stripe."
+      description="Manage the plan catalogue, pricing, and feature limits. Each gateway shows the plans buyable on it."
       actions={<PlanFormDialog mode="create" />}
     />
   );
@@ -1710,9 +1845,31 @@ export default function PlanManagementPage() {
     );
   }
 
+  const gatewayLabel = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
+  const visiblePlans = data.filter((plan) => planOnGateway(plan, gateway));
+
   return (
     <div className="animate-fade-in-up space-y-6">
       {header}
+      <Tabs
+        value={gateway}
+        onValueChange={(v) => setSelectedGateway(v as PaymentGateway)}
+      >
+        <TabsList>
+          <TabsTrigger value="stripe" className="gap-1.5">
+            Stripe
+            {activeGateway === 'stripe' && (
+              <StatusBadge status="active" size="xs" />
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="razorpay" className="gap-1.5">
+            Razorpay
+            {activeGateway === 'razorpay' && (
+              <StatusBadge status="active" size="xs" />
+            )}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
       <div className="space-y-4">
         {data.length === 0 ? (
           <EmptyState
@@ -1721,9 +1878,20 @@ export default function PlanManagementPage() {
             description="Create a plan to start building your pricing catalogue."
             viewMode="card"
           />
+        ) : visiblePlans.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title={`No plans on ${gatewayLabel} yet`}
+            description={
+              gateway === 'razorpay'
+                ? 'Open a plan on the Stripe tab and use “Sync to Razorpay” to make it available here.'
+                : 'No plans have an active Stripe price yet.'
+            }
+            viewMode="card"
+          />
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {data.map((plan) => (
+            {visiblePlans.map((plan) => (
               <PlanCard key={plan.id} plan={plan} />
             ))}
           </div>
