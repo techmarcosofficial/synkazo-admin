@@ -47,7 +47,12 @@ export default function BillingSectionShell({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const handledCheckoutReturn = useRef(false);
-  const [showTour, setShowTour] = useState(false);
+  const initialTourActive =
+    searchParams.get('checkout') === 'success' &&
+    searchParams.get('first_checkout') === 'true' &&
+    !!userId &&
+    !readFlag(tourDoneKey(userId));
+  const [showTour, setShowTour] = useState(initialTourActive);
   const setGuidePaused = useGuideStore((s) => s.setPaused);
 
   // The setup guide waits behind the billing tour, then picks up straight
@@ -88,9 +93,13 @@ export default function BillingSectionShell({
         userId &&
         !readFlag(tourDoneKey(userId))
       ) {
+        // Pause synchronously before stripping search params so GuideController
+        // never flashes "Start with your first project" during the transition.
+        setGuidePaused(true);
         setShowTour(true);
       } else if (safeRedirect) {
         navigate(safeRedirect, { replace: true });
+        return;
       }
     } else if (checkout === 'cancelled') {
       showToast.info('Checkout cancelled — your plan is unchanged.');
@@ -100,7 +109,7 @@ export default function BillingSectionShell({
     searchParams.delete('first_checkout');
     searchParams.delete('redirect');
     setSearchParams(searchParams, { replace: true });
-  }, [searchParams, navigate, refreshPlan, setSearchParams, userId]);
+  }, [searchParams, navigate, refreshPlan, setSearchParams, setGuidePaused, userId]);
 
   // The tour opens each billing section it describes (?section=...).
   const showSection = (section: BillingTourSection) => {

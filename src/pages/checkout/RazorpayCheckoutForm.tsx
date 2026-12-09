@@ -289,12 +289,12 @@ export function RazorpayCheckoutForm({
   }
 
   return (
-    <div className="space-y-5">
-      <div className="space-y-2">
+    <div className="space-y-6">
+      <div className="space-y-2.5">
         <Label required>Billing details</Label>
-        <div className="border-border bg-card text-card-foreground relative isolate space-y-3 rounded-2xl border p-4 shadow-2xs">
-          <div className="space-y-1.5">
-            <Label htmlFor="rzp-name" className="text-muted-foreground text-xs">
+        <div className="border-border bg-card text-card-foreground relative isolate space-y-4 rounded-2xl border p-5 shadow-2xs">
+          <div className="space-y-2">
+            <Label htmlFor="rzp-name" className="text-muted-foreground text-xs font-medium">
               Cardholder name
             </Label>
             <Input
@@ -303,13 +303,14 @@ export function RazorpayCheckoutForm({
               placeholder="Name on card"
               value={cardName}
               onChange={(e) => setCardName(e.target.value)}
+              className="h-11"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
               <Label
                 htmlFor="rzp-email"
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs font-medium"
               >
                 Email
               </Label>
@@ -318,12 +319,13 @@ export function RazorpayCheckoutForm({
                 value={session.data?.email ?? ''}
                 readOnly
                 disabled
+                className="h-11"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label
                 htmlFor="rzp-contact"
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs font-medium"
               >
                 Mobile number
               </Label>
@@ -335,19 +337,20 @@ export function RazorpayCheckoutForm({
                 placeholder="9123456780"
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
+                className="h-11"
               />
             </div>
           </div>
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <Label required>Card details</Label>
-        <div className="border-border bg-card text-card-foreground relative isolate space-y-3 rounded-2xl border p-4 shadow-2xs">
-          <div className="space-y-1.5">
+        <div className="border-border bg-card text-card-foreground relative isolate space-y-4 rounded-2xl border p-5 shadow-2xs">
+          <div className="space-y-2">
             <Label
               htmlFor="rzp-number"
-              className="text-muted-foreground text-xs"
+              className="text-muted-foreground text-xs font-medium"
             >
               Card number
             </Label>
@@ -361,16 +364,16 @@ export function RazorpayCheckoutForm({
                 onChange={(e) =>
                   setCardNumber(formatCardNumber(e.target.value))
                 }
-                className="pr-10"
+                className="h-11 pr-10"
               />
               <CreditCard className="text-muted-foreground pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2" />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
               <Label
                 htmlFor="rzp-expiry"
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs font-medium"
               >
                 Expiry (MM/YY)
               </Label>
@@ -381,12 +384,13 @@ export function RazorpayCheckoutForm({
                 placeholder="MM/YY"
                 value={expiry}
                 onChange={(e) => setExpiry(formatExpiry(e.target.value))}
+                className="h-11"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <Label
                 htmlFor="rzp-cvv"
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-xs font-medium"
               >
                 CVV
               </Label>
@@ -398,6 +402,7 @@ export function RazorpayCheckoutForm({
                 maxLength={4}
                 value={cvv}
                 onChange={(e) => setCvv(digitsOnly(e.target.value).slice(0, 4))}
+                className="h-11"
               />
             </div>
           </div>
@@ -406,9 +411,10 @@ export function RazorpayCheckoutForm({
 
       <Button
         type="button"
+        size="lg"
         onClick={pay}
         disabled={submitting || session.isLoading}
-        className="w-full"
+        className="h-11 w-full text-sm font-semibold"
       >
         {submitting ? (
           <>

@@ -1,5 +1,5 @@
 import { Elements } from '@stripe/react-stripe-js';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -11,6 +11,7 @@ import {
   RazorpayCheckoutForm,
 } from './RazorpayCheckoutForm';
 
+import { PublicBillingShell } from '@/components/layout/PublicBillingShell';
 import { useTheme } from '@/components/theme-provider';
 import HeadingPair from '@/components/shared/HeadingPair';
 import { Button } from '@/components/ui/button';
@@ -148,14 +149,21 @@ export default function CheckoutPage() {
     return <Navigate to="/register" replace />;
   }
 
+  const checkoutBadge = (
+    <span className="border-border bg-muted/40 text-muted-foreground hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium sm:inline-flex">
+      <Lock className="text-primary size-3.5" aria-hidden="true" />
+      Secure checkout
+    </span>
+  );
+
   if (!stripeLoading && !paymentConfig.isLoading && gatewayMissing) {
     return (
-      <Shell>
+      <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
         <p className="text-muted-foreground">
           Billing isn’t configured on this environment yet. Please contact
           support.
         </p>
-      </Shell>
+      </PublicBillingShell>
     );
   }
 
@@ -187,7 +195,7 @@ export default function CheckoutPage() {
 
   if (!resolved) {
     return (
-      <Shell>
+      <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
         <div className="space-y-4">
           <p className="text-muted-foreground">
             We couldn’t find that plan. Please pick one again.
@@ -200,7 +208,7 @@ export default function CheckoutPage() {
             Choose a plan
           </Button>
         </div>
-      </Shell>
+      </PublicBillingShell>
     );
   }
 
@@ -241,7 +249,7 @@ export default function CheckoutPage() {
   };
 
   return (
-    <Shell>
+    <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
       <Button
         variant="ghost"
         size="sm"
@@ -251,13 +259,13 @@ export default function CheckoutPage() {
         <ArrowLeft className="h-4 w-4" /> Back to plans
       </Button>
       <div
-        className={`grid gap-8 ${showChangePlanForm ? 'max-w-2xl' : 'md:grid-cols-[1fr_360px]'}`}
+        className={`grid items-start gap-8 ${showChangePlanForm ? 'mx-auto max-w-2xl' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}
       >
         <Card>
-          <CardContent>
+          <CardContent className="p-6 sm:p-8">
             <HeadingPair
               level="h1"
-              className="mb-4"
+              className="mb-6"
               title={
                 showChangePlanForm
                   ? 'Confirm your plan change'
@@ -341,14 +349,6 @@ export default function CheckoutPage() {
           />
         )}
       </div>
-    </Shell>
-  );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="bg-background flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="mx-auto w-full max-w-4xl">{children}</div>
-    </div>
+    </PublicBillingShell>
   );
 }

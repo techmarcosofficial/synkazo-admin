@@ -79,6 +79,11 @@ export default function RunSyncTab() {
             disabled={syncBlocked}
             onGoToPipeline={() => handleTabChange('pipeline')}
             onClose={goToOverview}
+            onViewDetails={(runId) =>
+              handleTabChange('settings', {
+                searchParams: { section: 'sync-history', runId },
+              })
+            }
             onRunNow={() => {
               void handleRunNow();
               goToOverview();

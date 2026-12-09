@@ -511,6 +511,8 @@ export default function BillingOverviewTab() {
               isCancellingScheduledChange={cancelScheduledChange.isPending}
             />
             </div>
+
+            <TenantBillingActivityCard scrollable />
           </div>
         </div>
       )}

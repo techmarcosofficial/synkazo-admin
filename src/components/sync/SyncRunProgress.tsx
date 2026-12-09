@@ -1189,17 +1189,17 @@ export default function SyncRunProgress({
                   </div>
 
                   <Button
-                    variant="link"
+                    variant="default"
                     size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       if (onViewRun) onViewRun(runId);
                       else onViewHistory?.();
                     }}
-                    className="text-primary inline-flex h-auto shrink-0 items-center gap-1 self-start p-0 text-xs font-medium hover:underline sm:self-auto"
+                    className="shrink-0 self-start font-semibold shadow-xs sm:self-auto"
                   >
                     View in Sync History
-                    <ArrowRight className="size-3" aria-hidden="true" />
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               )}

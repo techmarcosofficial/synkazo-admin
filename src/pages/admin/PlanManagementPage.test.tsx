@@ -231,4 +231,41 @@ describe('PlanManagementPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Currency unverified')).toBeInTheDocument();
   });
+
+  it('hides Razorpay / Not on Razorpay badges when the Stripe tab is selected', () => {
+    state.activeGateway = 'stripe';
+    state.plans = [
+      basePlan({
+        prices: [
+          {
+            id: 'price-synced',
+            amount: 2000,
+            currency: 'usd',
+            billingInterval: 'month',
+            discountPercent: null,
+            isActive: true,
+            stripePriceId: 'price_stripe_1',
+            razorpayPlanId: 'plan_rzp_1',
+            razorpaySupported: true,
+          },
+          {
+            id: 'price-unsynced',
+            amount: 20000,
+            currency: 'usd',
+            billingInterval: 'year',
+            discountPercent: null,
+            isActive: true,
+            stripePriceId: 'price_stripe_2',
+            razorpayPlanId: null,
+            razorpaySupported: false,
+          },
+        ],
+      }),
+    ];
+    renderPage();
+
+    expect(screen.queryByText('Not on Razorpay')).not.toBeInTheDocument();
+    // Tab button says "Razorpay", price rows must not render a "Razorpay" badge.
+    expect(screen.getAllByText('Razorpay')).toHaveLength(1);
+  });
 });

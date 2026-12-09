@@ -310,7 +310,7 @@ export function CheckoutForm({
             )}
 
             {selectedId === NEW_CARD && (
-              <div className="border-border bg-card text-card-foreground relative isolate rounded-2xl border p-4 shadow-2xs">
+              <div className="border-border bg-card text-card-foreground relative isolate rounded-2xl border p-5 shadow-2xs">
                 <PaymentElement options={{ layout: 'tabs' }} />
               </div>
             )}
@@ -320,9 +320,10 @@ export function CheckoutForm({
 
       <Button
         type="button"
+        size="lg"
         onClick={handleSubmit}
         disabled={!stripe || submitting || !selectedId}
-        className="w-full"
+        className="h-11 w-full text-sm font-semibold"
       >
         {submitting ? (
           <>

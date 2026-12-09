@@ -56,6 +56,10 @@ import { useGuideSpot, useIsGuidedJob } from '@/features/guide';
 const MAX_POLL_COUNT = 180;
 const STUCK_THRESHOLD = 30;
 
+function defaultBatchSizeForLimit(recordLimit: number): number {
+  return recordLimit < 100 ? 10 : 100;
+}
+
 function combineDateTime(date: Date, time: string): Date {
   const [hours, minutes] = time.split(':').map(Number);
   const combined = new Date(date);
@@ -72,6 +76,7 @@ interface LimitSyncModalProps {
   onStarted?: () => void;
   onDone?: () => void;
   onClose: () => void;
+  onViewDetails?: (runId?: string) => void;
   onStepChange?: (step: 'config' | 'running' | 'done') => void;
   pipelineRequired?: boolean;
   pipelineConfigured?: boolean;
@@ -151,6 +156,7 @@ export default function LimitSyncModal({
   onStarted,
   onDone,
   onClose,
+  onViewDetails,
   onStepChange,
   pipelineRequired = false,
   pipelineConfigured = true,
@@ -191,7 +197,8 @@ export default function LimitSyncModal({
     onStepChange?.(step as 'config' | 'running' | 'done');
   }, [step, onStepChange]);
 
-  const [limit, setLimit] = useState<number>(!job?.lastSyncedAt ? 5 : 100);
+  const initialLimit = !job?.lastSyncedAt ? 5 : 100;
+  const [limit, setLimit] = useState<number>(initialLimit);
 
   // First-run guide: a 5-record test, then the run button.
   const guided = useIsGuidedJob(jobId);
@@ -218,7 +225,18 @@ export default function LimitSyncModal({
           }),
   );
   const [startPage, setStartPage] = useState<number>(1);
-  const [batchSize, setBatchSize] = useState<number>(100);
+  const [batchSize, setBatchSize] = useState<number>(() =>
+    defaultBatchSizeForLimit(initialLimit),
+  );
+  const [batchSizeTouched, setBatchSizeTouched] = useState(false);
+
+  const updateLimit = (nextLimit: number) => {
+    setLimit(nextLimit);
+    setErrors((e) => ({ ...e, limit: '' }));
+    if (!batchSizeTouched) {
+      setBatchSize(defaultBatchSizeForLimit(nextLimit));
+    }
+  };
   const [filterByDate, setFilterByDate] = useState(contactDateRequired);
   const dateFilterEnabled = contactDateRequired || filterByDate;
   const [startDate, setStartDate] = useState<Date | undefined>();
@@ -515,7 +533,16 @@ export default function LimitSyncModal({
     (!runLog.executionStatus ||
       ['completed', 'success'].includes(runLog.executionStatus)) &&
     failed === 0;
-  const exitLabel = runSucceeded ? 'Done' : 'Back to overview';
+  const showGuidedDetails = guided && runSucceeded;
+  const exitLabel = showGuidedDetails
+    ? 'View details'
+    : runSucceeded
+      ? 'Done'
+      : 'Back to overview';
+  const handleExit =
+    showGuidedDetails && onViewDetails
+      ? () => onViewDetails(runLog?.id)
+      : onClose;
 
   const footerNode = (
     <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -539,7 +566,7 @@ export default function LimitSyncModal({
           >
             Run another sync
           </Button>
-          <Button onClick={onClose}>{exitLabel}</Button>
+          <Button onClick={handleExit}>{exitLabel}</Button>
         </>
       ) : (
         <Button variant="outline" onClick={onClose}>
@@ -557,6 +584,8 @@ export default function LimitSyncModal({
     step,
     isFinished,
     runSucceeded,
+    guided,
+    runLog?.id,
     safeLimit,
     safeStart,
     safeBatch,
@@ -572,6 +601,7 @@ export default function LimitSyncModal({
     direction,
     onFooterChange,
     onClose,
+    onViewDetails,
   ]);
 
   return (
@@ -662,10 +692,7 @@ export default function LimitSyncModal({
                     data-guide="limit-5"
                     variant={limit === 5 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(5);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(5)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     {isSandboxTest
@@ -676,10 +703,7 @@ export default function LimitSyncModal({
                     type="button"
                     variant={limit === 50 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(50);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(50)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     50 Records
@@ -688,10 +712,7 @@ export default function LimitSyncModal({
                     type="button"
                     variant={limit === 100 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(100);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(100)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     100 Records
@@ -710,7 +731,7 @@ export default function LimitSyncModal({
                     min={1}
                     max={50000}
                     value={limit}
-                    onChange={(e) => setLimit(parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateLimit(parseInt(e.target.value) || 0)}
                     placeholder="e.g. 100"
                     aria-invalid={!!errors.limit}
                     className="h-8 text-xs"
@@ -766,10 +787,14 @@ export default function LimitSyncModal({
                     min={10}
                     max={500}
                     value={batchSize}
-                    onChange={(e) =>
-                      setBatchSize(parseInt(e.target.value) || 100)
-                    }
-                    placeholder="100"
+                    onChange={(e) => {
+                      setBatchSizeTouched(true);
+                      setBatchSize(
+                        parseInt(e.target.value) ||
+                          defaultBatchSizeForLimit(limit),
+                      );
+                    }}
+                    placeholder={String(defaultBatchSizeForLimit(limit))}
                     aria-invalid={!!errors.batchSize}
                     className="h-8 text-xs"
                   />
@@ -1087,7 +1112,7 @@ export default function LimitSyncModal({
                     Run another sync
                   </Button>
                 )}
-                <Button onClick={onClose} className="flex-1">
+                <Button onClick={handleExit} className="flex-1">
                   {exitLabel}
                 </Button>
               </DialogFooter>

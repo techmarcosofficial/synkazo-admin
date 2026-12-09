@@ -7,6 +7,7 @@
 import { ArrowLeftRight, ArrowRight, CloudSync } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
+import { cn } from '@/lib/utils';
 import type { ProjectSyncMode } from '@/types/project';
 
 import PlatformSelector, { type PlatformListItem } from './PlatformSelector';
@@ -38,6 +39,8 @@ interface PlatformPairFieldProps {
   compact?: boolean;
   /** Stack the platform pickers on narrow screens instead of squeezing their labels. */
   stackOnMobile?: boolean;
+  /** Extra classes for the destination card (e.g. green border when pre-connected). */
+  destCardClassName?: string;
 }
 
 export default function PlatformPairField({
@@ -56,6 +59,7 @@ export default function PlatformPairField({
   syncMode,
   compact = false,
   stackOnMobile = false,
+  destCardClassName,
 }: PlatformPairFieldProps) {
   const connectorRef = useRef<HTMLDivElement | null>(null);
   const sourceRefs = useRef<Partial<Record<PlatformId, HTMLDivElement | null>>>(
@@ -249,7 +253,10 @@ export default function PlatformPairField({
             ? 'Your records sync into HubSpot.'
             : undefined
         }
-        cardClassName={compact ? 'w-full min-w-0 max-w-none' : 'min-w-0 w-full'}
+        cardClassName={cn(
+          compact ? 'w-full min-w-0 max-w-none' : 'min-w-0 w-full',
+          destCardClassName,
+        )}
         compact={compact}
         onChange={onDestChange}
         registerItemRef={(platformId, el) => {

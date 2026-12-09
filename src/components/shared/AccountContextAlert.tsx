@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import OverLimitBanner from './OverLimitBanner';
+import OverLimitBanner, { hasOverLimitResource } from './OverLimitBanner';
 import PastDueBanner from './PastDueBanner';
 import WorkHeldBanner from './WorkHeldBanner';
 
@@ -41,7 +41,10 @@ export default function AccountContextAlert({
     return <WorkHeldBanner />;
   }
 
-  if (data.overLimit?.isOverLimit && !dismissed['account:over-plan-limit']) {
+  if (
+    hasOverLimitResource(data.overLimit) &&
+    !dismissed['account:over-plan-limit']
+  ) {
     return <OverLimitBanner />;
   }
 

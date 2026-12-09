@@ -160,7 +160,15 @@ export function useSuperAdminPlatformOverviewQuery(opts?: {
     // The overview is cheap enough server-side and its cache lifetime is
     // very short; auto-refresh keeps operator situational awareness
     // without a hard-refresh button being the only path to fresh numbers.
-    refetchInterval: opts?.refetchIntervalMs ?? 30_000,
+    refetchInterval:
+      opts?.refetchIntervalMs ??
+      ((query) => {
+        const queue = query.state.data?.jobs.queue;
+        return queue && (queue.active > 0 || queue.waiting > 0)
+          ? 10_000
+          : 30_000;
+      }),
+    refetchIntervalInBackground: false,
     staleTime: 15_000,
   });
 }

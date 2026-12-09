@@ -237,6 +237,12 @@ describe('BillingOverviewTab', () => {
     expect(screen.getByText('active')).toBeInTheDocument();
     expect(screen.getByText('Change Plan')).toBeInTheDocument();
 
+    // Scrollable Billing Activity card in the Overview right sidebar
+    const activityScroll = screen.getByTestId('billing-activity-scroll');
+    expect(activityScroll.className).toContain('max-h-[420px]');
+    expect(activityScroll.className).toContain('overflow-y-auto');
+    expect(screen.getAllByText('Monthly subscription renewal').length).toBeGreaterThanOrEqual(1);
+
     // Upcoming Billing & Payment Method Consolidated Card
     expect(screen.getByText('Payment Method on File')).toBeInTheDocument();
     expect(screen.getByText('•••• 4242')).toBeInTheDocument();

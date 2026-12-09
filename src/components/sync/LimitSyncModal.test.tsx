@@ -8,11 +8,13 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncRun } from '@/types';
+import { useGuideStore } from '@/features/guide';
 import LimitSyncModal from './LimitSyncModal';
 
 const mocks = vi.hoisted(() => ({
   status: 'completed' as SyncRun['status'],
   close: vi.fn(),
+  viewDetails: vi.fn(),
 }));
 vi.mock('@/api/jobs', () => ({
   jobsApi: {
@@ -56,6 +58,7 @@ function ManualRun() {
         projectId="project-1"
         jobId="job-1"
         onClose={mocks.close}
+        onViewDetails={mocks.viewDetails}
         onFooterChange={setFooter}
       />
       <div role="group" aria-label="Manual run actions">
@@ -67,6 +70,7 @@ function ManualRun() {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.status = 'completed';
+  useGuideStore.setState({ status: 'idle', projectId: null, jobId: null });
 });
 afterEach(() => {
   cleanup();
@@ -124,5 +128,58 @@ describe('Manual run progress', () => {
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to overview' }));
     expect(mocks.close).toHaveBeenCalledOnce();
+  });
+
+  it('shows View details instead of Done on tour sync completion and routes to run details', async () => {
+    useGuideStore.setState({
+      status: 'active',
+      projectId: 'project-1',
+      jobId: 'job-1',
+    });
+    mocks.status = 'completed';
+    render(<ManualRun />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Activate & Start Sync' }),
+    );
+    const viewDetails = await screen.findByRole(
+      'button',
+      { name: 'View details' },
+      { timeout: 2000 },
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Done' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(viewDetails);
+    expect(mocks.viewDetails).toHaveBeenCalledWith('run-1');
+    expect(mocks.close).not.toHaveBeenCalled();
+  });
+
+  it('defaults Records per batch to 10 below 100 records and 100 at or above 100 records', () => {
+    render(<ManualRun />);
+    fireEvent.click(
+      screen.getByRole('button', { name: /Advanced \(page & batch size\)/i }),
+    );
+    const batchInput = screen.getByLabelText(
+      'Records per batch',
+    ) as HTMLInputElement;
+    // Fresh job starts at 5 records -> batch size 10.
+    expect(batchInput.value).toBe('10');
+
+    // Selecting 50 records (< 100) keeps batch size 10.
+    fireEvent.click(screen.getByRole('button', { name: '50 Records' }));
+    expect(batchInput.value).toBe('10');
+
+    // Selecting 100 records switches batch size to 100.
+    fireEvent.click(screen.getByRole('button', { name: '100 Records' }));
+    expect(batchInput.value).toBe('100');
+
+    // Typing > 100 records keeps batch size 100, and dropping back below 100 restores 10.
+    const limitInput = screen.getByLabelText(
+      'Number of records',
+    ) as HTMLInputElement;
+    fireEvent.change(limitInput, { target: { value: '250' } });
+    expect(batchInput.value).toBe('100');
+    fireEvent.change(limitInput, { target: { value: '40' } });
+    expect(batchInput.value).toBe('10');
   });
 });

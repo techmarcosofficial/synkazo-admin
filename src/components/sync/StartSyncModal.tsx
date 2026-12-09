@@ -33,6 +33,7 @@ interface StartSyncModalProps {
   pipelineConfigured?: boolean;
   onGoToPipeline: () => void;
   onClose: () => void;
+  onViewDetails?: (runId?: string) => void;
   onRunNow: () => void;
   onLimitSyncStarted?: () => void;
   onLimitSyncDone: () => void;
@@ -58,6 +59,7 @@ function ManualSyncContent({
   pipelineConfigured = true,
   onGoToPipeline,
   onClose,
+  onViewDetails,
   onRunNow,
   onLimitSyncStarted,
   onLimitSyncDone,
@@ -197,6 +199,7 @@ function ManualSyncContent({
             jobId={jobId}
             job={job}
             onClose={onClose}
+            onViewDetails={onViewDetails}
             onStarted={onLimitSyncStarted}
             onDone={onLimitSyncDone}
             onStepChange={setLimitSyncStep}

@@ -914,7 +914,9 @@ function PriceGroup({
                     : price.stripePriceId
                 }
               />
-              {price.isActive && price.billingInterval !== 'day' && (
+              {gateway === 'razorpay' &&
+                price.isActive &&
+                price.billingInterval !== 'day' && (
                 <Badge
                   size="xs"
                   tone={price.razorpayPlanId ? 'success' : 'warning'}

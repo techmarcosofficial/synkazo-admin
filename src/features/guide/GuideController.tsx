@@ -72,10 +72,16 @@ export default function GuideController() {
   }, [projects, isFetching, status, projectId, canCreate, start, setProject]);
 
   const onProjectsList = location.pathname === '/projects';
+  const search = new URLSearchParams(location.search);
+  // Wait while post-checkout return handling (or the first-checkout billing tour) settles.
+  const checkoutReturnPending =
+    search.get('checkout') === 'success' ||
+    search.get('first_checkout') === 'true';
   useGuideSpot(
     status === 'active' &&
       !projectId &&
-      !onProjectsList && {
+      !onProjectsList &&
+      !checkoutReturnPending && {
         id: 'nav-projects',
         target: '[data-tour="projects"]',
         step: 'project',

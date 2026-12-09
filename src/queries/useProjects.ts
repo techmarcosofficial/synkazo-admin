@@ -43,7 +43,18 @@ export function useUpdateProjectMutation() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<Project> }) =>
       projectsApi.updateProject(id, data),
-    onSuccess: () => {
+    onSuccess: (updated, { id }) => {
+      if (updated) {
+        queryClient.setQueryData<Project[]>(queryKeys.projects.all, (prev) =>
+          Array.isArray(prev)
+            ? prev.map((p) => (p.id === id ? { ...p, ...updated } : p))
+            : prev,
+        );
+        queryClient.setQueryData<Project | undefined>(
+          queryKeys.projects.detail(id),
+          (prev) => (prev ? { ...prev, ...updated } : prev),
+        );
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
     },
   });

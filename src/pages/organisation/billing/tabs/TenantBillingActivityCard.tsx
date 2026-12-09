@@ -20,13 +20,29 @@ import { useHistoryQuery } from '@/queries/useBilling';
 
 const EVENT_LABEL: Record<string, string> = {
   'subscription.created': 'Subscription created',
+  'subscription.recovered': 'Subscription recovered',
+  'subscription.recovered_from_webhook': 'Subscription recovered',
   'subscription.updated': 'Subscription updated',
+  'subscription.active': 'Subscription active',
+  'subscription.trialing': 'Trial active',
+  'subscription.past_due': 'Subscription past due',
+  'subscription.incomplete': 'Subscription incomplete',
   'subscription.canceled': 'Subscription cancelled',
+  'subscription.cancel_requested': 'Cancellation scheduled',
+  'subscription.canceled_immediately': 'Subscription cancelled immediately',
   'subscription.reactivated': 'Subscription reactivated',
+  'subscription.authenticated': 'Card authenticated',
+  'subscription.activated': 'Subscription activated',
+  'subscription.charged': 'Subscription charged',
+  'subscription.paused': 'Subscription paused',
+  'subscription.resumed': 'Subscription resumed',
+  'subscription.completed': 'Subscription completed',
   payment_method_updated: 'Card updated',
   trial_started: 'Trial started',
   trial_ending: 'Trial ending soon',
   plan_changed: 'Plan changed',
+  plan_change_scheduled: 'Plan change scheduled',
+  plan_change_canceled: 'Plan change cancelled',
   'invoice.paid': 'Invoice paid',
   payment_succeeded: 'Payment succeeded',
   payment_failed: 'Payment failed',
@@ -49,8 +65,10 @@ const money = (cents: number | null | undefined, currency?: string | null) => {
 
 export default function TenantBillingActivityCard({
   className,
+  scrollable = false,
 }: {
   className?: string;
+  scrollable?: boolean;
 }) {
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -99,25 +117,32 @@ export default function TenantBillingActivityCard({
           </div>
         ) : (
           <div className="space-y-3.5">
-            <BillingTimeline
-              items={items.map((ev, i) => ({
-                key: ev.id ?? `${ev.paymentId}-${i}`,
-                date: ev.createdAt,
-                title: EVENT_LABEL[ev.eventType] ?? ev.eventType,
-                description: ev.description,
-                amount:
-                  ev.amount != null && ev.currency
-                    ? money(ev.amount, ev.currency)
-                    : null,
-                dotClassName: ev.orderStatus
-                  ? (STATUS_DOT[ev.orderStatus] ?? 'bg-muted-foreground')
-                  : 'bg-muted-foreground',
-                status: ev.orderStatus ?? undefined,
-                paymentId: ev.paymentId ?? undefined,
-                oldStatus: ev.oldStatus ?? undefined,
-                newStatus: ev.newStatus ?? undefined,
-              }))}
-            />
+            <div
+              className={cn(
+                scrollable && 'max-h-[420px] overflow-y-auto pr-1',
+              )}
+              data-testid={scrollable ? 'billing-activity-scroll' : undefined}
+            >
+              <BillingTimeline
+                items={items.map((ev, i) => ({
+                  key: ev.id ?? `${ev.paymentId}-${i}`,
+                  date: ev.createdAt,
+                  title: EVENT_LABEL[ev.eventType] ?? ev.eventType,
+                  description: ev.description,
+                  amount:
+                    ev.amount != null && ev.currency
+                      ? money(ev.amount, ev.currency)
+                      : null,
+                  dotClassName: ev.orderStatus
+                    ? (STATUS_DOT[ev.orderStatus] ?? 'bg-muted-foreground')
+                    : 'bg-muted-foreground',
+                  status: ev.orderStatus ?? undefined,
+                  paymentId: ev.paymentId ?? undefined,
+                  oldStatus: ev.oldStatus ?? undefined,
+                  newStatus: ev.newStatus ?? undefined,
+                }))}
+              />
+            </div>
 
             {total > pageSize && (
               <div className="pt-2 border-t flex items-center justify-between text-xs">

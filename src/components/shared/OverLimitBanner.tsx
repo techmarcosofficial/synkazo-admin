@@ -1,5 +1,25 @@
 import PageContextAlert from '@/components/shared/PageContextAlert';
 import { usePlanQuery } from '@/queries/useBilling';
+import type { OverLimitResource, OverLimitSummary } from '@/types/billing';
+
+function isResourceOverLimit(resource?: OverLimitResource | null): boolean {
+  return (
+    !!resource?.over &&
+    (resource.limit == null || resource.count > resource.limit)
+  );
+}
+
+/** True only when at least one tracked resource strictly exceeds its plan limit. */
+export function hasOverLimitResource(
+  over?: OverLimitSummary | null,
+): boolean {
+  if (!over?.isOverLimit) return false;
+  return (
+    isResourceOverLimit(over.projects) ||
+    isResourceOverLimit(over.jobs) ||
+    isResourceOverLimit(over.teamMembers)
+  );
+}
 
 /**
  * Soft-lock notice shown when an org holds more resources than its current plan allows
@@ -8,26 +28,28 @@ import { usePlanQuery } from '@/queries/useBilling';
  */
 export default function OverLimitBanner() {
   const { data } = usePlanQuery();
-  if (!data?.overLimit?.isOverLimit) return null;
-  const over = data.overLimit;
+  if (!hasOverLimitResource(data?.overLimit)) return null;
+  const over = data!.overLimit!;
 
   const parts: string[] = [];
-  if (over.projects.over)
+  if (isResourceOverLimit(over.projects))
     parts.push(
       `${over.projects.count} projects (limit ${over.projects.limit})`,
     );
-  if (over.jobs.over)
+  if (isResourceOverLimit(over.jobs))
     parts.push(`${over.jobs.count} sync jobs (limit ${over.jobs.limit})`);
-  if (over.teamMembers.over)
+  if (isResourceOverLimit(over.teamMembers))
     parts.push(
       `${over.teamMembers.count} team members (limit ${over.teamMembers.limit})`,
     );
+
+  if (parts.length === 0) return null;
 
   return (
     <PageContextAlert
       variant="warning"
       dismissKey="account:over-plan-limit"
-      title={`You're over your ${data.planName} plan limit`}
+      title={`You're over your ${data!.planName} plan limit`}
       description={
         <>
           You currently have {parts.join(', ')}. New creation and syncing on the
