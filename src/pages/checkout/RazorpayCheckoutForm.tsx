@@ -150,18 +150,26 @@ export function RazorpayCheckoutForm({
     return null;
   };
 
+  const requiresHostedCheckout =
+    !!session.data &&
+    (session.data.trialDays > 0 || session.data.amount <= 0);
+
   const pay = async () => {
-    const problem = validate();
-    if (problem) {
-      showToast.error(problem);
-      return;
-    }
     if (!session.data) {
       showToast.error(
         session.isError
           ? 'We couldn’t start checkout. Refresh the page and try again.'
           : 'Preparing checkout — one moment, then try again.',
       );
+      return;
+    }
+    if (session.data.trialDays > 0 || session.data.amount <= 0) {
+      await payViaModal();
+      return;
+    }
+    const problem = validate();
+    if (problem) {
+      showToast.error(problem);
       return;
     }
     const exp = parseExpiry(expiry)!;
@@ -237,6 +245,45 @@ export function RazorpayCheckoutForm({
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-40 w-full" />
         <Skeleton className="h-11 w-full" />
+      </div>
+    );
+  }
+
+  if (requiresHostedCheckout && session.data) {
+    return (
+      <div className="space-y-5">
+        <div className="border-border bg-card text-card-foreground space-y-2 rounded-2xl border p-4 shadow-2xs">
+          <p className="text-sm font-medium">
+            {session.data.trialDays > 0
+              ? `Your ${session.data.trialDays}-day free trial starts today`
+              : 'Authorize your payment method'}
+          </p>
+          <p className="text-muted-foreground text-sm">
+            {session.data.trialDays > 0
+              ? 'Nothing is due today. Complete recurring card authorization in Razorpay’s secure window — you won’t be charged until your trial ends.'
+              : 'Nothing is due today. Complete recurring card authorization in Razorpay’s secure window to activate your subscription.'}
+          </p>
+        </div>
+        <Button
+          type="button"
+          onClick={payViaModal}
+          disabled={submitting}
+          className="w-full"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing…
+            </>
+          ) : session.data.trialDays > 0 ? (
+            `Start ${session.data.trialDays}-day free trial`
+          ) : (
+            `Subscribe to ${plan.name}`
+          )}
+        </Button>
+        <p className="text-muted-foreground text-center text-xs">
+          Payments are processed securely by Razorpay. Your card details never
+          touch our servers.
+        </p>
       </div>
     );
   }

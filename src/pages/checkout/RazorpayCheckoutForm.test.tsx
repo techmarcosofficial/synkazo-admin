@@ -247,6 +247,38 @@ describe('RazorpayCheckoutForm', () => {
     );
     expect(state.verify).toHaveBeenCalledWith(response);
   });
+
+  it('uses Razorpay hosted window without an amount for free-trial subscriptions', async () => {
+    state.checkout.mockResolvedValue({
+      gateway: 'razorpay',
+      subscriptionId: 'sub_trial',
+      keyId: 'rzp_test_k',
+      name: 'Acme',
+      email: 'buyer@example.com',
+      description: 'Starter (monthly)',
+      trialDays: 14,
+      amount: 0,
+      currency: 'usd',
+    });
+    state.openModal.mockResolvedValue({
+      ...response,
+      razorpay_subscription_id: 'sub_trial',
+    });
+    renderWithClient(
+      <RazorpayCheckoutForm plan={plan} price={price} onSuccess={vi.fn()} />,
+    );
+    const btn = await screen.findByRole('button', {
+      name: 'Start 14-day free trial',
+    });
+    expect(screen.queryByPlaceholderText('Name on card')).not.toBeInTheDocument();
+    fireEvent.click(btn);
+    await waitFor(() => expect(state.openModal).toHaveBeenCalled());
+    const opts = state.openModal.mock.calls[0][0] as Record<string, unknown>;
+    expect(opts.subscription_id).toBe('sub_trial');
+    expect(opts).not.toHaveProperty('amount');
+    expect(state.payCard).not.toHaveBeenCalled();
+    expect(state.verify).toHaveBeenCalled();
+  });
 });
 
 describe('RazorpayChangePlanForm', () => {

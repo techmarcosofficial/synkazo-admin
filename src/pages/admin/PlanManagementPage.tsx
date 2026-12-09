@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Check,
   ChevronDown,
@@ -41,6 +42,7 @@ import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import PageHeader from '@/components/shared/PageHeader';
 import StatusBadge from '@/components/shared/StatusBadge';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   Badge,
   badgeToneClasses,
@@ -546,12 +548,14 @@ function FeatureGroupStep({
 function AddPriceDialog({
   plan,
   planName,
+  gateway = 'stripe',
   onStage,
   disabled,
   triggerLabel = 'Add price',
 }: {
   plan?: AdminApiPlan;
   planName?: string;
+  gateway?: PaymentGateway;
   onStage?: (staged: {
     amount: string;
     interval: BillingInterval;
@@ -566,6 +570,8 @@ function AddPriceDialog({
   const [interval, setInterval] = useState<BillingInterval>('month');
   const [discount, setDiscount] = useState('');
   const add = useAddPriceMutation();
+  const syncRazorpay = useSyncPlanToRazorpayMutation();
+  const isSubmitting = add.isPending || syncRazorpay.isPending;
   const targetName = plan?.name ?? planName ?? 'plan';
 
   const onOpenChange = (next: boolean) => {
@@ -586,7 +592,7 @@ function AddPriceDialog({
     }
     if (plan) {
       try {
-        await add.mutateAsync({
+        const updatedPlan = await add.mutateAsync({
           id: plan.id,
           body: {
             amount: Math.round(dollars * 100), // dollars → cents
@@ -594,7 +600,26 @@ function AddPriceDialog({
             discountPercent: discount.trim() ? Number(discount) : null,
           },
         });
-        showToast.success('Price added.');
+        const needsRazorpaySync =
+          gateway === 'razorpay' &&
+          plan.isActive &&
+          interval !== 'day' &&
+          updatedPlan.prices.some(
+            (p) =>
+              p.isActive && p.billingInterval === interval && !p.razorpayPlanId,
+          );
+        if (needsRazorpaySync) {
+          try {
+            await syncRazorpay.mutateAsync(plan.id);
+            showToast.success('Price added and synced to Razorpay.');
+          } catch (syncErr) {
+            showToast.error(
+              `Price added, but Razorpay sync failed: ${getUserFriendlyError(syncErr as never)}`,
+            );
+          }
+        } else {
+          showToast.success('Price added.');
+        }
         setOpen(false);
       } catch (err) {
         showToast.error(getUserFriendlyError(err as never));
@@ -621,8 +646,14 @@ function AddPriceDialog({
           <DialogTitle>Add price to {targetName}</DialogTitle>
           <DialogDescription>
             {plan
-              ? 'Creates a recurring Stripe price (USD).'
-              : 'Queued here and created as a Stripe price when you save the plan.'}
+              ? gateway === 'razorpay'
+                ? interval === 'day'
+                  ? 'Creates a recurring price (USD). Daily prices are not supported by Razorpay.'
+                  : 'Creates a recurring price (USD) and syncs active Monthly/Yearly prices to Razorpay.'
+                : 'Creates a recurring Stripe price (USD).'
+              : gateway === 'razorpay'
+                ? 'Queued here and synced to Razorpay (Monthly/Yearly) when you save the plan.'
+                : 'Queued here and created as a Stripe price when you save the plan.'}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -678,8 +709,8 @@ function AddPriceDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button onClick={submit} disabled={!!plan && add.isPending}>
-            {!!plan && add.isPending && (
+          <Button onClick={submit} disabled={!!plan && isSubmitting}>
+            {!!plan && isSubmitting && (
               <Loader2 className="size-4 animate-spin" />
             )}
             {plan ? 'Add price' : 'Queue price'}
@@ -781,6 +812,7 @@ function PriceGroup({
   plan,
   interval,
   prices,
+  gateway = 'stripe',
   update,
   loadingPriceId,
   setLoadingPriceId,
@@ -788,6 +820,7 @@ function PriceGroup({
   plan: AdminApiPlan;
   interval: BillingInterval;
   prices: AdminApiPrice[];
+  gateway?: PaymentGateway;
   update: ReturnType<typeof useUpdatePriceMutation>;
   loadingPriceId: string | null;
   setLoadingPriceId: (id: string | null) => void;
@@ -874,7 +907,13 @@ function PriceGroup({
                   {price.discountPercent}% off
                 </Badge>
               )}
-              <CopyPriceIdButton priceId={price.stripePriceId} />
+              <CopyPriceIdButton
+                priceId={
+                  gateway === 'razorpay'
+                    ? (price.razorpayPlanId ?? price.stripePriceId)
+                    : price.stripePriceId
+                }
+              />
               {price.isActive && price.billingInterval !== 'day' && (
                 <Badge
                   size="xs"
@@ -887,6 +926,19 @@ function PriceGroup({
                   {price.razorpayPlanId ? 'Razorpay' : 'Not on Razorpay'}
                 </Badge>
               )}
+              {gateway === 'razorpay' &&
+                price.isActive &&
+                price.billingInterval !== 'day' &&
+                !!price.razorpayPlanId &&
+                price.razorpaySupported === false && (
+                  <Badge
+                    size="xs"
+                    tone="warning"
+                    title="Currency is not verified for the active Razorpay account (RAZORPAY_VERIFIED_KEY_ID / RAZORPAY_VERIFIED_CURRENCIES), so this price is hidden from /dashboard and checkout."
+                  >
+                    Currency unverified
+                  </Badge>
+                )}
               <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-1 text-xs">
                 {!price.isActive && loadingPriceId === price.id && (
                   <Loader2 className="size-3 animate-spin" />
@@ -1007,9 +1059,11 @@ const EDIT_PLAN_STEP_LABELS = [
 ];
 
 function PlanFormDialog(
-  props: { mode: 'create' } | { mode: 'edit'; plan: AdminApiPlan },
+  props:
+    | { mode: 'create'; gateway?: PaymentGateway }
+    | { mode: 'edit'; plan: AdminApiPlan; gateway?: PaymentGateway },
 ) {
-  const { mode } = props;
+  const { mode, gateway = 'stripe' } = props;
   const plan = mode === 'edit' ? props.plan : undefined;
   const stepLabels =
     mode === 'create' ? CREATE_PLAN_STEP_LABELS : EDIT_PLAN_STEP_LABELS;
@@ -1045,11 +1099,13 @@ function PlanFormDialog(
   const update = useUpdatePlanMutation();
   const updateFeatures = useUpdateFeaturesMutation();
   const updatePrice = useUpdatePriceMutation();
+  const syncRazorpay = useSyncPlanToRazorpayMutation();
   const isPending =
     addPrice.isPending ||
     create.isPending ||
     update.isPending ||
-    updateFeatures.isPending;
+    updateFeatures.isPending ||
+    syncRazorpay.isPending;
 
   // Edit mode: keys already locked at a prior publish — disabled + badged, can't be changed here.
   const existingLockedKeys = useMemo(
@@ -1180,7 +1236,22 @@ function PlanFormDialog(
           lockedFields: Array.from(lockedKeys),
         });
         await submitStagedPrices(createdPlan.id);
-        showToast.success('Plan created.');
+        if (
+          gateway === 'razorpay' &&
+          isActive &&
+          stagedPrices.some((p) => p.interval !== 'day')
+        ) {
+          try {
+            await syncRazorpay.mutateAsync(createdPlan.id);
+            showToast.success('Plan created and synced to Razorpay.');
+          } catch (syncErr) {
+            showToast.error(
+              `Plan created, but Razorpay sync failed: ${getUserFriendlyError(syncErr as never)}`,
+            );
+          }
+        } else {
+          showToast.success('Plan created.');
+        }
       } else if (plan) {
         await update.mutateAsync({
           id: plan.id,
@@ -1238,10 +1309,14 @@ function PlanFormDialog(
         title={mode === 'create' ? 'New plan' : `Edit ${plan?.name}`}
         description={
           mode === 'create'
-            ? 'Creates a Stripe product with these initial feature/limit values.'
+            ? gateway === 'razorpay'
+              ? 'Creates the plan and syncs eligible Monthly/Yearly prices to Razorpay.'
+              : 'Creates a Stripe product with these initial feature/limit values.'
             : existingLockedKeys.size > 0
               ? `${existingLockedKeys.size} field(s) were locked when this plan was published and can't be changed.`
-              : 'Changes sync to the Stripe product.'
+              : gateway === 'razorpay'
+                ? 'Updates plan details, features, and prices.'
+                : 'Changes sync to the Stripe product.'
         }
         size="lg"
         isDirty={isDirty}
@@ -1478,15 +1553,20 @@ function PlanFormDialog(
                   <p className="text-sm font-semibold">Add a price</p>
                   <p className="text-muted-foreground text-xs">
                     {mode === 'edit'
-                      ? 'Opens the add-price dialog and saves to Stripe immediately.'
-                      : 'Opens the add-price dialog; queued prices are created once you save the plan.'}
+                      ? gateway === 'razorpay'
+                        ? 'Opens the add-price dialog and syncs active Monthly/Yearly prices to Razorpay.'
+                        : 'Opens the add-price dialog and saves to Stripe immediately.'
+                      : gateway === 'razorpay'
+                        ? 'Add Monthly or Yearly prices to sync this plan to Razorpay on save. Daily prices are Stripe-only.'
+                        : 'Opens the add-price dialog; queued prices are created once you save the plan.'}
                   </p>
                 </div>
                 {mode === 'edit' && plan ? (
-                  <AddPriceDialog plan={plan} />
+                  <AddPriceDialog plan={plan} gateway={gateway} />
                 ) : (
                   <AddPriceDialog
                     planName={name.trim() || 'new plan'}
+                    gateway={gateway}
                     onStage={(staged) =>
                       setStagedPrices((prev) => [...prev, staged])
                     }
@@ -1532,6 +1612,7 @@ function PlanFormDialog(
                     plan={plan}
                     interval={group.interval}
                     prices={group.prices}
+                    gateway={gateway}
                     update={updatePrice}
                     loadingPriceId={loadingPriceId}
                     setLoadingPriceId={setLoadingPriceId}
@@ -1686,7 +1767,13 @@ function SyncToRazorpayButton({ plan }: { plan: AdminApiPlan }) {
   );
 }
 
-function PlanCard({ plan }: { plan: AdminApiPlan }) {
+function PlanCard({
+  plan,
+  gateway = 'stripe',
+}: {
+  plan: AdminApiPlan;
+  gateway?: PaymentGateway;
+}) {
   const inactive = !plan.isActive;
   // Shared across all of this plan's interval groups (Monthly/Yearly/Daily) so activating or
   // deactivating one price disables every other price-toggle button on this plan card, not
@@ -1750,6 +1837,7 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
                     plan={plan}
                     interval={group.interval}
                     prices={group.prices}
+                    gateway={gateway}
                     update={priceUpdate}
                     loadingPriceId={loadingPriceId}
                     setLoadingPriceId={setLoadingPriceId}
@@ -1792,12 +1880,12 @@ function PlanCard({ plan }: { plan: AdminApiPlan }) {
           the one labeled action (it's the thing an admin comes to a plan card to do most), the
           rest are compact icon buttons so the footer stays a single tidy row. */}
       <CardFooter className="justify-between gap-2 border-t">
-        <AddPriceDialog plan={plan} disabled={inactive} />
+        <AddPriceDialog plan={plan} gateway={gateway} disabled={inactive} />
         <div className="flex flex-wrap items-center justify-end gap-1">
           {plan.isActive && planHasUnsyncedRazorpay(plan) && (
             <SyncToRazorpayButton plan={plan} />
           )}
-          <PlanFormDialog mode="edit" plan={plan} />
+          <PlanFormDialog mode="edit" plan={plan} gateway={gateway} />
           <ResyncPlanButton plan={plan} />
         </div>
       </CardFooter>
@@ -1821,7 +1909,7 @@ export default function PlanManagementPage() {
       backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
       title="Plan Management"
       description="Manage the plan catalogue, pricing, and feature limits. Each gateway shows the plans buyable on it."
-      actions={<PlanFormDialog mode="create" />}
+      actions={<PlanFormDialog mode="create" gateway={gateway} />}
     />
   );
 
@@ -1849,6 +1937,19 @@ export default function PlanManagementPage() {
 
   const gatewayLabel = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
   const visiblePlans = data.filter((plan) => planOnGateway(plan, gateway));
+  const hasUnverifiedRazorpayCurrency =
+    gateway === 'razorpay' &&
+    visiblePlans.some(
+      (plan) =>
+        plan.isActive &&
+        plan.prices.some(
+          (p) =>
+            p.isActive &&
+            p.billingInterval !== 'day' &&
+            !!p.razorpayPlanId &&
+            p.razorpaySupported === false,
+        ),
+    );
 
   return (
     <div className="animate-fade-in-up space-y-6">
@@ -1873,6 +1974,21 @@ export default function PlanManagementPage() {
         </TabsList>
       </Tabs>
       <div className="space-y-4">
+        {hasUnverifiedRazorpayCurrency && (
+          <Alert>
+            <AlertTriangle />
+            <AlertTitle>
+              Razorpay currency verification required for checkout
+            </AlertTitle>
+            <AlertDescription>
+              Plans synced to Razorpay in unverified currencies are hidden from{' '}
+              <code>/dashboard</code> and checkout until{' '}
+              <code>RAZORPAY_VERIFIED_KEY_ID</code> and{' '}
+              <code>RAZORPAY_VERIFIED_CURRENCIES</code> on the API include the
+              active Razorpay key ID and currency.
+            </AlertDescription>
+          </Alert>
+        )}
         {data.length === 0 ? (
           <EmptyState
             icon={Package}
@@ -1894,7 +2010,7 @@ export default function PlanManagementPage() {
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {visiblePlans.map((plan) => (
-              <PlanCard key={plan.id} plan={plan} />
+              <PlanCard key={plan.id} plan={plan} gateway={gateway} />
             ))}
           </div>
         )}

@@ -18,6 +18,7 @@ function useInvalidateAfterGatewayChange() {
     });
     void client.invalidateQueries({ queryKey: queryKeys.billing.publicConfig });
     void client.invalidateQueries({ queryKey: queryKeys.billing.adminPlans });
+    void client.invalidateQueries({ queryKey: ['billing', 'plans'] });
   };
 }
 

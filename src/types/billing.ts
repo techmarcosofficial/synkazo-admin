@@ -281,6 +281,8 @@ export interface AdminApiPrice extends ApiPrice {
   stripePriceId: string;
   /** Null until synced to Razorpay; always null for daily prices (unsupported there). */
   razorpayPlanId: string | null;
+  /** False when the interval (daily) or currency is not yet verified for the active Razorpay account. */
+  razorpaySupported?: boolean;
 }
 
 export interface AdminApiPlan {
