@@ -1982,10 +1982,13 @@ export default function PlanManagementPage() {
             </AlertTitle>
             <AlertDescription>
               Plans synced to Razorpay in unverified currencies are hidden from{' '}
-              <code>/dashboard</code> and checkout until{' '}
-              <code>RAZORPAY_VERIFIED_KEY_ID</code> and{' '}
-              <code>RAZORPAY_VERIFIED_CURRENCIES</code> on the API include the
-              active Razorpay key ID and currency.
+              <code>/dashboard</code> and checkout until that currency is
+              attested under{' '}
+              <strong>
+                Super Admin → System → Payment Gateways → Razorpay → Edit
+              </strong>{' '}
+              (or via <code>RAZORPAY_VERIFIED_KEY_ID</code> and{' '}
+              <code>RAZORPAY_VERIFIED_CURRENCIES</code>).
             </AlertDescription>
           </Alert>
         )}

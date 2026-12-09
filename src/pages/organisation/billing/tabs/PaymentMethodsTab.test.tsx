@@ -67,6 +67,7 @@ describe('PaymentMethodsTab (Razorpay)', () => {
     });
   });
   afterEach(() => {
+    document.documentElement.classList.remove('dark', 'light');
     cleanup();
     vi.clearAllMocks();
   });
@@ -82,6 +83,7 @@ describe('PaymentMethodsTab (Razorpay)', () => {
   });
 
   it('Change card opens Razorpay card change, verifies, and confirms', async () => {
+    document.documentElement.classList.add('dark');
     mocks.openCheckout.mockResolvedValue(RESPONSE);
     mocks.cardChangeVerify.mockResolvedValue(mocks.cards);
     renderTab();
@@ -93,10 +95,22 @@ describe('PaymentMethodsTab (Razorpay)', () => {
       key: 'rzp_test_k',
       subscription_id: 'sub_1',
       subscription_card_change: true,
+      theme: { color: '#f85508', backdrop_color: '#0b0c11' },
     });
     expect(mocks.toast.success).toHaveBeenCalledWith(
       'Card updated. Future payments use the new card.',
     );
+  });
+
+  it('uses light-mode accent and backdrop for Razorpay card change when light mode is active', async () => {
+    document.documentElement.classList.add('light');
+    mocks.openCheckout.mockResolvedValue(null);
+    renderTab();
+    await userEvent.click(screen.getByRole('button', { name: /Change card/ }));
+    await waitFor(() => expect(mocks.openCheckout).toHaveBeenCalled());
+    expect(mocks.openCheckout.mock.calls[0][0]).toMatchObject({
+      theme: { color: '#d7784c', backdrop_color: '#f6f7f9' },
+    });
   });
 
   it('closing the Razorpay window keeps the current card and verifies nothing', async () => {

@@ -48,6 +48,7 @@ import { getUserFriendlyError } from '@/lib/errorMessages';
 import { showToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { ChangePlanUpgradeForm } from '@/pages/checkout/ChangePlanUpgradeForm';
+import { RazorpayChangePlanForm } from '@/pages/checkout/RazorpayCheckoutForm';
 import {
   useCancelScheduledChangeMutation,
   useCancelSubscriptionMutation,
@@ -168,6 +169,15 @@ export default function BillingOverviewTab() {
 
   const pendingCancel =
     sub?.cancelAtPeriodEnd || sub?.status === 'pending_cancel' || plan.cancelAtPeriodEnd;
+  const isRazorpaySubscription = (sub?.gateway ?? plan.gateway) === 'razorpay';
+
+  const completePlanChange = async (toastMessage: string) => {
+    setUpgradeTarget(null);
+    setPlanSliderOpen(false);
+    await planQuery.refetch();
+    await subscriptionQuery.refetch();
+    showToast.success(toastMessage);
+  };
 
   const doCancelScheduledChange = async () => {
     try {
@@ -533,23 +543,26 @@ export default function BillingOverviewTab() {
               Confirm Plan Change to {upgradeTarget?.plan.name}
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Review your prorated balance and confirm your plan change.
+              {isRazorpaySubscription
+                ? 'Schedule your plan change for the end of your current billing period.'
+                : 'Review your prorated balance and confirm your plan change.'}
             </DialogDescription>
           </DialogHeader>
 
           {upgradeTarget && (
             <div className="pt-1">
-              <ChangePlanUpgradeForm
-                plan={upgradeTarget.plan}
-                price={upgradeTarget.price}
-                onSuccess={async () => {
-                  setUpgradeTarget(null);
-                  setPlanSliderOpen(false);
-                  await planQuery.refetch();
-                  await subscriptionQuery.refetch();
-                  showToast.success('Plan changed successfully!');
-                }}
-              />
+              {isRazorpaySubscription ? (
+                <RazorpayChangePlanForm
+                  price={upgradeTarget.price}
+                  onSuccess={() => completePlanChange('Plan change scheduled!')}
+                />
+              ) : (
+                <ChangePlanUpgradeForm
+                  plan={upgradeTarget.plan}
+                  price={upgradeTarget.price}
+                  onSuccess={() => completePlanChange('Plan changed successfully!')}
+                />
+              )}
             </div>
           )}
         </DialogContent>

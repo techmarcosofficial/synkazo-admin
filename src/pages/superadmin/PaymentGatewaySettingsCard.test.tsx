@@ -267,6 +267,25 @@ describe('Payment gateway connections', () => {
     );
   });
 
+  it('saves verified Razorpay subscription currencies from the credentials dialog', async () => {
+    state.razorpaySandboxReady = true;
+    const user = userEvent.setup();
+    render(<PaymentGatewaySettingsCard />);
+    await user.click(screen.getByRole('tab', { name: /Razorpay/ }));
+    await user.click(await screen.findByRole('button', { name: /^Edit$/ }));
+    const popup = await dialog();
+    await user.click(within(popup).getByLabelText('USD'));
+    await user.click(
+      within(popup).getByRole('button', { name: 'Save & verify' }),
+    );
+    await waitFor(() =>
+      expect(state.save).toHaveBeenCalledWith({
+        razorpay: { sandbox: { verifiedCurrencies: ['USD'] } },
+        idempotencyKey: expect.any(String),
+      }),
+    );
+  });
+
   it('marks required fields when connecting from scratch', async () => {
     const user = userEvent.setup();
     render(<PaymentGatewaySettingsCard />);

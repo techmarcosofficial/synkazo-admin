@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
   },
   subscription: {
     status: 'active',
+    gateway: 'stripe' as 'stripe' | 'razorpay',
     currentPeriodEnd: '2026-10-01T00:00:00.000Z',
     cancelAtPeriodEnd: false,
     creditBalance: 0,
@@ -103,6 +104,18 @@ vi.mock('@/lib/stripe', () => ({
   }),
 }));
 
+vi.mock('@/pages/checkout/ChangePlanUpgradeForm', () => ({
+  ChangePlanUpgradeForm: () => (
+    <div data-testid="stripe-change-plan-form">Stripe Change Plan Form</div>
+  ),
+}));
+
+vi.mock('@/pages/checkout/RazorpayCheckoutForm', () => ({
+  RazorpayChangePlanForm: () => (
+    <div data-testid="razorpay-change-plan-form">Razorpay Change Plan Form</div>
+  ),
+}));
+
 vi.mock('@/queries/useBilling', () => ({
   usePlanQuery: () => ({
     data: mocks.plan,
@@ -125,6 +138,18 @@ vi.mock('@/queries/useBilling', () => ({
           {
             id: 'price-pro-month',
             amount: 2900,
+            currency: 'usd',
+            billingInterval: 'month',
+          },
+        ],
+      },
+      {
+        id: 'enterprise',
+        name: 'Enterprise',
+        prices: [
+          {
+            id: 'price-enterprise-month',
+            amount: 7900,
             currency: 'usd',
             billingInterval: 'month',
           },
@@ -259,5 +284,35 @@ describe('BillingOverviewTab', () => {
 
     expect(screen.getAllByText('Billing Activity').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Monthly subscription renewal').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('renders RazorpayChangePlanForm in the plan change modal for Razorpay subscriptions', () => {
+    mocks.subscription.gateway = 'razorpay';
+    render(
+      <MemoryRouter initialEntries={['/organization/billing?section=overview']}>
+        <BillingOverviewTab />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /change plan/i }));
+    fireEvent.click(screen.getByRole('button', { name: /select plan/i }));
+
+    expect(screen.getByTestId('razorpay-change-plan-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('stripe-change-plan-form')).not.toBeInTheDocument();
+  });
+
+  it('renders ChangePlanUpgradeForm in the plan change modal for Stripe subscriptions', () => {
+    mocks.subscription.gateway = 'stripe';
+    render(
+      <MemoryRouter initialEntries={['/organization/billing?section=overview']}>
+        <BillingOverviewTab />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /change plan/i }));
+    fireEvent.click(screen.getByRole('button', { name: /select plan/i }));
+
+    expect(screen.getByTestId('stripe-change-plan-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('razorpay-change-plan-form')).not.toBeInTheDocument();
   });
 });

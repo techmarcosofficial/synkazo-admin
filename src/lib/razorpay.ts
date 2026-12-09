@@ -117,7 +117,7 @@ export interface RazorpayCheckoutOptions {
   prefill?: { name?: string; email?: string };
   /** Opens Checkout to replace the card on an existing subscription instead of paying. */
   subscription_card_change?: boolean;
-  theme?: { color?: string };
+  theme?: { color?: string; backdrop_color?: string };
   handler: (response: RazorpayCheckoutResponse) => void;
   modal?: { ondismiss?: () => void };
 }

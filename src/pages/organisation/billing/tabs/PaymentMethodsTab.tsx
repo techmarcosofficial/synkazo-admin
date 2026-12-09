@@ -29,6 +29,41 @@ import {
   useSubscriptionQuery,
 } from '@/queries/useBilling';
 
+const CARD_CHANGE_THEME = {
+  dark: { color: '#f85508', backdrop_color: '#0b0c11' },
+  light: { color: '#d7784c', backdrop_color: '#f6f7f9' },
+} as const;
+
+function resolveHexCssVar(name: string, fallback: string): string {
+  if (typeof window !== 'undefined') {
+    const value = getComputedStyle(document.documentElement)
+      .getPropertyValue(name)
+      .trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(value)) return value;
+  }
+  return fallback;
+}
+
+function isDarkModeActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  const { classList } = document.documentElement;
+  if (classList.contains('dark')) return true;
+  if (classList.contains('light')) return false;
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
+}
+
+function getCardChangeTheme(): { color: string; backdrop_color: string } {
+  const fallback = CARD_CHANGE_THEME[isDarkModeActive() ? 'dark' : 'light'];
+  return {
+    color: resolveHexCssVar('--primary', fallback.color),
+    backdrop_color: resolveHexCssVar('--background', fallback.backdrop_color),
+  };
+}
+
 /** Razorpay links exactly one card to the subscription; changing it replaces that card. */
 function useRazorpayCardChange() {
   const qc = useQueryClient();
@@ -46,6 +81,7 @@ function useRazorpayCardChange() {
           name: 'Synkazo',
           description: 'Update the card for your subscription',
           prefill: { name: session.name, email: session.email },
+          theme: getCardChangeTheme(),
         },
         (message) => showToast.error(message),
       );

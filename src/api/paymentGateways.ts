@@ -16,6 +16,8 @@ export type RazorpayField = 'keyId' | 'keySecret' | 'webhookSecret';
 export interface GatewayEnvironmentStatus<F extends string> {
   ready: boolean;
   fields: Record<F, GatewayField>;
+  verifiedCurrencies?: string[];
+  envVerifiedCurrencies?: string[];
 }
 export interface GatewayStatus<F extends string> {
   /** Environment (provider account) this gateway uses right now. */
@@ -42,8 +44,8 @@ export interface PaymentGatewaySettingsUpdate {
   };
   razorpay?: {
     environment?: GatewayEnvironment;
-    sandbox?: KeyPatch<RazorpayField>;
-    production?: KeyPatch<RazorpayField>;
+    sandbox?: KeyPatch<RazorpayField> & { verifiedCurrencies?: string[] };
+    production?: KeyPatch<RazorpayField> & { verifiedCurrencies?: string[] };
   };
   confirmAccountChange?: boolean;
   confirmEnvironmentSwitch?: boolean;

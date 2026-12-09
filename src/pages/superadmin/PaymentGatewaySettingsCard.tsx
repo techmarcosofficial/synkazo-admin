@@ -43,6 +43,7 @@ import HeadingPair from '@/components/shared/HeadingPair';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Card,
   CardAction,
@@ -300,6 +301,8 @@ function savedMask(preview: string | null | undefined) {
   return `••••••••••••${(preview ?? '').replace(/^•+/, '')}`;
 }
 
+const RAZORPAY_COMMON_CURRENCIES = ['USD', 'INR', 'EUR', 'GBP'] as const;
+
 function GatewayCredentialsDialog({
   gateway,
   env,
@@ -317,6 +320,16 @@ function GatewayCredentialsDialog({
   const isEdit = specs.some((f) => fields[f.key].configured);
   const fromEnv = specs.some((f) => fields[f.key].source === 'env');
   const label = `${LABEL[gateway]} ${ENV_LABEL[env]}`;
+  const envVerifiedSet = new Set(status.envVerifiedCurrencies ?? []);
+  const initialDbCurrencies = (status.verifiedCurrencies ?? [])
+    .filter((c) => !envVerifiedSet.has(c))
+    .sort();
+  const currencyChoices = Array.from(
+    new Set([
+      ...RAZORPAY_COMMON_CURRENCIES,
+      ...(status.verifiedCurrencies ?? []),
+    ]),
+  );
   // Public keys are prefilled so they can be checked and corrected; secrets are never sent back.
   const [initial] = useState<Record<string, string>>(() =>
     Object.fromEntries(
@@ -329,6 +342,9 @@ function GatewayCredentialsDialog({
     ),
   );
   const [form, setForm] = useState(initial);
+  const [dbCurrencies, setDbCurrencies] =
+    useState<string[]>(initialDbCurrencies);
+  const [currenciesTouched, setCurrenciesTouched] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [accountChange, setAccountChange] = useState<string | null>(null);
@@ -360,11 +376,17 @@ function GatewayCredentialsDialog({
         required[f.key] = 'Required';
     setErrors(required);
     if (Object.keys(required).length) return;
-    const keys: Record<string, string> = {};
+    const keys: Record<string, unknown> = {};
     for (const f of specs) {
       const value = form[f.key].trim();
       if (value && value !== initial[f.key]) keys[f.key] = value;
     }
+    const nextCurrencies = [...dbCurrencies].sort();
+    const currenciesChanged =
+      gateway === 'razorpay' &&
+      currenciesTouched &&
+      nextCurrencies.join(',') !== initialDbCurrencies.join(',');
+    if (currenciesChanged) keys.verifiedCurrencies = nextCurrencies;
     if (!Object.keys(keys).length) {
       showToast.info('Nothing changed.');
       onClose();
@@ -639,6 +661,50 @@ function GatewayCredentialsDialog({
               </Field>
             );
           })}
+          {gateway === 'razorpay' && (
+            <Field>
+              <FieldLabel>Verified subscription currencies</FieldLabel>
+              <div className="flex flex-wrap gap-3 pt-1">
+                {currencyChoices.map((currency) => {
+                  const fromEnvCurrency = envVerifiedSet.has(currency);
+                  const checked =
+                    fromEnvCurrency || dbCurrencies.includes(currency);
+                  const checkboxId = `gateway-razorpay-${env}-currency-${currency}`;
+                  return (
+                    <label
+                      key={currency}
+                      htmlFor={checkboxId}
+                      className="flex cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        id={checkboxId}
+                        checked={checked}
+                        disabled={save.isPending || fromEnvCurrency}
+                        onCheckedChange={(v) => {
+                          setCurrenciesTouched(true);
+                          setVerifyError(null);
+                          setDbCurrencies((prev) =>
+                            v === true
+                              ? Array.from(new Set([...prev, currency])).sort()
+                              : prev.filter((c) => c !== currency),
+                          );
+                        }}
+                      />
+                      <span>
+                        {currency}
+                        {fromEnvCurrency ? ' (.env)' : ''}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-muted-foreground text-xs">
+                Only attested currencies for this Key ID appear on{' '}
+                <code>/dashboard</code> and checkout. Changing Key ID clears
+                prior attestations automatically.
+              </p>
+            </Field>
+          )}
         </FieldGroup>
         <p className="text-muted-foreground text-xs">
           Keys are checked with {LABEL[gateway]} before saving, then stored
@@ -867,6 +933,18 @@ function GatewayConnectionCard({
             Missing: {missing.join(', ')}. Click Finish setup to add{' '}
             {missing.length === 1 ? 'it' : 'them'}.
           </StatusNotice>
+        )}
+        {gateway === 'razorpay' && ready && (
+          <p className="text-muted-foreground text-xs">
+            Verified subscription currencies:{' '}
+            {status.verifiedCurrencies?.length ? (
+              <span className="text-foreground font-medium">
+                {status.verifiedCurrencies.join(', ')}
+              </span>
+            ) : (
+              'None yet — click Edit to enable currencies verified on this Key ID.'
+            )}
+          </p>
         )}
         {testResult &&
           (testResult.ok ? (
