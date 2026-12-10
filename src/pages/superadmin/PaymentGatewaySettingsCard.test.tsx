@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   error: false,
   razorpaySandboxReady: false,
+  razorpayProductionReady: false,
   stripeProductionReady: true,
 }));
 
@@ -71,7 +72,16 @@ function settings() {
               : field('none', null),
           },
         },
-        production: emptyEnv(RZP_FIELDS),
+        production: state.razorpayProductionReady
+          ? {
+              ready: true,
+              fields: {
+                keyId: field('database', 'rzp_live_xyz'),
+                keySecret: field('database', '••••9999'),
+                webhookSecret: field('database', '••••8888'),
+              },
+            }
+          : emptyEnv(RZP_FIELDS),
       },
     },
     stripeWebhookUrl: 'https://api.example.com/api/billing/webhook',
@@ -107,6 +117,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.error = false;
   state.razorpaySandboxReady = false;
+  state.razorpayProductionReady = false;
   state.stripeProductionReady = true;
   state.save.mockResolvedValue({ settings: settings(), catalogMoves: [] });
   vi.stubGlobal(
@@ -407,14 +418,19 @@ describe('Payment gateway connections', () => {
     ).toBeDisabled();
   });
 
-  it('disables environment switching to preserve historical account mappings', async () => {
+  it('offers the guarded Razorpay Production switch', async () => {
     const user = userEvent.setup();
+    state.razorpayProductionReady = true;
     render(<PaymentGatewaySettingsCard />);
+    await user.click(screen.getByRole('tab', { name: /Razorpay/ }));
     await pickEnvironment(user, 'Production');
     expect(
       await screen.findByRole('button', { name: /Use Production/ }),
-    ).toBeDisabled();
-    expect(state.save).not.toHaveBeenCalled();
+    ).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /Use Production/ }));
+    expect(
+      await screen.findByText(/Select the saved Razorpay Production keys/),
+    ).toBeInTheDocument();
   });
 
   it('shows a recovery action if settings cannot load', () => {

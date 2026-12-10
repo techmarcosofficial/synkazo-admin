@@ -762,7 +762,7 @@ function GatewayConnectionCard({
   const useEnvironment = () =>
     openAction({
       title: `Use ${ENV_LABEL[env]} for ${LABEL[gateway]}?`,
-      description: `${LABEL[gateway]} switches to its ${ENV_LABEL[env]} account for checkout, renewals and webhooks. Plans, prices and coupons are re-created there, and links to customers in ${ENV_LABEL[inUseEnv]} are cleared.`,
+      description: `Select the saved Razorpay ${ENV_LABEL[env]} keys. This is allowed only when Razorpay is inactive and has no existing subscriptions, payments, customers, plans or offers. After switching, sync plans explicitly. Stripe stays active for new checkouts until you activate Razorpay.`,
       actionLabel: `Use ${ENV_LABEL[env]}`,
       tone: env === 'production' ? 'danger' : 'warning',
       confirmPhrase: env.toUpperCase(),
@@ -902,13 +902,19 @@ function GatewayConnectionCard({
                   <SquarePen className="size-3.5" />
                   Edit
                 </Button>
-                {!inUse && (
+                {!inUse && gateway === 'razorpay' && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={useEnvironment}
-                    disabled
-                    title="Environment switching requires preserved account mappings"
+                    disabled={
+                      settings.activeGateway === 'razorpay' || save.isPending
+                    }
+                    title={
+                      settings.activeGateway === 'razorpay'
+                        ? 'Switch the active gateway away from Razorpay first'
+                        : undefined
+                    }
                   >
                     <EnvDot env={env} />
                     Use {ENV_LABEL[env]}
