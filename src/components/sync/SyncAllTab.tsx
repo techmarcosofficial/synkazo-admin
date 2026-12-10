@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import {
   AlertTriangle,
+  ArrowRight,
   Calendar as CalendarIcon,
   Clock,
   GitBranch,
@@ -76,6 +77,8 @@ interface SyncAllTabProps {
     startingCustomerId?: number;
   }) => void;
   onClose?: () => void;
+  /** Embedded Run Sync flow: takes user to the Overview tab while Close stays on Run Sync. */
+  onViewOverview?: () => void;
   pipelineRequired?: boolean;
   pipelineConfigured?: boolean;
   onGoToPipeline?: () => void;
@@ -92,6 +95,7 @@ export default function SyncAllTab({
   children,
   onConfirm,
   onClose,
+  onViewOverview,
   pipelineRequired = false,
   pipelineConfigured = true,
   onGoToPipeline,
@@ -125,6 +129,15 @@ export default function SyncAllTab({
         ? String(job.dataformaStartingCustomerId)
         : '',
   );
+
+  useEffect(() => {
+    setStartingCustomerIdInput(
+      job?.dataformaStartingCustomerId != null &&
+        job.dataformaStartingCustomerId > 0
+        ? String(job.dataformaStartingCustomerId)
+        : '',
+    );
+  }, [job?.id, job?.dataformaStartingCustomerId]);
   const [estimate, setEstimate] = useState<SyncEstimate | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState(false);
@@ -216,12 +229,26 @@ export default function SyncAllTab({
     });
   };
 
-  const footerNode = syncTriggered ? (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full">
-      <Button onClick={onClose}>
+  const renderSyncTriggeredActions = (size: 'default' | 'sm' = 'default') => (
+    <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <Button
+        size={size}
+        variant={onViewOverview ? 'outline' : 'default'}
+        onClick={() => (onViewOverview ? setSyncTriggered(false) : onClose?.())}
+      >
         Close
       </Button>
+      {onViewOverview && (
+        <Button size={size} onClick={onViewOverview}>
+          View on Overview
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Button>
+      )}
     </div>
+  );
+
+  const footerNode = syncTriggered ? (
+    renderSyncTriggeredActions('default')
   ) : (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full">
       <Button
@@ -256,6 +283,7 @@ export default function SyncAllTab({
     syncTriggered,
     onFooterChange,
     onClose,
+    onViewOverview,
   ]);
 
   const countAvailable = estimate?.countAvailable;
@@ -528,9 +556,7 @@ export default function SyncAllTab({
       {!onFooterChange && (
         <div className="border-t border-border/60 -mx-6 -mb-6 mt-4 px-5 py-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end bg-muted/20">
           {syncTriggered ? (
-            <Button size="sm" onClick={onClose}>
-              Close
-            </Button>
+            renderSyncTriggeredActions('sm')
           ) : (
             <>
               <Button

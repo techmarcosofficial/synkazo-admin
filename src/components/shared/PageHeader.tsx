@@ -85,15 +85,15 @@ export default function PageHeader({
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
-                <h1 className="min-w-0 flex-1">
-                  <span className="text-muted-foreground block text-xs leading-5 sm:text-sm">
-                    {greeting},
+                <h1 className="min-w-0">
+                  <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs leading-5 sm:text-sm">
+                    <span>{greeting},</span>
+                    {description && <InfoTip>{description}</InfoTip>}
                   </span>
                   <span className="text-foreground mt-0.5 block text-2xl leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[28px]">
                     {title}
                   </span>
                 </h1>
-                {description && <InfoTip>{description}</InfoTip>}
                 {badge}
               </div>
             </div>

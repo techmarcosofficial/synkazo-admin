@@ -232,4 +232,81 @@ describe('QueueJobInlineEditor', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText('Last 24 hours')).toBeInTheDocument();
   });
+
+  it('preserves toggled Custom customer ID when parent re-renders with cloned job objects', () => {
+    const onUpdate = vi.fn();
+    const editing = {
+      id: 'qj-1',
+      queueId: 'q-1',
+      jobId: 'job-cust',
+      position: 0,
+      enabled: true,
+      executionWindowSec: 1800,
+      consecutiveFailures: 0,
+      blocked: false,
+    };
+    const makeJobs = () => [
+      {
+        id: 'job-cust',
+        name: 'Customers -> Companies',
+        sourceObject: 'customers',
+        destObject: 'companies',
+        dataformaStartingCustomerId: null,
+        dataformaCustomerIdCursor: 6200,
+      },
+    ];
+
+    const { rerender } = render(
+      <QueueJobInlineEditor
+        open
+        sourcePlatformId="dataforma"
+        onClose={vi.fn()}
+        jobs={makeJobs()}
+        existingJobIds={['job-cust']}
+        editing={editing}
+        onApply={vi.fn()}
+        onUpdate={onUpdate}
+        busy={false}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('combobox', { name: 'Record baseline for row 1' }),
+    );
+    fireEvent.click(screen.getByText('Custom customer ID'));
+    const input = screen.getByRole('spinbutton', {
+      name: 'Starting customer ID for row 1',
+    });
+    fireEvent.change(input, { target: { value: '5370' } });
+
+    // Simulate PriorityQueuePanel background poll creating a fresh job object reference.
+    rerender(
+      <QueueJobInlineEditor
+        open
+        sourcePlatformId="dataforma"
+        onClose={vi.fn()}
+        jobs={makeJobs()}
+        existingJobIds={['job-cust']}
+        editing={{ ...editing }}
+        onApply={vi.fn()}
+        onUpdate={onUpdate}
+        busy={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('spinbutton', { name: 'Starting customer ID for row 1' }),
+    ).toHaveValue(5370);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onUpdate).toHaveBeenCalledWith(
+      'qj-1',
+      expect.objectContaining({
+        jobId: 'job-cust',
+        startingCustomerId: 5370,
+        customerBaselineMode: 'custom',
+      }),
+      expect.any(Function),
+    );
+  });
 });

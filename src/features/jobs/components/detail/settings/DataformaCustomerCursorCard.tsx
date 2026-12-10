@@ -34,13 +34,19 @@ export default function DataformaCustomerCursorCard({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await jobsApi.updateJob(projectId, job.id, {
+      const updated = await jobsApi.updateJob(projectId, job.id, {
         dataformaStartingCustomerId: startingId,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       showToast.success('Starting customer ID saved.');
-      onUpdated({ dataformaStartingCustomerId: startingId });
+      onUpdated({
+        dataformaStartingCustomerId:
+          updated?.dataformaStartingCustomerId ?? startingId,
+        ...(updated && {
+          dataformaCustomerIdCursor: updated.dataformaCustomerIdCursor ?? null,
+        }),
+      });
     } catch {
       showToast.error('Something went wrong. Please try again.');
     } finally {

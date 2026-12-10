@@ -87,6 +87,8 @@ interface LimitSyncModalProps {
   compact?: boolean;
   disabled?: boolean;
   onFooterChange?: (footer: ReactNode) => void;
+  /** Active limited sync run in progress (restores live progress after page refresh). */
+  activeRun?: SyncRun | null;
   /** Two-way jobs: which leg the limited run syncs. */
   direction?: SyncRunDirection;
 }
@@ -165,6 +167,7 @@ export default function LimitSyncModal({
   compact = false,
   disabled = false,
   onFooterChange,
+  activeRun = null,
   direction,
 }: LimitSyncModalProps) {
   const isSandbox = environment === 'sandbox';
@@ -191,7 +194,11 @@ export default function LimitSyncModal({
     sourcePlatformId === 'dataforma' &&
     job?.sourceObject?.toLowerCase() === 'customers' &&
     direction !== 'b_to_a';
-  const [step, setStep] = useState('config');
+  const isResumableActiveRun =
+    !!activeRun?.id && activeRun.status === 'running';
+  const [step, setStep] = useState(
+    isResumableActiveRun ? 'running' : 'config',
+  );
 
   useEffect(() => {
     onStepChange?.(step as 'config' | 'running' | 'done');
@@ -246,7 +253,9 @@ export default function LimitSyncModal({
   const [startingCustomerIdInput, setStartingCustomerIdInput] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [runLog, setRunLog] = useState<SyncRun | null>(null);
+  const [runLog, setRunLog] = useState<SyncRun | null>(
+    isResumableActiveRun ? activeRun : null,
+  );
   const [liveProgress, setLiveProgress] = useState<SyncProgressEvent | null>(
     null,
   );
@@ -261,7 +270,10 @@ export default function LimitSyncModal({
   const pollCount = useRef(0);
   const lastFetched = useRef(0);
   const stuckCount = useRef(0);
-  const activeRunId = useRef<string | null>(null);
+  const activeRunId = useRef<string | null>(
+    isResumableActiveRun ? activeRun.id : null,
+  );
+  const resumedRunIdRef = useRef<string | null>(null);
 
   useEffect(
     () => () => {
@@ -269,6 +281,20 @@ export default function LimitSyncModal({
     },
     [],
   );
+
+  // Resume live polling when LimitSyncModal mounts (or updates) while a limited run is already running.
+  useEffect(() => {
+    if (!activeRun?.id || activeRun.status !== 'running') return;
+    if (resumedRunIdRef.current === activeRun.id) return;
+    if (step === 'running' && activeRunId.current === activeRun.id && pollRef.current)
+      return;
+    resumedRunIdRef.current = activeRun.id;
+    activeRunId.current = activeRun.id;
+    setRunLog((prev) => prev ?? activeRun);
+    setStep('running');
+    if (pollRef.current) clearTimeout(pollRef.current);
+    pollRef.current = setTimeout(() => pollRun(activeRun.id), 2000);
+  }, [activeRun?.id, activeRun?.status]);
 
   useEffect(() => {
     if (step !== 'running') return;
@@ -400,6 +426,7 @@ export default function LimitSyncModal({
             activeRunId.current = latest.id;
             setRunLog(latest);
             if (latest.status === 'running') {
+              if (pollRef.current) clearTimeout(pollRef.current);
               pollRef.current = setTimeout(() => pollRun(latest.id), 2000);
             } else {
               onDone?.();
@@ -1059,13 +1086,20 @@ export default function LimitSyncModal({
               status={runLog?.status ? runLog.status : 'running'}
               variant="compact"
               defaultOpen={false}
-              totalRecords={progress?.totalRecords ?? safeLimit}
+              totalRecords={
+                progress?.totalRecords ?? runLog?.recordLimit ?? safeLimit
+              }
               processedRecords={attempted}
               completedBatches={completedBatches}
               currentBatch={progress?.currentBatch}
               batchProcessed={progress?.batchProcessed}
               batchTotal={progress?.batchTotal}
-              totalBatches={progress?.totalBatches ?? estBatches}
+              totalBatches={
+                progress?.totalBatches ??
+                (runLog?.recordLimit
+                  ? Math.ceil(runLog.recordLimit / safeBatch)
+                  : estBatches)
+              }
               createdCount={created}
               updatedCount={updated}
               skippedCount={skipped}

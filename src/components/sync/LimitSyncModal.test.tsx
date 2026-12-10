@@ -182,4 +182,37 @@ describe('Manual run progress', () => {
     fireEvent.change(limitInput, { target: { value: '40' } });
     expect(batchInput.value).toBe('10');
   });
+
+  it('restores live Sync in progress view across reload while activeRun is running', () => {
+    const runningRun: SyncRun = {
+      id: 'run-live-1',
+      jobId: 'job-1',
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      createdCount: 2,
+      updatedCount: 1,
+      skippedCount: 0,
+      failedCount: 0,
+      totalFetched: 3,
+      totalPages: 1,
+      recordLimit: 50,
+      triggeredBy: 'limit_sync',
+    };
+
+    render(
+      <LimitSyncModal
+        embedded
+        compact
+        projectId="project-1"
+        jobId="job-1"
+        activeRun={runningRun}
+        onClose={mocks.close}
+      />,
+    );
+
+    expect(
+      screen.getByRole('region', { name: 'Sync in progress' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/3 of 50 records/i)).toBeInTheDocument();
+  });
 });

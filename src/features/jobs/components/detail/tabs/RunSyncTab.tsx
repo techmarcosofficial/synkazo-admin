@@ -7,7 +7,7 @@ import StatusBadge from '@/components/shared/StatusBadge';
 import StartSyncModal from '@/components/sync/StartSyncModal';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useManualSyncAvailability } from '@/features/jobs/hooks/useManualSyncAvailability';
-import type { Project, ProjectEnvironment } from '@/types';
+import type { Project, ProjectEnvironment, SyncRun } from '@/types';
 
 // The manual run workflow ("Sync now") as its own tab: limited or full run,
 // direction for two-way flows, and a limited run's live result.
@@ -16,6 +16,7 @@ export default function RunSyncTab() {
     projectId,
     job,
     project,
+    activeRunLog,
     pipelineRequired,
     pipelineConfigured,
     refetch,
@@ -24,6 +25,12 @@ export default function RunSyncTab() {
     handleSyncAll,
     handleTabChange,
   } = useJobDetailContext();
+  const activeLimitRun =
+    activeRunLog?.id &&
+    activeRunLog.status === 'running' &&
+    activeRunLog.triggeredBy === 'limit_sync'
+      ? (activeRunLog as SyncRun)
+      : null;
   const { canRunJob, syncBlocked, hasBaseline, blockedReason } =
     useManualSyncAvailability();
 
@@ -77,6 +84,7 @@ export default function RunSyncTab() {
             pipelineRequired={pipelineRequired}
             pipelineConfigured={pipelineConfigured}
             disabled={syncBlocked}
+            activeLimitRun={activeLimitRun}
             onGoToPipeline={() => handleTabChange('pipeline')}
             onClose={goToOverview}
             onViewDetails={(runId) =>

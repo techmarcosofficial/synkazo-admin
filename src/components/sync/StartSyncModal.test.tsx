@@ -298,4 +298,50 @@ describe('StartSyncModal', () => {
       screen.getByRole('checkbox', { name: /filter by date range/i }),
     ).toBeInTheDocument();
   });
+
+  it('keeps the live limited-run progress open across reloads even when hasBaseline is true', () => {
+    render(
+      <StartSyncModal
+        embedded
+        projectId="project-1"
+        jobId="job-1"
+        job={
+          {
+            id: 'job-1',
+            syncDirection: 'one_way',
+            sourceObject: 'projects',
+            destObject: 'projects',
+            isEnabled: true,
+          } as ExtJob
+        }
+        hasBaseline={true}
+        activeLimitRun={{
+          id: 'run-active-1',
+          jobId: 'job-1',
+          status: 'running',
+          startedAt: new Date().toISOString(),
+          createdCount: 0,
+          updatedCount: 0,
+          skippedCount: 0,
+          failedCount: 0,
+          totalFetched: 0,
+          totalPages: 1,
+          recordLimit: 5,
+          triggeredBy: 'limit_sync',
+        }}
+        onGoToPipeline={vi.fn()}
+        onClose={vi.fn()}
+        onRunNow={vi.fn()}
+        onLimitSyncDone={vi.fn()}
+        onSyncAll={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('region', { name: 'Sync in progress' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/What records do you want to sync\?/i),
+    ).not.toBeInTheDocument();
+  });
 });

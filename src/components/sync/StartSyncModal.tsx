@@ -1,5 +1,5 @@
 import { Info, XIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type { SyncRunDirection } from '@/api/jobs';
 import { ChoiceCardItem } from '@/components/form/ChoiceCard';
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { RadioGroup } from '@/components/ui/radio-group';
 import type { ExtJob } from '@/features/jobs/hooks/useJobDetail';
-import type { ProjectEnvironment } from '@/types';
+import type { ProjectEnvironment, SyncRun } from '@/types';
 
 interface StartSyncModalProps {
   projectId: string;
@@ -46,6 +46,8 @@ interface StartSyncModalProps {
   disabled?: boolean;
   /** Renders the same run workflow directly inside a parent surface. */
   embedded?: boolean;
+  /** Active limited sync run in progress — keeps Run Sync showing live progress across reloads. */
+  activeLimitRun?: SyncRun | null;
 }
 
 function ManualSyncContent({
@@ -66,15 +68,22 @@ function ManualSyncContent({
   onSyncAll,
   disabled = false,
   embedded = false,
+  activeLimitRun = null,
   onFooterChange,
 }: StartSyncModalProps & { onFooterChange?: (footer: ReactNode) => void }) {
   const isSandbox = environment === 'sandbox';
   const [runType, setRunType] = useState<'all' | 'limited'>(
-    !hasBaseline ? 'limited' : 'all',
+    activeLimitRun || !hasBaseline ? 'limited' : 'all',
   );
   const [limitSyncStep, setLimitSyncStep] = useState<
     'config' | 'running' | 'done'
-  >('config');
+  >(activeLimitRun ? 'running' : 'config');
+
+  useEffect(() => {
+    if (activeLimitRun) {
+      setRunType('limited');
+    }
+  }, [activeLimitRun]);
   const [showIncrementalRun, setShowIncrementalRun] = useState(false);
   // Two-way jobs: a manual run syncs one leg only, chosen here.
   const isTwoWay = job?.syncDirection === 'two_way';
@@ -182,6 +191,7 @@ function ManualSyncContent({
                 onSyncAll(isTwoWay ? { ...range, direction } : range)
               }
               onClose={onClose}
+              onViewOverview={embedded ? onClose : undefined}
               pipelineRequired={pipelineRequired}
               pipelineConfigured={pipelineConfigured}
               onGoToPipeline={onGoToPipeline}
@@ -208,6 +218,7 @@ function ManualSyncContent({
             onGoToPipeline={onGoToPipeline}
             disabled={disabled}
             onFooterChange={onFooterChange}
+            activeRun={activeLimitRun}
             direction={isTwoWay ? direction : undefined}
           />
         )}

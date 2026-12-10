@@ -247,6 +247,26 @@ export default function JobScheduleSettings() {
   const isDirty = currentSnapshot !== savedSnapshot;
 
   useEffect(() => {
+    if (isDirty || !initialBaseline.isDataformaCustomers) return;
+    const serverStartingId = job.dataformaStartingCustomerId ?? null;
+    if (serverStartingId === dataformaStartingCustomerId) return;
+    setDataformaStartingCustomerId(serverStartingId);
+    const parsedSaved = JSON.parse(savedSnapshot) as ScheduleDraft;
+    setSavedSnapshot(
+      JSON.stringify({
+        ...parsedSaved,
+        dataformaStartingCustomerId: serverStartingId,
+      }),
+    );
+  }, [
+    isDirty,
+    initialBaseline.isDataformaCustomers,
+    job.dataformaStartingCustomerId,
+    dataformaStartingCustomerId,
+    savedSnapshot,
+  ]);
+
+  useEffect(() => {
     if (!isDirty) return;
     const preventUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();

@@ -1,5 +1,5 @@
 import { Check, Plus, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { UpdateQueueJobPayload } from '@/api/priorityQueue';
 import { Button } from '@/components/ui/button';
@@ -148,6 +148,7 @@ export default function QueueJobInlineEditor({
     null,
   );
   const editJob = jobs.find((candidate) => candidate.id === editing?.jobId);
+  const initializedEditKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -161,9 +162,15 @@ export default function QueueJobInlineEditor({
 
   useEffect(() => {
     if (!editing) {
+      initializedEditKeyRef.current = null;
       setEditValues(null);
       return;
     }
+    const initKey = `${editing.id}:${editJob?.id ?? ''}:${sourcePlatformId ?? ''}`;
+    if (initializedEditKeyRef.current === initKey) {
+      return;
+    }
+    initializedEditKeyRef.current = initKey;
     const values = valuesFromQueueJob(editing);
     if (
       sourcePlatformId === 'dataforma' &&
