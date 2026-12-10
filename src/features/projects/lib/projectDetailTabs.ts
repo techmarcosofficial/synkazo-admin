@@ -1,5 +1,9 @@
 export type ProjectDetailTabId =
-  'overview' | 'connections' | 'sync-rules' | 'activity' | 'settings';
+  | 'overview'
+  | 'connections'
+  | 'sync-rules'
+  | 'scheduler'
+  | 'settings';
 
 export interface ProjectDetailTabRequirements {
   connections: boolean;
@@ -23,8 +27,8 @@ export const TAB_DEFS: ProjectDetailTabDef[] = [
     requires: { connections: true, jobs: false },
   },
   {
-    id: 'activity',
-    label: 'Activity',
+    id: 'scheduler',
+    label: 'Scheduler',
     requires: { connections: true, jobs: true },
   },
   { id: 'settings', label: 'Settings' },

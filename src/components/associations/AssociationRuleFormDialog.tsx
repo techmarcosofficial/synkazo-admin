@@ -4,7 +4,7 @@ import {
   ArrowRight,
   CircleHelp,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -15,6 +15,9 @@ import {
 import AssociationConditionsEditor, {
   validateConditions,
 } from '@/components/associations/AssociationConditionsEditor';
+import AssociationSourceTransformEditor, {
+  validateSourceTransformRules,
+} from '@/components/associations/AssociationSourceTransformEditor';
 import FormDialog from '@/components/form/FormDialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -36,6 +39,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import type { Rule } from '@/lib/ruleEngine';
 
 export interface ProjectObject {
   sourceObject: string;
@@ -77,6 +81,12 @@ export interface AssociationRuleFormOperations {
     input: Partial<AssociationRule>,
     reason: string,
   ) => Promise<unknown>;
+  getFieldValueSamples?: (
+    projectId: string,
+    sourceObject: string,
+    field: string,
+    limit?: number,
+  ) => Promise<string[]>;
 }
 
 interface AssociationRuleFormDialogBaseProps {
@@ -95,6 +105,7 @@ interface FormErrors {
   targetObject?: string;
   targetMatchField?: string;
   conditions?: string;
+  sourceTransformRules?: string;
   name?: string;
   hsAssociationTypeId?: string;
   reason?: string;
@@ -157,6 +168,7 @@ export default function AssociationRuleFormDialog({
 }: AssociationRuleFormDialogProps) {
   const [step, setStep] = useState(mode === 'edit' ? 1 : 0);
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
   const [loadingTypes, setLoadingTypes] = useState(false);
 
   const [projectObjects, setProjectObjects] = useState<ProjectObject[]>([]);
@@ -195,6 +207,9 @@ export default function AssociationRuleFormDialog({
   const [conditionLogic, setConditionLogic] = useState<'AND' | 'OR'>(
     rule?.conditionLogic ?? 'AND',
   );
+  const [sourceTransformRules, setSourceTransformRules] = useState<Rule[]>(
+    rule?.sourceTransformRules ?? [],
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
@@ -204,12 +219,16 @@ export default function AssociationRuleFormDialog({
   const isDirty =
     mode === 'edit'
       ? form.name !== (rule.name ?? '') ||
+        form.cardinality !== (rule.cardinality ?? 'many_to_many') ||
         conditionLogic !== (rule.conditionLogic ?? 'AND') ||
         JSON.stringify(conditions) !== JSON.stringify(rule.conditions ?? []) ||
+        JSON.stringify(sourceTransformRules) !==
+          JSON.stringify(rule.sourceTransformRules ?? []) ||
         reason.trim().length > 0
       : step > 0 ||
         conditions.length > 0 ||
         conditionLogic !== 'AND' ||
+        sourceTransformRules.length > 0 ||
         reason.trim().length > 0 ||
         Object.values(form).some(
           (v) => v !== '' && v !== 'many_to_many' && v !== 'HUBSPOT_DEFINED',
@@ -365,10 +384,14 @@ export default function AssociationRuleFormDialog({
         form.sourceObject === form.targetObject
       )
         errs.targetObject = 'Source and target must be different objects';
+      const transformErr = validateSourceTransformRules(sourceTransformRules);
+      if (transformErr) errs.sourceTransformRules = transformErr;
     }
     if (step === 1) {
       const condErr = validateConditions(conditions);
       if (condErr) errs.conditions = condErr;
+      const transformErr = validateSourceTransformRules(sourceTransformRules);
+      if (transformErr) errs.sourceTransformRules = transformErr;
       if (!form.name.trim()) errs.name = 'Name is required';
       if (
         mode === 'create' &&
@@ -388,20 +411,25 @@ export default function AssociationRuleFormDialog({
   };
 
   const handleSubmit = async () => {
+    if (submitting.current) return;
     if (!validate()) return;
+    submitting.current = true;
     setSaving(true);
     setSubmitError(null);
     try {
       if (mode === 'edit') {
         const input = {
           name: form.name.trim(),
+          cardinality: form.cardinality,
           conditions,
           conditionLogic,
+          sourceTransformRules:
+            sourceTransformRules.length > 0 ? sourceTransformRules : [],
         };
         if (operations)
           await operations.updateRule(projectId, rule.id, input, reason.trim());
         else await associationsApi.updateRule(projectId, rule.id, input);
-        toast.success('Association rule saved');
+        toast.success('Association rule changes saved');
       } else {
         const selectedType = associationTypes.find(
           (t) => String(t.typeId) === String(form.hsAssociationTypeId),
@@ -423,6 +451,8 @@ export default function AssociationRuleFormDialog({
           cardinality: form.cardinality,
           conditions: conditions.length > 0 ? conditions : undefined,
           conditionLogic,
+          sourceTransformRules:
+            sourceTransformRules.length > 0 ? sourceTransformRules : undefined,
         };
         if (operations)
           await operations.createRule(projectId, input, reason.trim());
@@ -432,13 +462,19 @@ export default function AssociationRuleFormDialog({
       onSuccess();
       onClose();
     } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } };
-      const message =
-        e?.response?.data?.message ??
-        (mode === 'edit' ? 'Failed to save rule' : 'Failed to create rule');
+      const e = err as {
+        response?: { data?: { message?: string | string[] } };
+      };
+      const serverMessage = e?.response?.data?.message;
+      const message = Array.isArray(serverMessage)
+        ? serverMessage.join(' ')
+        : serverMessage ||
+          (err instanceof Error ? err.message : undefined) ||
+          (mode === 'edit' ? 'Failed to save rule' : 'Failed to create rule');
       setSubmitError(message);
       toast.error(message);
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
@@ -446,7 +482,7 @@ export default function AssociationRuleFormDialog({
   return (
     <FormDialog
       open
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !submitting.current && onClose()}
       title={mode === 'edit' ? 'Edit association rule' : 'New association rule'}
       size="lg"
       isDirty={isDirty}
@@ -781,6 +817,28 @@ export default function AssociationRuleFormDialog({
                   </section>
                 </div>
 
+                {form.sourceObject && form.sourceMatchField && (
+                  <>
+                    <AssociationSourceTransformEditor
+                      projectId={projectId}
+                      sourceObject={form.sourceObject}
+                      sourceMatchField={form.sourceMatchField}
+                      rules={sourceTransformRules}
+                      onChange={setSourceTransformRules}
+                      getFieldValueSamples={
+                        operations
+                          ? operations.getFieldValueSamples
+                          : associationsApi.getFieldValueSamples
+                      }
+                    />
+                    {errors.sourceTransformRules && (
+                      <p className="text-destructive text-xs" role="alert">
+                        {errors.sourceTransformRules}
+                      </p>
+                    )}
+                  </>
+                )}
+
                 {form.sourceObject &&
                   form.targetObject &&
                   form.sourceMatchField &&
@@ -841,7 +899,7 @@ export default function AssociationRuleFormDialog({
                           </FieldLabel>
                           <Select
                             value={form.cardinality}
-                            disabled={mode === 'edit'}
+                            disabled={form.targetObject === OWNER_OBJECT}
                             onValueChange={(v) =>
                               setForm((f) => ({ ...f, cardinality: v }))
                             }
@@ -867,6 +925,13 @@ export default function AssociationRuleFormDialog({
                       <div className="bg-muted/30 flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 font-mono text-xs">
                         <span>
                           {form.sourceObject}.{form.sourceMatchField}
+                          {sourceTransformRules.some(
+                            (r) => r.enabled !== false,
+                          ) && (
+                            <span className="text-primary ml-1 font-sans font-medium">
+                              (transformed)
+                            </span>
+                          )}
                         </span>
                         <ArrowLeftRight className="text-muted-foreground size-3.5" />
                         <span>
@@ -969,6 +1034,24 @@ export default function AssociationRuleFormDialog({
                     </section>
                   )}
                 </div>
+
+                <AssociationSourceTransformEditor
+                  projectId={projectId}
+                  sourceObject={form.sourceObject}
+                  sourceMatchField={form.sourceMatchField}
+                  rules={sourceTransformRules}
+                  onChange={setSourceTransformRules}
+                  getFieldValueSamples={
+                    operations
+                      ? operations.getFieldValueSamples
+                      : associationsApi.getFieldValueSamples
+                  }
+                />
+                {errors.sourceTransformRules && (
+                  <p className="text-destructive text-xs" role="alert">
+                    {errors.sourceTransformRules}
+                  </p>
+                )}
 
                 <AssociationConditionsEditor
                   fields={sourceFields}

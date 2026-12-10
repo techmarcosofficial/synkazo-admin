@@ -4,6 +4,7 @@ import {
   Filter,
   Link2,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -27,9 +28,10 @@ import { FieldMappingDraftFooter, FieldMappingWorkspaceHeader } from '@/componen
 import { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 export { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 import JobFiltersDialog from '@/components/fieldmapping/JobFiltersDialog';
+import InfoTip from '@/components/shared/InfoTip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   consolidateMappings,
@@ -42,6 +44,7 @@ import {
   type CanvasField,
 } from '@/features/jobs/utils';
 import { recordMatchesExcludeConditions } from '@/lib/excludeConditions';
+import { useGuideSpot, useIsGuidedJob, type GuideSpot } from '@/features/guide';
 import { classifyTypePair } from '@/lib/fieldMatching';
 import type { Connection, FieldMapping } from '@/types';
 import type {
@@ -100,54 +103,52 @@ export type MappingWorkspaceTab =
 
 function FieldMappingSkeleton() {
   return (
-    <Card
-      className="gap-0 overflow-hidden py-0"
+    <div
+      className="space-y-4"
       role="status"
       aria-label="Loading field mappings"
     >
-      <CardContent className="p-0">
-        <div className="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex gap-2">
-            <Skeleton className="h-8 w-28 rounded-xl" />
-            <Skeleton className="h-8 w-32 rounded-xl" />
-            <Skeleton className="h-8 w-24 rounded-xl" />
-          </div>
-          <div className="flex gap-2">
-            <Skeleton className="h-9 w-48 rounded-xl" />
-            <Skeleton className="size-9 rounded-xl" />
-          </div>
+      <div className="flex flex-col gap-3 pb-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-2">
+          <Skeleton className="h-8 w-28 rounded-xl" />
+          <Skeleton className="h-8 w-32 rounded-xl" />
+          <Skeleton className="h-8 w-24 rounded-xl" />
         </div>
+        <div className="flex gap-2">
+          <Skeleton className="h-9 w-48 rounded-xl" />
+          <Skeleton className="size-9 rounded-xl" />
+        </div>
+      </div>
 
-        <div className="p-5">
-          <div className="grid gap-3 lg:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, column) => (
-              <div key={column} className="space-y-3 rounded-3xl border p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-28" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                  <Skeleton className="h-8 w-24 rounded-xl" />
+      <div>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, column) => (
+            <div key={column} className="space-y-3 rounded-3xl border p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-20" />
                 </div>
-                {Array.from({ length: 4 }).map((_, row) => (
-                  <div
-                    key={row}
-                    className="flex items-center gap-3 rounded-2xl border px-3 py-3"
-                  >
-                    <Skeleton className="size-5 rounded-full" />
-                    <div className="flex-1 space-y-1.5">
-                      <Skeleton className="h-3.5 w-3/4" />
-                      <Skeleton className="h-2.5 w-1/3" />
-                    </div>
-                  </div>
-                ))}
+                <Skeleton className="h-8 w-24 rounded-xl" />
               </div>
-            ))}
-          </div>
+              {Array.from({ length: 4 }).map((_, row) => (
+                <div
+                  key={row}
+                  className="flex items-center gap-3 rounded-2xl border px-3 py-3"
+                >
+                  <Skeleton className="size-5 rounded-full" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-3.5 w-3/4" />
+                    <Skeleton className="h-2.5 w-1/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
-      </CardContent>
+      </div>
       <span className="sr-only">Loading field mappings…</span>
-    </Card>
+    </div>
   );
 }
 
@@ -436,6 +437,48 @@ export default function FieldMappingTab() {
 
   const anyDirty = mappingDirty || conditionsDirty;
 
+  // First-run guide: Auto-map → choose an identifier → save, one ring at a time.
+  const guided = useIsGuidedJob(job.id);
+  let guideSpot: GuideSpot | null = null;
+  if (guided && !loadingMappings && !fieldsLoading) {
+    if (fieldMappings.length === 0) {
+      guideSpot = {
+        id: 'map-auto',
+        target: ['[data-guide="auto-map-apply"]', '[data-guide="auto-map"]'],
+        extras: [{ target: '[data-guide="add-mapping"]', mode: 'quiet' }],
+        placement: 'bottom',
+        title: 'Map fields automatically',
+        body: 'Auto-map pairs fields with matching names and types, and you review every suggestion. Prefer to choose by hand? Use Add mapping.',
+      };
+    } else if (!fieldMappings.some((m) => Boolean(m.matchDestKey))) {
+      // The label, the picker, the table column and every row's
+      // "Set Identifier" light up together: any of them sets it.
+      guideSpot = {
+        id: 'map-identifier',
+        target: '[data-guide="identifier-label"]',
+        targetMode: 'text',
+        extras: [
+          { target: '[data-guide="identifier"]', mode: 'area' },
+          { target: '[data-guide="identifier-select"]', mode: 'control' },
+          { target: '[data-guide="identifier-column"]', mode: 'text' },
+          { target: '[data-guide="set-identifier"]', mode: 'blink', all: true },
+        ],
+        placement: 'bottom',
+        title: 'Choose an identifier',
+        body: 'Pick one with Choose identifier, or Set Identifier on any row. Use a field that is unique per record, like an ID or email, so existing records update instead of duplicating.',
+      };
+    } else if (mappingDirty) {
+      guideSpot = {
+        id: 'map-save',
+        target: '[data-guide="mapping-save"]',
+        placement: 'top',
+        title: 'Save your mapping',
+        body: "Changes stay a draft until you save. If a field needs a value or a fix, we'll point you to it.",
+      };
+    }
+  }
+  useGuideSpot(guideSpot && { ...guideSpot, step: 'map' });
+
   useEffect(() => {
     if (!anyDirty) return;
     const preventUnload = (event: BeforeUnloadEvent) => {
@@ -476,7 +519,7 @@ export default function FieldMappingTab() {
     if (!pairs.some((m) => m.isMatchField)) {
       setAttentionSignal((s) => s + 1);
       toast.error(
-        'At least one Unique Identifier is required — designate an identifier key (like Email or ID) to look up matching records.',
+        'At least one Identifier is required — designate an identifier key (like Email or ID) to look up matching records.',
         {
           action: {
             label: 'Review Issues',
@@ -488,30 +531,50 @@ export default function FieldMappingTab() {
       return false;
     }
 
-    const unmappedEnums = toSave.flatMap((m) => {
+    const unmappedEnumDetails = toSave.flatMap((m) => {
       if (m.dismissed) return [];
       const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
       const sourceType = effectiveSourceFields.find(
         (f) => f.key === m.sourceField,
       )?.type;
-      return dests.filter((dk) => {
+      return dests.flatMap((dk) => {
         const df = destFields.find((f) => f.key === dk);
-        if (classifyTypePair(sourceType, df?.type) !== 'value_map')
-          return false;
-        const rules = (m.destRules?.[dk] ?? []) as { type: string }[];
-        return !rules.some((r) => r.type === 'value_map');
+        if (classifyTypePair(sourceType, df?.type) !== 'value_map') return [];
+        const rules = (m.destRules?.[dk] ?? []) as { type: string; map?: Record<string, string> }[];
+        const hasPopulated = rules.some(
+          (r) => r.type === 'value_map' && Object.keys(r.map || {}).length > 0,
+        );
+        if (hasPopulated) return [];
+        const sf = effectiveSourceFields.find((f) => f.key === m.sourceField);
+        return [{ destKey: dk, destLabel: df?.label ?? dk, sourceLabel: sf?.label ?? m.sourceField }];
       });
     });
-    if (unmappedEnums.length > 0) {
+    if (unmappedEnumDetails.length > 0) {
+      const firstUnmapped = unmappedEnumDetails[0];
       setAttentionSignal((s) => s + 1);
+      const fieldList = unmappedEnumDetails
+        .map((f) => `'${f.destLabel}' (from ${f.sourceLabel})`)
+        .join(', ');
       toast.error(
-        `Destination platform requires a Map Values rule for dropdown options: ${unmappedEnums.join(', ')}`,
+        unmappedEnumDetails.length === 1
+          ? `Field '${firstUnmapped.destLabel}' (${firstUnmapped.sourceLabel} → ${firstUnmapped.destLabel}) requires dropdown values to be mapped to destination options.`
+          : `Dropdown fields require value mapping: ${fieldList}.`,
         {
           action: {
-            label: 'Review Issues',
-            onClick: () => setAttentionSignal((s) => s + 1),
+            label: 'Map Values',
+            onClick: () => {
+              setSearchParams(
+                (prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.set('field', firstUnmapped.destKey);
+                  next.set('action', 'transforms');
+                  return next;
+                },
+                { replace: true },
+              );
+            },
           },
-          duration: 6000,
+          duration: 8000,
         },
       );
       return false;
@@ -774,190 +837,221 @@ export default function FieldMappingTab() {
         </div>
       )}
 
-      <Card className="border-border bg-card gap-0 py-0 shadow-xs">
-        <CardContent className="p-0">
-          <FieldMappingWorkspaceHeader
-            mappedCount={fieldMappings.length}
-            dirty={anyDirty}
-            filtersCount={totalFiltersCount}
-            defaultsCount={defaultValuesCount}
-            crossObjectCount={crossObjectProperties.length}
-            showCrossObject={supportsCrossObjectProperties(srcPlatform)}
-            onOpenFilters={() => setShowJobFiltersDialog(true)}
-            onOpenDefaults={() => setShowDefaultValuesDialog(true)}
-            onOpenCrossObject={() => setShowCrossObjectDialog(true)}
-            setToolbarContainer={setMappingToolbarContainer}
-          />
+      <div className="space-y-4">
+        <FieldMappingWorkspaceHeader
+          mappedCount={fieldMappings.length}
+          setToolbarContainer={setMappingToolbarContainer}
+          hideActionButtons
+        />
 
-          <div className="space-y-4 p-5">
-            {fieldMappings.length > 0 &&
-              !fieldMappings.some((mapping) => mapping.matchDestKey) && (
-                <div className="border-warning/30 bg-warning/10 flex items-start gap-3 rounded-3xl border px-4 py-3.5">
-                  <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" />
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <p className="text-foreground text-xs font-semibold">
-                        How should we identify matching records?
-                      </p>
-                      <Badge
-                        size="xs"
-                        variant="secondary"
-                        className="bg-primary/10 text-primary border-primary/20 border"
-                      >
-                        Unique Identifier
-                      </Badge>
-                    </div>
-                    <p className="text-muted-foreground text-xs leading-relaxed">
-                      Set at least one mapped field (like{' '}
-                      <strong className="text-foreground">Email</strong> or{' '}
-                      <strong className="text-foreground">Record ID</strong>) as
-                      a unique identifier using the Set Identifier button or row
-                      options. Synkazo uses this to identify matching records
-                      and update them instead of creating duplicates.
-                    </p>
-                  </div>
+        <div className="space-y-4">
+          {fieldMappings.length > 0 &&
+            !fieldMappings.some((mapping) => mapping.matchDestKey) && (
+              <div className="border-warning/30 bg-warning/10 flex items-start gap-3 rounded-3xl border px-4 py-3.5">
+                <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" />
+                {/* One line plus an info tip: the full explanation was three
+                    lines of banner above the table everyone had to scroll past. */}
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <p className="text-foreground text-xs font-semibold">
+                    Pick a field to match records on
+                  </p>
+                  <Badge
+                    size="xs"
+                    variant="secondary"
+                    className="bg-primary/10 text-primary border-primary/20 border"
+                  >
+                    Identifier
+                  </Badge>
+                  <InfoTip>
+                    Set at least one mapped field (like Email or Record ID) as
+                    a unique identifier, using the key button on any row.
+                    Synkazo uses it to find matching records and update them
+                    instead of creating duplicates.
+                  </InfoTip>
                 </div>
-              )}
-
-            {/* Active Job-Level Record Filters Summary Banner */}
-            {totalFiltersCount > 0 && (
-              <div
-                className="bg-muted/40 border-border/70 flex flex-col gap-2.5 rounded-2xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
-                data-testid="job-filters-active-summary"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-                  <div className="bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl sm:mt-0">
-                    <ShieldCheck className="size-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-foreground font-semibold">
-                        Active Job-Level Record Filters
-                      </span>
-                      {excludeConditions.length > 0 && (
-                        <Badge
-                          variant="secondary"
-                          className="bg-primary/10 text-primary border-primary/20 text-[11px] font-medium"
-                        >
-                          Source:{' '}
-                          {
-                            excludeConditions.filter((c) => c.enabled !== false)
-                              .length
-                          }{' '}
-                          Active ({excludeConditionLogic})
-                        </Badge>
-                      )}
-                      {destinationSkipConditions.length > 0 && (
-                        <Badge
-                          variant="secondary"
-                          className="bg-primary/10 text-primary border-primary/20 text-[11px] font-medium"
-                        >
-                          Destination:{' '}
-                          {
-                            destinationSkipConditions.filter(
-                              (c) => c.enabled !== false,
-                            ).length
-                          }{' '}
-                          Guards
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-muted-foreground mt-0.5 truncate text-xs">
-                      {excludeConditions.length > 0 &&
-                      destinationSkipConditions.length > 0
-                        ? 'Records will be skipped from sync if source conditions match, or destination guard matches.'
-                        : excludeConditions.length > 0
-                          ? 'Records matching source criteria will be skipped before syncing.'
-                          : 'Records will be skipped when destination guard criteria match.'}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowJobFiltersDialog(true)}
-                  className="h-8 shrink-0 gap-1.5 self-end text-xs font-medium sm:self-center"
-                >
-                  <Filter className="size-3" />
-                  <span>Configure Filters</span>
-                </Button>
               </div>
             )}
 
-            <FieldMappingCanvas
-              isDirty={mappingDirty}
-              sourceFields={
-                effectiveSourceFields as unknown as CanvasFieldDef[]
-              }
-              destFields={destFields as unknown as CanvasFieldDef[]}
-              mappings={fieldMappings as unknown as CanvasMappingRow[]}
-              onMappingsChange={
-                handleMappingsChange as unknown as (
-                  mappings: CanvasMappingRow[],
-                ) => void
-              }
-              excludeConditions={excludeConditions}
-              onExcludeConditionsChange={(conditions) =>
-                handleExcludeConditionsChange(conditions, excludeConditionLogic)
-              }
-              sourcePlatform={srcPlatform}
-              destPlatform={dstPlatform}
-              sourceObject={fmtObject(job.sourceObject)}
-              destObject={fmtObject(job.destObject)}
-              onRefreshFields={() => loadFields(true)}
-              fieldsLoading={fieldsLoading}
-              projectId={projectId}
-              jobId={job.id}
-              onAddSourceField={null}
-              onAddDestField={null}
-              showDirectionToggle={job.syncDirection === 'two_way'}
-              showHeading={false}
-              toolbarContainer={mappingToolbarContainer}
-              toolbarControlSize="default"
-              directionReadOnly={(row) =>
-                mappingMode === 'edit' &&
-                persistedSourceFieldsRef.current.has(row.sourceField)
-              }
-              isFirstTime={isFirstTime}
-              scrollToAttentionSignal={attentionSignal}
-              targetField={targetField}
-              targetSection={targetSection}
-              onClearTarget={handleClearTarget}
-            />
-
-            <div className="border-border/60 bg-muted/40 mt-4 flex flex-col gap-3 rounded-2xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-xl">
-                  <Link2 className="size-4" />
+          {/* Active Job-Level Record Filters Summary Banner */}
+          {totalFiltersCount > 0 && (
+            <div
+              className="bg-muted/40 border-border/70 flex flex-col gap-2.5 rounded-2xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+              data-testid="job-filters-active-summary"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
+                <div className="bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl sm:mt-0">
+                  <ShieldCheck className="size-4" />
                 </div>
-                <div>
-                  <p className="text-foreground font-semibold">
-                    Need to link related records together?
-                  </p>
-                  <p className="text-muted-foreground text-xs">
-                    Configure Record Associations to automatically link synced
-                    records (e.g. Contacts to Companies or Jobs to Customers).
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-foreground font-semibold">
+                      Active Job-Level Record Filters
+                    </span>
+                    {excludeConditions.length > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="bg-primary/10 text-primary border-primary/20 text-[11px] font-medium"
+                      >
+                        Source:{' '}
+                        {
+                          excludeConditions.filter((c) => c.enabled !== false)
+                            .length
+                        }{' '}
+                        Active ({excludeConditionLogic})
+                      </Badge>
+                    )}
+                    {destinationSkipConditions.length > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="bg-primary/10 text-primary border-primary/20 text-[11px] font-medium"
+                      >
+                        Destination:{' '}
+                        {
+                          destinationSkipConditions.filter(
+                            (c) => c.enabled !== false,
+                          ).length
+                        }{' '}
+                        Guards
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-muted-foreground mt-0.5 truncate text-xs">
+                    {excludeConditions.length > 0 &&
+                    destinationSkipConditions.length > 0
+                      ? 'Records will be skipped from sync if source conditions match, or destination guard matches.'
+                      : excludeConditions.length > 0
+                        ? 'Records matching source criteria will be skipped before syncing.'
+                        : 'Records will be skipped when destination guard criteria match.'}
                   </p>
                 </div>
               </div>
               <Button
-                asChild
+                type="button"
                 variant="outline"
                 size="sm"
-                className="shrink-0 gap-1.5 text-xs font-medium"
+                onClick={() => setShowJobFiltersDialog(true)}
+                className="h-8 shrink-0 gap-1.5 self-end text-xs font-medium sm:self-center"
               >
-                <Link
-                  to={`/projects/${projectId}?tab=settings&section=associations`}
-                >
-                  <span>Configure Associations</span>
-                  <ExternalLink className="size-3.5" />
-                </Link>
+                <Filter className="size-3" />
+                <span>Configure Filters</span>
               </Button>
             </div>
+          )}
+
+          <FieldMappingCanvas
+            extraDropdownItems={
+              <>
+                <DropdownMenuItem
+                  onClick={() => setShowJobFiltersDialog(true)}
+                  className="cursor-pointer gap-2 text-xs"
+                >
+                  <ShieldCheck className="text-primary size-3.5" />
+                  <span>Job Filters</span>
+                  {totalFiltersCount > 0 && (
+                    <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                      {totalFiltersCount}
+                    </Badge>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setShowDefaultValuesDialog(true)}
+                  className="cursor-pointer gap-2 text-xs"
+                >
+                  <Sparkles className="text-primary size-3.5" />
+                  <span>Default Values</span>
+                  {defaultValuesCount > 0 && (
+                    <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                      {defaultValuesCount}
+                    </Badge>
+                  )}
+                </DropdownMenuItem>
+                {supportsCrossObjectProperties(srcPlatform) && (
+                  <DropdownMenuItem
+                    onClick={() => setShowCrossObjectDialog(true)}
+                    className="cursor-pointer gap-2 text-xs"
+                  >
+                    <Link2 className="text-primary size-3.5" />
+                    <span>Cross-Object</span>
+                    {crossObjectProperties.length > 0 && (
+                      <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                        {crossObjectProperties.length}
+                      </Badge>
+                    )}
+                  </DropdownMenuItem>
+                )}
+              </>
+            }
+            isDirty={mappingDirty}
+            sourceFields={
+              effectiveSourceFields as unknown as CanvasFieldDef[]
+            }
+            destFields={destFields as unknown as CanvasFieldDef[]}
+            mappings={fieldMappings as unknown as CanvasMappingRow[]}
+            onMappingsChange={
+              handleMappingsChange as unknown as (
+                mappings: CanvasMappingRow[],
+              ) => void
+            }
+            excludeConditions={excludeConditions}
+            onExcludeConditionsChange={(conditions) =>
+              handleExcludeConditionsChange(conditions, excludeConditionLogic)
+            }
+            sourcePlatform={srcPlatform}
+            destPlatform={dstPlatform}
+            sourceObject={fmtObject(job.sourceObject)}
+            destObject={fmtObject(job.destObject)}
+            onRefreshFields={() => loadFields(true)}
+            fieldsLoading={fieldsLoading}
+            projectId={projectId}
+            jobId={job.id}
+            onAddSourceField={null}
+            onAddDestField={null}
+            showDirectionToggle={job.syncDirection === 'two_way'}
+            showHeading={false}
+            toolbarContainer={mappingToolbarContainer}
+            toolbarControlSize="default"
+            directionReadOnly={(row) =>
+              mappingMode === 'edit' &&
+              persistedSourceFieldsRef.current.has(row.sourceField)
+            }
+            isFirstTime={isFirstTime}
+            scrollToAttentionSignal={attentionSignal}
+            targetField={targetField}
+            targetSection={targetSection}
+            onClearTarget={handleClearTarget}
+          />
+
+          <div className="border-border/60 bg-muted/40 flex flex-col gap-3 rounded-2xl border p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-xl">
+                <Link2 className="size-4" />
+              </div>
+              <div>
+                <p className="text-foreground font-semibold">
+                  Need to link related records together?
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  Configure Record Associations to automatically link synced
+                  records (e.g. Contacts to Companies or Jobs to Customers).
+                </p>
+              </div>
+            </div>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="shrink-0 gap-1.5 text-xs font-medium"
+            >
+              <Link
+                to={`/projects/${projectId}?tab=settings&section=associations`}
+              >
+                <span>Configure Associations</span>
+                <ExternalLink className="size-3.5" />
+              </Link>
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       <FieldMappingDraftFooter
         dirty={anyDirty}

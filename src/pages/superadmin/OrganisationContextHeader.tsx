@@ -13,11 +13,12 @@ import {
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
-import { Badge } from '@/components/ui/badge';
+import StatusBadge from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { PlatformIcon } from '@/components/platform';
 import JobStatusDropdown from '@/features/jobs/components/detail/JobStatusDropdown';
 import { KNOWN_PIPELINE_OBJECTS } from '@/features/jobs/types';
+import ProjectStatusDropdown from '@/features/projects/components/detail/ProjectStatusDropdown';
 import { cn } from '@/lib/utils';
 import {
   useSetSuperAdminJobEnabledMutation,
@@ -25,10 +26,12 @@ import {
   useSuperAdminOrganisationQuery,
   useSuperAdminProjectConnectionsQuery,
   useSuperAdminProjectQuery,
+  useUpdateSuperAdminProjectMutation,
 } from '@/queries/useSuperAdmin';
 import type {
   SuperAdminJobDetail,
   SuperAdminProjectDetail,
+  SuperAdminProjectStatus,
 } from '@/types/superAdmin';
 
 const ORGANISATION_SECTIONS = [
@@ -44,6 +47,48 @@ interface SectionLink {
   label: string;
   to: string;
   active: boolean;
+}
+
+const PROJECT_STATUSES: readonly SuperAdminProjectStatus[] = [
+  'draft',
+  'active',
+  'paused',
+  'error',
+];
+
+function ProjectHeaderStatusControl({
+  organisationId,
+  projectId,
+  project,
+}: {
+  organisationId: string;
+  projectId: string;
+  project: SuperAdminProjectDetail;
+}) {
+  const update = useUpdateSuperAdminProjectMutation(organisationId, projectId);
+
+  const changeStatus = async (status: SuperAdminProjectStatus) => {
+    if (status === project.status || update.isPending) return;
+    try {
+      await update.mutateAsync({ status });
+      toast.success(`Project status set to ${status}.`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Could not update project status. Please try again.',
+      );
+    }
+  };
+
+  return (
+    <ProjectStatusDropdown
+      current={project.status}
+      options={PROJECT_STATUSES}
+      onSelect={(status) => void changeStatus(status)}
+      disabled={update.isPending}
+    />
+  );
 }
 
 function JobHeaderStatusControl({
@@ -354,72 +399,126 @@ export default function OrganisationContextHeader() {
           </ol>
         </nav>
 
-        <div className="mt-3 flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
-          {project ? (
-            <div
-              className="flex shrink-0 items-center gap-1.5"
-              aria-hidden="true"
-            >
-              <PlatformIcon
-                platformId={project.sourcePlatformId}
-                variant="avatar"
-                size="3xl"
-                className="size-9 rounded-xl sm:size-11"
-              />
-              {project.syncMode === 'two_way' ? (
-                <ArrowLeftRight className="text-muted-foreground size-4" />
-              ) : (
-                <ArrowRight className="text-muted-foreground size-4" />
-              )}
-              <PlatformIcon
-                platformId={project.destPlatformId}
-                variant="avatar"
-                size="3xl"
-                className="size-9 rounded-xl sm:size-11"
-              />
-            </div>
-          ) : (
-            <div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11">
-              <Building2 className="size-5" aria-hidden="true" />
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="min-w-0 text-lg leading-tight font-semibold tracking-tight wrap-break-word sm:text-xl">
-                {title}
-              </h1>
-              {level === 'organisation' && org && (
-                <Badge variant="secondary" className="capitalize">
-                  {org.status}
-                </Badge>
-              )}
-              {level === 'project' && project && (
-                <Badge variant="secondary" className="capitalize">
-                  {project.status}
-                </Badge>
-              )}
-              {level === 'job' && job && project && projectId && (
-                <JobHeaderStatusControl
-                  organisationId={organisationId}
-                  projectId={projectId}
-                  job={job}
-                  project={project}
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+            {project ? (
+              <div
+                className="flex shrink-0 items-center gap-1.5"
+                aria-hidden="true"
+              >
+                <PlatformIcon
+                  platformId={project.sourcePlatformId}
+                  variant="avatar"
+                  size="3xl"
+                  className="size-9 rounded-xl sm:size-11"
                 />
-              )}
+                {(level === 'job' && job ? job.syncDirection === 'two_way' : project.syncMode === 'two_way') ? (
+                  <ArrowLeftRight className="text-muted-foreground size-4" />
+                ) : (
+                  <ArrowRight className="text-muted-foreground size-4" />
+                )}
+                <PlatformIcon
+                  platformId={project.destPlatformId}
+                  variant="avatar"
+                  size="3xl"
+                  className="size-9 rounded-xl sm:size-11"
+                />
+              </div>
+            ) : (
+              <div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11">
+                <Building2 className="size-5" aria-hidden="true" />
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="min-w-0 text-lg leading-tight font-semibold tracking-tight wrap-break-word sm:text-xl">
+                  {title}
+                </h1>
+                {level === 'organisation' && org && (
+                  <>
+                    <StatusBadge
+                      status={org.status}
+                      label={org.status}
+                      tone={org.status === 'pending' ? 'info' : undefined}
+                      className="capitalize"
+                    />
+                    {org.syncHealth?.isWorkHeld && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        Work Held ({org.syncHealth.heldJobs})
+                      </span>
+                    )}
+                    {org.paymentHoldActive && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+                        Payment Hold
+                      </span>
+                    )}
+                  </>
+                )}
+                {level === 'project' && project && projectId && (
+                  <ProjectHeaderStatusControl
+                    organisationId={organisationId}
+                    projectId={projectId}
+                    project={project}
+                  />
+                )}
+                {level === 'job' && job && project && projectId && (
+                  <JobHeaderStatusControl
+                    organisationId={organisationId}
+                    projectId={projectId}
+                    job={job}
+                    project={project}
+                  />
+                )}
+              </div>
+              <p className="text-muted-foreground mt-1 text-sm wrap-break-word">
+                {details}
+              </p>
             </div>
-            <p className="text-muted-foreground mt-1 text-sm wrap-break-word">
-              {details}
-            </p>
           </div>
-          {failedQuery && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void failedQuery.refetch()}
-            >
-              Retry
-            </Button>
-          )}
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
+            {project && (
+              <>
+                {(level === 'job' && job
+                  ? job.syncDirection
+                  : project.syncMode) && (
+                  <StatusBadge
+                    status={
+                      level === 'job' && job
+                        ? job.syncDirection
+                        : project.syncMode
+                    }
+                    size="lg"
+                  />
+                )}
+                {project.activeEnvironment && (
+                  <StatusBadge
+                    status={project.activeEnvironment}
+                    label={
+                      project.activeEnvironment === 'sandbox'
+                        ? 'Sandbox'
+                        : 'Production'
+                    }
+                    title={
+                      project.activeEnvironment === 'sandbox'
+                        ? 'Operating in Sandbox — Live customer data is not affected'
+                        : 'Production Sync active'
+                    }
+                    size="sm"
+                  />
+                )}
+              </>
+            )}
+            {failedQuery && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void failedQuery.refetch()}
+              >
+                Retry
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 

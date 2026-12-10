@@ -44,6 +44,7 @@ import type {
   SuperAdminCreateProjectDto,
   SuperAdminFieldMappingInput,
   SuperAdminCreateAssociationRuleDto,
+  SuperAdminAssociationRule,
   SuperAdminDeleteAssociationRuleDto,
   SuperAdminInviteMemberDto,
   SuperAdminRevokeInvitationDto,
@@ -51,6 +52,7 @@ import type {
   SuperAdminRunMigrationDto,
   SuperAdminUpdateAssociationRuleDto,
   SuperAdminUpdateOrganisationDto,
+  SuperAdminUpdateProjectDto,
   TransitionOrganisationStatusDto,
   UpsertFeatureFlagDto,
   UpsertMarketplaceCatalogEntryDto,
@@ -73,6 +75,29 @@ export function useRetryInvoiceMutation(organisationId: string) {
       });
       queryClient.invalidateQueries({
         queryKey: ['superAdmin', 'platform', 'failedPayments'],
+      });
+    },
+  });
+}
+
+export function useRefundRazorpayInvoiceMutation(organisationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      invoiceId,
+      reason,
+    }: {
+      invoiceId: string;
+      reason: string;
+    }) =>
+      superAdminBillingApi.refundRazorpayInvoice(
+        organisationId,
+        invoiceId,
+        reason,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['superAdmin', organisationId, 'billing'],
       });
     },
   });
@@ -135,7 +160,15 @@ export function useSuperAdminPlatformOverviewQuery(opts?: {
     // The overview is cheap enough server-side and its cache lifetime is
     // very short; auto-refresh keeps operator situational awareness
     // without a hard-refresh button being the only path to fresh numbers.
-    refetchInterval: opts?.refetchIntervalMs ?? 30_000,
+    refetchInterval:
+      opts?.refetchIntervalMs ??
+      ((query) => {
+        const queue = query.state.data?.jobs.queue;
+        return queue && (queue.active > 0 || queue.waiting > 0)
+          ? 10_000
+          : 30_000;
+      }),
+    refetchIntervalInBackground: false,
     staleTime: 15_000,
   });
 }
@@ -478,17 +511,11 @@ export function useUpdateSuperAdminProjectMutation(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (dto: { name?: string; description?: string }) =>
+    mutationFn: (dto: SuperAdminUpdateProjectDto) =>
       superAdminOperationsApi.updateProject(organisationId, projectId, dto),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: queryKeys.superAdmin.operations.project(
-          organisationId,
-          projectId,
-        ),
-      });
-      queryClient.invalidateQueries({
-        queryKey: ['superAdmin', organisationId, 'projects'],
+        queryKey: ['superAdmin', organisationId],
       });
     },
   });
@@ -1338,7 +1365,22 @@ export function useUpdateSuperAdminAssociationRuleMutation(
         payload.ruleId,
         payload.dto,
       ),
-    onSuccess: () => {
+    onSuccess: (updatedRule) => {
+      queryClient.setQueryData(
+        queryKeys.superAdmin.associations.rule(
+          organisationId,
+          projectId,
+          updatedRule.id,
+        ),
+        updatedRule,
+      );
+      queryClient.setQueryData<SuperAdminAssociationRule[]>(
+        queryKeys.superAdmin.associations.rules(organisationId, projectId),
+        (rules) =>
+          rules?.map((rule) =>
+            rule.id === updatedRule.id ? updatedRule : rule,
+          ),
+      );
       queryClient.invalidateQueries({
         queryKey: queryKeys.superAdmin.associations.rules(
           organisationId,
@@ -1570,7 +1612,7 @@ function invalidateMembers(
 ) {
   queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
   queryClient.invalidateQueries({
-    queryKey: ['superAdmin', organisationId, 'members'],
+    queryKey: queryKeys.superAdmin.members.all(organisationId),
   });
   queryClient.invalidateQueries({
     queryKey: queryKeys.superAdmin.organisations.detail(organisationId),

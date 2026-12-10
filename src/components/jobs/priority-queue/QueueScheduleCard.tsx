@@ -1,3 +1,4 @@
+import HeadingPair from '@/components/shared/HeadingPair';
 import type { UpdateQueueSchedulePayload } from '@/api/priorityQueue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +22,7 @@ export function queueScheduleDraft(
     scheduleTimes: queue?.scheduleTimes ?? ['02:00'],
     intervalMinutes: queue?.intervalMinutes ?? 60,
     scheduleDays: queue?.scheduleDays ?? [1, 2, 3, 4, 5],
-    oneTimeAt: queue?.oneTimeAt?.slice(0, 16) ?? '',
+    oneTimeAt: queue?.oneTimeAt?.slice(0, 16) || undefined,
   };
 }
 
@@ -52,15 +53,15 @@ export default function QueueScheduleCard({
     onChange({ ...value, ...change });
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold">Cycle start</h3>
-        <p className="text-muted-foreground text-xs">
-          When a new queue cycle begins
-        </p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[minmax(10rem,14rem)_minmax(0,1fr)] sm:items-end">
-        <div className="space-y-1.5">
+    <div className="space-y-2.5">
+      <HeadingPair
+        level="h3"
+        visualLevel="card"
+        title="Cycle start"
+        subtitle="When a new queue cycle begins"
+      />
+      <div className="grid gap-2.5 sm:grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)] sm:items-end">
+        <div className="space-y-1">
           <label className="text-xs font-medium">Schedule type</label>
           <Select
             value={mode}
@@ -81,7 +82,7 @@ export default function QueueScheduleCard({
         </div>
         {mode === 'interval' && (
           <div className="flex items-end gap-2">
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <label className="text-xs font-medium">Every</label>
               <Input
                 type="number"
@@ -138,7 +139,9 @@ export default function QueueScheduleCard({
               uiSize="sm"
               className="w-56 max-w-full"
               value={value.oneTimeAt ?? ''}
-              onChange={(event) => update({ oneTimeAt: event.target.value })}
+              onChange={(event) =>
+                update({ oneTimeAt: event.target.value || undefined })
+              }
             />
           </div>
         )}

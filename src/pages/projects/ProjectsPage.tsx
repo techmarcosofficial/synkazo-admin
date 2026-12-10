@@ -196,8 +196,8 @@ export default function ProjectsPage() {
   );
 
   return (
-    <div className="w-full space-y-6">
-      <section className="space-y-3" aria-label="Project results">
+    <div className="flex w-full flex-1 flex-col">
+      <section className="flex flex-1 flex-col space-y-3" aria-label="Project results">
         <ManagementCardHeader
           title="Projects"
           subtitle="Connect, monitor, and manage your syncs."
@@ -398,17 +398,13 @@ export default function ProjectsPage() {
                               className="focus-visible:ring-ring inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
                               title={
                                 isSandbox
-                                  ? 'Operating in Sandbox (Test Mode) — Click to open Environment Settings'
-                                  : 'Operating in Production (Live) — Click to open Environment Settings'
+                                  ? 'Test mode — click to open Environment Settings'
+                                  : 'Live mode — click to open Environment Settings'
                               }
                             >
                               <StatusBadge
                                 status={activeEnv}
-                                label={
-                                  isSandbox
-                                    ? 'Sandbox (Test Mode)'
-                                    : 'Production (Live)'
-                                }
+                                label={isSandbox ? 'Test' : 'Live'}
                                 size="sm"
                               />
                             </Link>
@@ -446,7 +442,7 @@ export default function ProjectsPage() {
           />
         )}
 
-        {hasResults && paginationBar}
+        {hasResults && <div className="mt-auto pt-6">{paginationBar}</div>}
       </section>
     </div>
   );

@@ -5,7 +5,6 @@ import {
   RefreshCw,
   FileText,
   Calendar,
-  CreditCard,
   DollarSign,
   Info,
 } from 'lucide-react';
@@ -19,13 +18,14 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import StatusBadge from '@/components/shared/StatusBadge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { showToast } from '@/lib/toast';
 import {
   useSuperAdminInvoiceDetailQuery,
+  useRefundRazorpayInvoiceMutation,
   useRetryInvoiceMutation,
 } from '@/queries/useSuperAdmin';
 import type { SuperAdminInvoiceListItem } from '@/types';
@@ -57,37 +57,7 @@ function formatDateSafe(
 }
 
 function InvoiceStatusBadge({ status }: { status: string }) {
-  const s = status.toLowerCase();
-  if (s === 'paid') {
-    return (
-      <Badge variant="secondary" className="gap-1.5 border-0 bg-success/20 text-success capitalize font-semibold">
-        <span className="size-1.5 rounded-full bg-success inline-block" />
-        {status}
-      </Badge>
-    );
-  }
-  if (s === 'failed' || s === 'uncollectible') {
-    return (
-      <Badge variant="destructive" className="gap-1.5 border-0 capitalize font-semibold">
-        <span className="size-1.5 rounded-full bg-destructive inline-block" />
-        {status}
-      </Badge>
-    );
-  }
-  if (s === 'open' || s === 'pending') {
-    return (
-      <Badge variant="secondary" className="gap-1.5 border-0 bg-sky-500/20 text-sky-600 dark:text-sky-400 capitalize font-semibold">
-        <span className="size-1.5 rounded-full bg-sky-500 inline-block" />
-        {status}
-      </Badge>
-    );
-  }
-
-  return (
-    <Badge variant="secondary" className="border-0 capitalize font-semibold">
-      {status}
-    </Badge>
-  );
+  return <StatusBadge status={status} label={status} className="capitalize" />;
 }
 
 interface InvoiceDetailDrawerProps {
@@ -105,6 +75,8 @@ export default function InvoiceDetailDrawer({
 }: InvoiceDetailDrawerProps) {
   const [retryNote, setRetryNote] = useState('');
   const [showRetryConfirm, setShowRetryConfirm] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [showRefundConfirm, setShowRefundConfirm] = useState(false);
 
   const detailQuery = useSuperAdminInvoiceDetailQuery(
     organisationId,
@@ -113,6 +85,7 @@ export default function InvoiceDetailDrawer({
   );
 
   const retryMutation = useRetryInvoiceMutation(organisationId);
+  const refundMutation = useRefundRazorpayInvoiceMutation(organisationId);
 
   if (!invoice) return null;
 
@@ -132,11 +105,42 @@ export default function InvoiceDetailDrawer({
   const discountAmount = detail?.discountAmount ?? 0;
   const taxAmount = detail?.taxAmount ?? 0;
   const amountPaid =
-    invoice.amountPaid ?? (status === 'paid' ? totalAmount : 0);
-  const amountDue = invoice.amountDue ?? (status === 'paid' ? 0 : totalAmount);
+    detail?.amountPaid ??
+    invoice.amountPaid ??
+    (status === 'paid' ? totalAmount : 0);
+  const amountDue =
+    detail?.amountDue ??
+    invoice.amountDue ??
+    (status === 'paid' ? 0 : totalAmount);
+  const refundedAmount = detail?.refundedAmount ?? invoice.refundedAmount ?? 0;
 
   const canRetry =
-    status === 'failed' || status === 'open' || status === 'uncollectible';
+    (detail?.gateway ?? invoice.gateway) !== 'razorpay' &&
+    (status === 'failed' || status === 'open' || status === 'uncollectible');
+  const canRefund =
+    (detail?.gateway ?? invoice.gateway) === 'razorpay' &&
+    (status === 'paid' || status === 'partially_refunded') &&
+    totalAmount > refundedAmount;
+
+  const handleRefund = async () => {
+    if (refundReason.trim().length < 8) return;
+    try {
+      await refundMutation.mutateAsync({
+        invoiceId: invoice.id,
+        reason: refundReason.trim(),
+      });
+      showToast.success(
+        'Refund requested. Invoice status will update after Razorpay confirms it.',
+      );
+      setShowRefundConfirm(false);
+      setRefundReason('');
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } };
+      showToast.error(
+        e?.response?.data?.message ?? 'Failed to request refund.',
+      );
+    }
+  };
 
   const handleRetryPayment = async () => {
     try {
@@ -156,9 +160,9 @@ export default function InvoiceDetailDrawer({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-        <SheetHeader className="border-b pb-4 pr-12 space-y-1.5">
-          <SheetTitle className="flex items-center gap-2 font-mono text-lg truncate">
-            <FileText className="size-5 text-muted-foreground shrink-0" />
+        <SheetHeader className="space-y-1.5 border-b pr-12 pb-4">
+          <SheetTitle className="flex items-center gap-2 truncate font-mono text-lg">
+            <FileText className="text-muted-foreground size-5 shrink-0" />
             <span>Invoice {invoiceNumber}</span>
           </SheetTitle>
           <div className="pt-0.5">
@@ -169,10 +173,10 @@ export default function InvoiceDetailDrawer({
           </SheetDescription>
         </SheetHeader>
 
-        <div className="space-y-6 py-6 px-4">
+        <div className="space-y-6 px-4 py-6">
           {/* Amount Breakdown Card */}
-          <div className="rounded-xl border bg-card p-4 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <div className="bg-card space-y-3 rounded-xl border p-4">
+            <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase">
               <DollarSign className="size-3.5" />
               Amount breakdown
             </h3>
@@ -184,14 +188,14 @@ export default function InvoiceDetailDrawer({
               </div>
             ) : (
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between text-muted-foreground">
+                <div className="text-muted-foreground flex justify-between">
                   <span>Subtotal</span>
                   <span className="font-mono">
                     {formatCurrency(subtotal, currency)}
                   </span>
                 </div>
                 {discountAmount > 0 && (
-                  <div className="flex justify-between text-success">
+                  <div className="text-success flex justify-between">
                     <span>Discount</span>
                     <span className="font-mono">
                       -{formatCurrency(discountAmount, currency)}
@@ -199,25 +203,33 @@ export default function InvoiceDetailDrawer({
                   </div>
                 )}
                 {taxAmount > 0 && (
-                  <div className="flex justify-between text-muted-foreground">
+                  <div className="text-muted-foreground flex justify-between">
                     <span>Tax</span>
                     <span className="font-mono">
                       +{formatCurrency(taxAmount, currency)}
                     </span>
                   </div>
                 )}
-                <div className="border-t pt-2 flex justify-between font-medium">
+                <div className="flex justify-between border-t pt-2 font-medium">
                   <span>Total Amount</span>
                   <span className="font-mono font-semibold">
                     {formatCurrency(totalAmount, currency)}
                   </span>
                 </div>
-                <div className="flex justify-between text-xs text-muted-foreground pt-1">
+                <div className="text-muted-foreground flex justify-between pt-1 text-xs">
                   <span>Amount Paid</span>
                   <span className="font-mono">
                     {formatCurrency(amountPaid, currency)}
                   </span>
                 </div>
+                {refundedAmount > 0 && (
+                  <div className="text-muted-foreground flex justify-between text-xs">
+                    <span>Refunded</span>
+                    <span className="font-mono">
+                      {formatCurrency(refundedAmount, currency)}
+                    </span>
+                  </div>
+                )}
                 {amountDue > 0 && (
                   <div className="flex justify-between text-xs font-medium text-amber-700">
                     <span>Amount Due</span>
@@ -231,14 +243,16 @@ export default function InvoiceDetailDrawer({
           </div>
 
           {/* Timeline & Dates */}
-          <div className="rounded-xl border bg-card p-4 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+          <div className="bg-card space-y-3 rounded-xl border p-4">
+            <h3 className="text-muted-foreground flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase">
               <Calendar className="size-3.5" />
               Dates & Period
             </h3>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="text-muted-foreground block">Created / Issued</span>
+                <span className="text-muted-foreground block">
+                  Created / Issued
+                </span>
                 <span className="font-medium">
                   {formatDateSafe(invoice.createdAt)}
                 </span>
@@ -250,7 +264,9 @@ export default function InvoiceDetailDrawer({
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Period Start</span>
+                <span className="text-muted-foreground block">
+                  Period Start
+                </span>
                 <span className="font-medium">
                   {formatDateSafe(invoice.periodStart, 'PP')}
                 </span>
@@ -272,29 +288,84 @@ export default function InvoiceDetailDrawer({
                 className="w-full justify-between rounded-xl"
                 asChild
               >
-                <a
-                  href={hostedUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
+                <a href={hostedUrl} target="_blank" rel="noopener noreferrer">
                   <span className="flex items-center gap-2">
                     <ExternalLink className="size-4" />
-                    Open Stripe hosted invoice / receipt
+                    Open{' '}
+                    {invoice.gateway === 'razorpay'
+                      ? 'Razorpay'
+                      : 'Stripe'}{' '}
+                    invoice / receipt
                   </span>
-                  <span className="text-xs text-muted-foreground">PDF / Web</span>
+                  <span className="text-muted-foreground text-xs">
+                    PDF / Web
+                  </span>
                 </a>
               </Button>
             )}
 
+            {canRefund && (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                <p className="text-xs font-medium text-amber-900">
+                  Refund remaining{' '}
+                  {formatCurrency(totalAmount - refundedAmount, currency)} to
+                  the original payment method
+                </p>
+                {showRefundConfirm ? (
+                  <div className="space-y-3">
+                    <Label htmlFor="refund-reason" className="text-xs">
+                      Reason for refund
+                    </Label>
+                    <Input
+                      id="refund-reason"
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                      placeholder="Enter a reason for the audit record"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => void handleRefund()}
+                        disabled={
+                          refundReason.trim().length < 8 ||
+                          refundMutation.isPending
+                        }
+                      >
+                        Confirm Refund
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setShowRefundConfirm(false)}
+                        disabled={refundMutation.isPending}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowRefundConfirm(true)}
+                  >
+                    Refund remaining
+                  </Button>
+                )}
+              </div>
+            )}
+
             {/* Provider Retry action (CAP-028) */}
             {canRetry && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
                 <div className="flex items-start gap-2">
-                  <Info className="size-4 text-amber-700 mt-0.5" />
+                  <Info className="mt-0.5 size-4 text-amber-700" />
                   <div className="text-xs text-amber-800">
                     <p className="font-medium">Retry Invoice Payment</p>
                     <p className="mt-0.5">
-                      Trigger an audited Stripe payment attempt using the customer&rsquo;s default payment method.
+                      Trigger an audited Stripe payment attempt using the
+                      customer&rsquo;s default payment method.
                     </p>
                   </div>
                 </div>

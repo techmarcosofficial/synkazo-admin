@@ -5,12 +5,7 @@ import type { User } from '@/types';
 
 /**
  * Confirm-then-toggle a member's access. Shared by the Members and Invitations
- * tabs, which previously carried byte-identical copies of this handler.
- *
- * Deactivate rather than hard-delete — it preserves the member's audit history,
- * lets an admin reverse the decision, and the backend already pauses everything
- * they created (UsersService.update → pauseAllForUser) so nothing keeps running
- * unattended.
+ * tabs. Soft-deletes preserve audit history and let an admin restore the member.
  */
 export function useSetMemberActive() {
   const { confirm } = useConfirmDialog();
@@ -20,11 +15,11 @@ export function useSetMemberActive() {
     const who = member.fullName || member.email;
     confirm({
       variant: active ? 'info' : 'danger',
-      title: active ? `Reactivate ${who}?` : `Deactivate ${who}?`,
+      title: active ? `Restore ${who}?` : `Delete ${who}?`,
       description: active
         ? 'They will regain access to this organisation.'
         : 'They will lose access to this organisation, and any projects or jobs they created will be paused.',
-      confirmLabel: active ? 'Yes, reactivate' : 'Yes, deactivate',
+      confirmLabel: active ? 'Yes, restore' : 'Yes, delete',
       onConfirm: async () => {
         try {
           await updateUserMutation.mutateAsync({
@@ -32,7 +27,7 @@ export function useSetMemberActive() {
             data: { isActive: active },
           });
           showToast.success(
-            active ? 'Member reactivated.' : 'Member deactivated.',
+            active ? 'Member restored.' : 'Member deleted.',
           );
         } catch (err) {
           const e = err as { response?: { data?: { message?: string } } };

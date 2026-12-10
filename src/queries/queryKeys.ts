@@ -29,6 +29,8 @@ export const queryKeys = {
         limit,
         filters ?? {},
       ] as const,
+    conflicts: (projectId: string, jobId: string, filters?: object) =>
+      ['jobs', 'conflicts', projectId, jobId, filters ?? {}] as const,
   },
   connections: {
     all: ['connections'] as const,
@@ -39,6 +41,14 @@ export const queryKeys = {
       limit: number,
     ) =>
       ['connections', 'webhookEvents', projectId, connId, page, limit] as const,
+    webhookEventChanges: (projectId: string, connId: string, eventId: string) =>
+      [
+        'connections',
+        'webhookEventChanges',
+        projectId,
+        connId,
+        eventId,
+      ] as const,
   },
   dashboard: {
     summary: ['dashboard', 'summary'] as const,
@@ -142,6 +152,7 @@ export const queryKeys = {
       settings: ['superAdmin', 'billingRecovery', 'settings'] as const,
       status: ['superAdmin', 'billingRecovery', 'status'] as const,
     },
+    paymentGateways: ['superAdmin', 'paymentGateways'] as const,
     platform: {
       overview: ['superAdmin', 'platform', 'overview'] as const,
       failedPayments: (
@@ -167,7 +178,17 @@ export const queryKeys = {
       detail: (organisationId: string) =>
         ['superAdmin', 'organisations', organisationId] as const,
     },
+    // Platform-wide trash across every organisation.
+    trash: {
+      all: ['superAdmin', 'trash'] as const,
+      list: (filters: Record<string, unknown> = {}) =>
+        ['superAdmin', 'trash', filters] as const,
+      deleteImpact: (organisationId: string) =>
+        ['superAdmin', 'trash', 'deleteImpact', organisationId] as const,
+    },
     members: {
+      all: (organisationId: string) =>
+        ['superAdmin', organisationId, 'members'] as const,
       list: (
         organisationId: string,
         page: number,
@@ -175,15 +196,13 @@ export const queryKeys = {
         filters: Record<string, unknown> = {},
       ) =>
         [
-          'superAdmin',
-          organisationId,
-          'members',
+          ...queryKeys.superAdmin.members.all(organisationId),
           page,
           limit,
           filters,
         ] as const,
       detail: (organisationId: string, userId: string) =>
-        ['superAdmin', organisationId, 'members', userId] as const,
+        [...queryKeys.superAdmin.members.all(organisationId), userId] as const,
     },
     invitations: {
       list: (
@@ -386,6 +405,7 @@ export const queryKeys = {
   },
   billing: {
     all: ['billing'] as const,
+    publicConfig: ['billing', 'publicConfig'] as const,
     plan: ['billing', 'plan'] as const,
     usage: ['billing', 'usage'] as const,
     plans: (interval?: string) =>

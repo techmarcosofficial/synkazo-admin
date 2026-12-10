@@ -6,7 +6,7 @@ import {
   type ProjectDetailContextValue,
 } from './context';
 import ProjectHeader from './ProjectHeader';
-import ProjectOnboardingJourney from './ProjectOnboardingJourney';
+import ProjectGuide from './ProjectGuide';
 import ProjectTabContent from './ProjectTabContent';
 import ProjectTabs from './ProjectTabs';
 
@@ -34,14 +34,17 @@ export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const locationState = location.state as { from?: string; fromLabel?: string } | null;
+  const locationState = location.state as {
+    from?: string;
+    fromLabel?: string;
+  } | null;
   const fromParam = searchParams.get('from');
   const rawFrom = locationState?.from || fromParam;
   const isFromDashboard = Boolean(
     rawFrom &&
-      (rawFrom === 'dashboard' ||
-        rawFrom === '/dashboard' ||
-        rawFrom.startsWith('/dashboard')),
+    (rawFrom === 'dashboard' ||
+      rawFrom === '/dashboard' ||
+      rawFrom.startsWith('/dashboard')),
   );
   const backTo = isFromDashboard
     ? '/dashboard'
@@ -66,11 +69,16 @@ export default function ProjectDetailPage() {
   const logs = detailQuery.data?.logs ?? [];
 
   const [showCreateJob, setShowCreateJob] = useState(
-    () => searchParams.get('create') === 'true' || searchParams.get('create') === '1',
+    () =>
+      searchParams.get('create') === 'true' ||
+      searchParams.get('create') === '1',
   );
 
   useEffect(() => {
-    if (searchParams.get('create') === 'true' || searchParams.get('create') === '1') {
+    if (
+      searchParams.get('create') === 'true' ||
+      searchParams.get('create') === '1'
+    ) {
       setShowCreateJob(true);
     }
   }, [searchParams]);
@@ -276,13 +284,15 @@ export default function ProjectDetailPage() {
           header={
             <Card className="gap-0 space-y-2 overflow-hidden py-0">
               <ProjectHeader />
-              <div className="overflow-x-auto px-4">
+              <div className="min-w-0 overflow-x-auto px-4">
+                {/* Settings is a regular tab and is never locked. */}
                 <ProjectTabs tabs={tabs} />
               </div>
+              {/* First-run setup steps; only on the project the guide follows. */}
+              <ProjectGuide className="px-4" />
             </Card>
           }
         >
-          <ProjectOnboardingJourney />
           <AccountContextAlert />
           <ProjectTabContent />
         </StickyDetailHeader>

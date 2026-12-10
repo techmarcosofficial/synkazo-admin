@@ -30,38 +30,18 @@ import {
   type RuleDefinition,
 } from '@/lib/ruleEngine';
 import { cn } from '@/lib/utils';
+import { REQUIRED_RULE_PARAMS } from '@/lib/ruleValidation';
+import type { PipelineStep } from '@/lib/transformRules.shared';
 
-export const REQUIRED_PARAMS: Record<string, string[]> = {
-  replace: ['find'],
-  remove_text: ['find'],
-  prefix: ['value'],
-  suffix: ['value'],
-  regex_replace: ['pattern'],
-  char_limit: ['value'],
-  word_limit: ['value'],
-  min_length: ['value'],
-  max_length: ['value'],
-  skip_if_equals: ['value'],
-  skip_if_contains: ['find'],
-  replace_if_contains: ['find'],
-  if_starts_with: ['value'],
-  if_ends_with: ['value'],
-  if_matches_regex: ['pattern'],
-  round: ['decimals'],
-  decimal_format: ['decimals'],
-  currency_format: ['currency'],
-  math_add: ['value'],
-  math_subtract: ['value'],
-  math_multiply: ['value'],
-  math_divide: ['value'],
-  date_format: ['format'],
-  date_add: ['days'],
-  date_subtract: ['days'],
-  split_by_space: ['index'],
-  split_by_delimiter: ['delimiter'],
-  value_map: ['map'],
-  value_mapping: ['map'],
-};
+import {
+  IfConditionEditor,
+  LegacyConditionNotice,
+  RuleParamInput,
+  StepResult,
+  ValueMapPassThroughToggle,
+  convertLegacyCondition,
+  isLegacyCondition,
+} from './RuleCardParts';
 
 export const NUMERIC_VALUE_RULES = new Set([
   'char_limit',
@@ -83,17 +63,19 @@ export const PARAM_LABELS: Record<string, string> = {
   find: 'Find',
   replacement: 'Replace with',
   value: 'Value',
-  pattern: 'Regex',
+  pattern: 'Pattern',
   format: 'Format',
   tz: 'Timezone',
   days: 'Days',
   decimals: 'Decimals',
   currency: 'Currency',
   delimiter: 'Delimiter',
-  index: 'Index',
+  index: 'Position',
   action: 'Action',
   map: 'Value mapping',
   fallback: 'If not listed',
+  operator: 'Condition',
+  thenAction: 'Then',
   defaultValue: 'Default value',
 };
 
@@ -108,10 +90,12 @@ function ValueMapEditor({
   rule,
   destOptions,
   onUpdate,
+  showErrors,
 }: {
   rule: Rule;
   destOptions?: { value: string; label: string }[];
   onUpdate: (rule: Rule) => void;
+  showErrors: boolean;
 }) {
   const map = (rule.map ?? {}) as Record<string, string>;
   const entries = Object.entries(map);
@@ -137,9 +121,15 @@ function ValueMapEditor({
 
   return (
     <div className="flex flex-col gap-2 px-10 pt-1 pb-3">
+      <p className="text-muted-foreground text-[10px]">
+        Source value <span className="text-destructive">*</span> → Destination
+        value (optional)
+      </p>
       {entries.length === 0 && (
         <p className="text-muted-foreground text-xs">
-          No values mapped yet. Add a rule for each source value to convert.
+          {rule.passThrough
+            ? 'Unmapped values will pass through as-is. Add pairs below only to rename specific values.'
+            : 'No values mapped yet. Add a rule for each source value to convert.'}
         </p>
       )}
       {entries.map(([from, to], i) => (
@@ -148,12 +138,13 @@ function ValueMapEditor({
             value={from}
             onChange={(e) => renameKey(i, e.target.value)}
             placeholder="Source value"
-            className="flex-1 font-mono text-xs h-8"
+            className="h-8 flex-1 font-mono text-xs"
+            aria-invalid={showErrors && !from.trim()}
           />
           <ArrowRight className="text-muted-foreground size-3 shrink-0" />
           {destOptions?.length ? (
             <Select value={to} onValueChange={(v) => setValue(i, v)}>
-              <SelectTrigger className="flex-1 text-xs h-8">
+              <SelectTrigger className="h-8 flex-1 text-xs">
                 <SelectValue placeholder="Destination option" />
               </SelectTrigger>
               <SelectContent>
@@ -169,7 +160,7 @@ function ValueMapEditor({
               value={to}
               onChange={(e) => setValue(i, e.target.value)}
               placeholder="Destination value"
-              className="flex-1 font-mono text-xs h-8"
+              className="h-8 flex-1 font-mono text-xs"
             />
           )}
           <Button
@@ -192,12 +183,12 @@ function ValueMapEditor({
         type="button"
         variant="outline"
         size="xs"
-        className="self-start text-xs h-7"
+        className="h-7 self-start text-xs"
         onClick={() =>
           writeEntries([...entries, ['', '']] as [string, string][])
         }
       >
-        <Plus className="size-3 mr-1" /> Add Value Pair
+        <Plus className="mr-1 size-3" /> Add Value Pair
       </Button>
     </div>
   );
@@ -207,10 +198,12 @@ function ValueMappingEditor({
   rule,
   destOptions,
   onUpdate,
+  showErrors,
 }: {
   rule: Rule;
   destOptions?: { value: string; label: string }[];
   onUpdate: (rule: Rule) => void;
+  showErrors: boolean;
 }) {
   const map = (rule.map ?? {}) as Record<string, string>;
   const entries = Object.entries(map);
@@ -241,7 +234,7 @@ function ValueMappingEditor({
   return (
     <div className="flex flex-col gap-2 px-10 pt-1 pb-3">
       <div className="flex flex-wrap items-center gap-3 pb-1 text-xs">
-        <label className="flex items-center gap-1.5 cursor-pointer">
+        <label className="flex cursor-pointer items-center gap-1.5">
           <Switch
             checked={!!norm.trim}
             onCheckedChange={(v) => setNorm({ trim: v })}
@@ -249,7 +242,7 @@ function ValueMappingEditor({
           />
           <span className="text-muted-foreground text-[11px]">Trim</span>
         </label>
-        <label className="flex items-center gap-1.5 cursor-pointer">
+        <label className="flex cursor-pointer items-center gap-1.5">
           <Switch
             checked={!!norm.lowercase}
             onCheckedChange={(v) => setNorm({ lowercase: v })}
@@ -257,7 +250,7 @@ function ValueMappingEditor({
           />
           <span className="text-muted-foreground text-[11px]">Lowercase</span>
         </label>
-        <label className="flex items-center gap-1.5 cursor-pointer">
+        <label className="flex cursor-pointer items-center gap-1.5">
           <Switch
             checked={!!norm.replaceUnderscoreAndHyphenWithSpace}
             onCheckedChange={(v) =>
@@ -265,7 +258,9 @@ function ValueMappingEditor({
             }
             className="scale-90"
           />
-          <span className="text-muted-foreground text-[11px]">_ / - to space</span>
+          <span className="text-muted-foreground text-[11px]">
+            _ / - to space
+          </span>
         </label>
       </div>
 
@@ -275,12 +270,16 @@ function ValueMappingEditor({
             value={from}
             onChange={(e) => renameKey(i, e.target.value)}
             placeholder="Source value"
-            className="flex-1 font-mono text-xs h-8"
+            className="h-8 flex-1 font-mono text-xs"
+            aria-invalid={showErrors && !from.trim()}
           />
           <ArrowRight className="text-muted-foreground size-3 shrink-0" />
           {destOptions?.length ? (
             <Select value={to} onValueChange={(v) => setValue(i, v)}>
-              <SelectTrigger className="flex-1 text-xs h-8">
+              <SelectTrigger
+                className="h-8 flex-1 text-xs"
+                aria-invalid={showErrors && !to.trim()}
+              >
                 <SelectValue placeholder="Destination option" />
               </SelectTrigger>
               <SelectContent>
@@ -296,7 +295,8 @@ function ValueMappingEditor({
               value={to}
               onChange={(e) => setValue(i, e.target.value)}
               placeholder="Destination value"
-              className="flex-1 font-mono text-xs h-8"
+              className="h-8 flex-1 font-mono text-xs"
+              aria-invalid={showErrors && !to.trim()}
             />
           )}
           <Button
@@ -319,12 +319,12 @@ function ValueMappingEditor({
         type="button"
         variant="outline"
         size="xs"
-        className="self-start text-xs h-7"
+        className="h-7 self-start text-xs"
         onClick={() =>
           writeEntries([...entries, ['', '']] as [string, string][])
         }
       >
-        <Plus className="size-3 mr-1" /> Add Value Pair
+        <Plus className="mr-1 size-3" /> Add Value Pair
       </Button>
     </div>
   );
@@ -338,7 +338,10 @@ function ActiveRuleCard({
   destOptions,
   dragHandleProps,
   isDragging,
+  errors,
+  step,
 }: {
+  step?: PipelineStep;
   rule: Rule;
   index: number;
   onUpdate: (index: number, rule: Rule) => void;
@@ -346,11 +349,16 @@ function ActiveRuleCard({
   destOptions?: { value: string; label: string }[];
   dragHandleProps: DraggableProvided['dragHandleProps'];
   isDragging: boolean;
+  errors: string[];
 }) {
   const def: RuleDefinition | undefined = RULE_DEFINITIONS.find(
     (r) => r.type === rule.type,
   );
-  const inlineParams = (def?.params ?? []).filter((p) => p !== 'map');
+  const isCondition = rule.type === 'if_condition';
+  const isLegacy = isLegacyCondition(rule.type);
+  const inlineParams = isCondition
+    ? []
+    : (def?.params ?? []).filter((p) => p !== 'map');
   const isValueMap = rule.type === 'value_map';
   const isValueMapping = rule.type === 'value_mapping';
   const hasParams = inlineParams.length > 0 || isValueMap || isValueMapping;
@@ -367,9 +375,12 @@ function ActiveRuleCard({
   return (
     <div
       className={cn(
-        'rounded-xl border bg-card transition-all',
-        !isEnabled ? 'border-border/60 opacity-60 bg-muted/20' : 'border-border/80 shadow-2xs',
-        isDragging && 'ring-primary/40 ring-2 shadow-md bg-background',
+        'bg-card rounded-xl border transition-all',
+        !isEnabled
+          ? 'border-border/60 bg-muted/20 opacity-60'
+          : 'border-border/80 shadow-2xs',
+        isDragging && 'ring-primary/40 bg-background shadow-md ring-2',
+        errors.length > 0 && 'border-destructive ring-destructive/20 ring-1',
       )}
     >
       <div className="flex items-center gap-2 px-3 py-2">
@@ -382,22 +393,28 @@ function ActiveRuleCard({
           <GripVertical className="size-3.5" />
         </button>
 
-        <span className="bg-primary/10 text-primary font-bold flex size-5 shrink-0 items-center justify-center rounded-lg text-[10px]">
+        <span className="bg-primary/10 text-primary flex size-5 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold">
           {index + 1}
         </span>
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-semibold text-foreground">
+          <p className="text-foreground truncate text-xs font-semibold">
             {def?.label || rule.type}
           </p>
           {def?.description && (
-            <p className="text-[10px] text-muted-foreground truncate leading-tight">
+            <p className="text-muted-foreground truncate text-[10px] leading-tight">
               {def.description}
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
+          {errors.length > 0 && (
+            <AlertCircle
+              className="text-destructive size-4"
+              aria-label="Rule needs required values"
+            />
+          )}
           <Switch
             checked={isEnabled}
             onCheckedChange={(checked) =>
@@ -420,41 +437,62 @@ function ActiveRuleCard({
         </div>
       </div>
 
-      {hasParams && isEnabled && (
-        <div className="grid gap-2 px-8 pb-2 pt-1 sm:grid-cols-2">
-          {(isValueMap ? ['fallback'] : inlineParams).map((p) => {
-            const isRequired = (REQUIRED_PARAMS[rule.type] || []).includes(p);
-            const isNum = isParamNumeric(rule.type, p);
+      {isLegacy && (
+        <LegacyConditionNotice
+          onConvert={() => onUpdate(index, convertLegacyCondition(rule))}
+        />
+      )}
 
-            return (
-              <label key={p} className="min-w-0 space-y-0.5">
-                <span className="text-muted-foreground text-[10px] font-medium">
-                  {PARAM_LABELS[p] || p} {isRequired && '*'}
-                </span>
-                <Input
-                  value={(rule[p] as string) || ''}
-                  onChange={(e) => handleParamChange(p, e.target.value)}
-                  placeholder={
-                    p === 'fallback'
-                      ? 'Pass through'
-                      : isRequired
-                        ? 'Required'
-                        : 'Optional'
-                  }
-                  inputMode={isNum ? 'decimal' : 'text'}
-                  className="h-7 text-xs font-mono"
-                />
-              </label>
-            );
-          })}
+      {isCondition && isEnabled && (
+        <IfConditionEditor
+          rule={rule}
+          errors={errors}
+          onUpdate={(next) => onUpdate(index, next)}
+        />
+      )}
+
+      {isValueMap && isEnabled && !isLegacy && (
+        <ValueMapPassThroughToggle
+          checked={rule.passThrough === true}
+          onCheckedChange={(checked) =>
+            onUpdate(index, {
+              ...rule,
+              passThrough: checked,
+              ...(checked ? { fallback: '' } : {}),
+            })
+          }
+        />
+      )}
+
+      {hasParams &&
+        isEnabled &&
+        !isLegacy &&
+        !isCondition &&
+        !(isValueMap && rule.passThrough === true) && (
+        <div className="grid gap-x-3 gap-y-2 px-8 pt-1 pb-2.5 sm:grid-cols-2">
+          {(isValueMap ? ['fallback'] : inlineParams).map((p) => (
+            <RuleParamInput
+              key={p}
+              ruleType={rule.type}
+              param={p}
+              label={PARAM_LABELS[p] || p}
+              value={String(rule[p] ?? '')}
+              required={(REQUIRED_RULE_PARAMS[rule.type] || []).includes(p)}
+              invalid={errors.includes(p)}
+              onChange={(value) => handleParamChange(p, value)}
+            />
+          ))}
         </div>
       )}
+
+      <StepResult step={step} />
 
       {isValueMap && isEnabled && (
         <ValueMapEditor
           rule={rule}
           destOptions={destOptions}
           onUpdate={(next) => onUpdate(index, next)}
+          showErrors={errors.includes('map')}
         />
       )}
 
@@ -463,7 +501,25 @@ function ActiveRuleCard({
           rule={rule}
           destOptions={destOptions}
           onUpdate={(next) => onUpdate(index, next)}
+          showErrors={errors.includes('map')}
         />
+      )}
+      {errors.length > 0 && (
+        <div className="text-destructive px-8 pb-3 text-[11px]" role="alert">
+          {errors.map((param) => (
+            <p key={param}>
+              {param === 'map'
+                ? rule.type === 'value_map'
+                  ? 'Add a value pair and fill every source value.'
+                  : 'Complete every source and destination value.'
+                : (rule.type === 'min_length' || rule.type === 'max_length') &&
+                    param === 'value' &&
+                    String(rule.value ?? '').trim()
+                  ? 'Value must be a non-negative whole number.'
+                  : `${PARAM_LABELS[param] || param} is required.`}
+            </p>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -474,6 +530,9 @@ export interface DraggableRulePipelineProps {
   onRulesChange: (rules: Rule[]) => void;
   destOptions?: { value: string; label: string }[];
   className?: string;
+  validationErrors?: Record<number, string[]>;
+  /** Live preview trace, one step per rule, shown on each card. */
+  trace?: PipelineStep[];
 }
 
 export default function DraggableRulePipeline({
@@ -481,6 +540,8 @@ export default function DraggableRulePipeline({
   onRulesChange,
   destOptions,
   className,
+  validationErrors = {},
+  trace,
 }: DraggableRulePipelineProps) {
   const handleDragEnd = (result: DropResult) => {
     if (!result.destination) return;
@@ -505,14 +566,7 @@ export default function DraggableRulePipeline({
   };
 
   if (rules.length === 0) {
-    return (
-      <div className="rounded-xl border border-dashed border-border/70 p-3.5 text-center text-xs text-muted-foreground space-y-0.5">
-        <p className="font-medium text-foreground">No transformation rules applied yet</p>
-        <p className="text-[11px] text-muted-foreground">
-          Use the quick presets above or click below to add a custom rule.
-        </p>
-      </div>
-    );
+    return null;
   }
 
   return (
@@ -536,6 +590,7 @@ export default function DraggableRulePipeline({
                       ref={dragProvided.innerRef}
                       {...dragProvided.draggableProps}
                       style={dragProvided.draggableProps.style}
+                      data-rule-index={idx}
                     >
                       <ActiveRuleCard
                         rule={rule}
@@ -545,6 +600,8 @@ export default function DraggableRulePipeline({
                         destOptions={destOptions}
                         dragHandleProps={dragProvided.dragHandleProps}
                         isDragging={snapshot.isDragging}
+                        errors={validationErrors[idx] ?? []}
+                        step={trace?.[idx]}
                       />
                     </div>
                   )}

@@ -48,7 +48,7 @@ describe('ActiveProjectPipelineCard', () => {
     expect(screen.getByText('Acme HVAC Integration')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(
-      screen.getByText(/limited runs write to production/i),
+      screen.getByText(/live runs write to your real customer data/i),
     ).toBeInTheDocument();
 
     // Verify Project Overview button is NOT present
@@ -67,9 +67,10 @@ describe('ActiveProjectPipelineCard', () => {
 
     expect(screen.getByTestId('tag-recently-created')).toBeInTheDocument();
     expect(screen.getByText('Recently Created')).toBeInTheDocument();
+    // The multi-project line now sits in the header's info tooltip.
     expect(
-      screen.getByText(/showing setup for your most recently created project \(1 of 2 in progress\)/i),
-    ).toBeInTheDocument();
+      screen.getAllByRole('button', { name: /more information/i }).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /view all projects/i })).toHaveAttribute('href', '/projects');
   });
 
@@ -264,7 +265,7 @@ describe('ActiveProjectPipelineCard', () => {
     );
 
     expect(screen.getByText('Test & Review')).toBeInTheDocument();
-    expect(screen.getByText(/limited runs write to sandbox only/i)).toBeInTheDocument();
-    expect(screen.queryByText(/limited runs write to production/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/test runs write to your test space only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/live runs write to your real customer data/i)).not.toBeInTheDocument();
   });
 });

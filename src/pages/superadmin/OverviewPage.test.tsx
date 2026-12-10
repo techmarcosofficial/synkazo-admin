@@ -18,7 +18,17 @@ const mocks = vi.hoisted(() => ({
   analytics: null as PlatformAnalyticsResponse | null,
   error: false,
   liveError: false,
+  liveLoading: false,
+  liveFetching: false,
   queueError: false,
+  queue: {
+    waiting: 4,
+    active: 2,
+    delayed: 1,
+    failed: 3,
+    completed: 1000,
+    workerOnline: true,
+  },
   liveRefetch: vi.fn(),
   alerts:
     [] as import('@/types/superAdmin').PlatformOverviewResponse['recentAlerts'],
@@ -34,21 +44,14 @@ vi.mock('@/api/platformAnalytics', () => ({
 }));
 vi.mock('@/queries/useSuperAdmin', () => ({
   useSuperAdminPlatformOverviewQuery: () => ({
-    isLoading: false,
+    isLoading: mocks.liveLoading,
     isError: mocks.liveError,
-    isFetching: false,
+    isFetching: mocks.liveFetching,
     refetch: mocks.liveRefetch,
     data: {
       generatedAt: '2026-10-16T12:00:00Z',
       jobs: {
-        queue: {
-          waiting: 4,
-          active: 2,
-          delayed: 1,
-          failed: 3,
-          completed: 1000,
-          workerOnline: true,
-        },
+        queue: mocks.queue,
       },
       recentAlerts: mocks.alerts,
       errors: mocks.queueError ? { queue: 'Queue unavailable' } : {},
@@ -147,7 +150,17 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.error = false;
   mocks.liveError = false;
+  mocks.liveLoading = false;
+  mocks.liveFetching = false;
   mocks.queueError = false;
+  mocks.queue = {
+    waiting: 4,
+    active: 2,
+    delayed: 1,
+    failed: 3,
+    completed: 1000,
+    workerOnline: true,
+  };
   mocks.alerts = [];
   mocks.analytics = fixture();
 });
@@ -431,5 +444,95 @@ describe('Platform overview', () => {
       screen.getAllByText(/Choose an ordered UTC date range/).length,
     ).toBeGreaterThan(0);
     expect(platformAnalyticsApi.overview).not.toHaveBeenCalled();
+  });
+
+  it('shows loading in Processing demand and Sync reliability while recalculating on refresh and updates when data arrives', async () => {
+    renderPage('/super-admin/overview');
+    await screen.findByText('Unassigned');
+    expect(screen.getByText('100')).toBeInTheDocument();
+
+    let resolveNext!: (value: PlatformAnalyticsResponse) => void;
+    vi.mocked(platformAnalyticsApi.overview).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveNext = resolve;
+        }),
+    );
+
+    const updated = fixture();
+    updated.sections.processing!.totals.recordsWritten = 250;
+    updated.sections.processing!.totals.completed = 19;
+    updated.sections.processing!.totals.terminalRuns = 20;
+    updated.sections.processing!.totals.successRate = 0.95;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(
+      await screen.findByRole('status', { name: 'Loading Processing demand' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Loading Sync reliability' }),
+    ).toBeInTheDocument();
+
+    resolveNext(updated);
+
+    expect(await screen.findByText('250')).toBeInTheDocument();
+    expect(screen.getByText('19 successful / 20 finished runs')).toBeInTheDocument();
+  });
+
+  it('shows loading in Queue health while fetching and refreshes processing analytics when queue jobs complete', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const view = render(
+      <MemoryRouter initialEntries={['/super-admin/overview']}>
+        <QueryClientProvider client={client}>
+          <OverviewPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Unassigned');
+    const callsAfterMount = vi.mocked(platformAnalyticsApi.overview).mock.calls.length;
+
+    mocks.liveFetching = true;
+    view.rerender(
+      <MemoryRouter initialEntries={['/super-admin/overview']}>
+        <QueryClientProvider client={client}>
+          <OverviewPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('status', { name: 'Loading Queue health' }),
+    ).toBeInTheDocument();
+
+    mocks.liveFetching = false;
+    mocks.queue = {
+      waiting: 0,
+      active: 0,
+      delayed: 1,
+      failed: 3,
+      completed: 1002,
+      workerOnline: true,
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={['/super-admin/overview']}>
+        <QueryClientProvider client={client}>
+          <OverviewPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(platformAnalyticsApi.overview).toHaveBeenCalledTimes(
+        callsAfterMount + 1,
+      ),
+    );
+    expect(
+      screen.queryByRole('status', { name: 'Loading Queue health' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2);
   });
 });

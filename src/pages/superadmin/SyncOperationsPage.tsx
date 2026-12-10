@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react';
+import HeadingPair from '@/components/shared/HeadingPair';
 import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
 import ManagementToolbar from '@/components/shared/ManagementToolbar';
 import StatusBadge from '@/components/shared/StatusBadge';
@@ -107,14 +108,16 @@ function ProcessResourceCard({
             <span className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-lg">
               <Server className="size-4" aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold">{title}</h2>
-              <p className="text-muted-foreground text-[11px]">
-                {worker
+            <HeadingPair
+              level="h2"
+              visualLevel="card"
+              title={title}
+              subtitle={
+                worker
                   ? 'Queued and scheduled syncs'
-                  : 'API requests and webhook syncs'}
-              </p>
-            </div>
+                  : 'API requests and webhook syncs'
+              }
+            />
           </div>
           <Badge variant="secondary">
             {loading
@@ -200,7 +203,7 @@ function ProcessResourceCard({
                       <span title={process.id}>{process.id.slice(0, 8)}</span>
                     </span>
                     {stale ? (
-                      <Badge variant="secondary">Sample outdated</Badge>
+                  <StatusBadge status="stale" label="Sample outdated" />
                     ) : (
                       <span>Updated {date(process.sampledAt)}</span>
                     )}
@@ -446,7 +449,7 @@ function RunDrawer({
           {run && p && (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{label(run.status)}</Badge>
+                      <StatusBadge status={run.status} label={label(run.status)} />
                 <span className="text-muted-foreground text-xs">
                   {run.status !== 'running' && !run.executionObserved
                     ? 'Final snapshot'
@@ -465,6 +468,7 @@ function RunDrawer({
                   key={run.id}
                   runId={run.syncRunLogId ?? run.id}
                   variant="compact"
+                  statsColumns={3}
                   status={run.status}
                   totalRecords={p.total}
                   processedRecords={p.attempted}

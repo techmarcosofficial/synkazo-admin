@@ -6,6 +6,7 @@ import PlatformObjectSelector, {
 } from '../PlatformObjectSelector';
 
 import HeadingPair from '@/components/shared/HeadingPair';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,10 +14,14 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import SyncDirectionFields from '@/features/jobs/components/SyncDirectionFields';
 import { KNOWN_PIPELINE_OBJECTS, type JobConfig } from '@/features/jobs/types';
-import { supportsCustomObjects } from '@/lib/platformCapabilities';
 import { cn } from '@/lib/utils';
-import type { ObjectItem } from '@/queries/useConnections';
+import type { ObjectCapability } from '@/api/connections';
+import {
+  useTwoWayCapabilitiesQuery,
+  type ObjectItem,
+} from '@/queries/useConnections';
 import type { Connection } from '@/types';
+import { useGuideSpot, useIsCreatingGuidedJob } from '@/features/guide';
 
 interface SyncRecipe {
   id: string;
@@ -103,25 +108,6 @@ const PRESET_RECIPES: SyncRecipe[] = [
   },
 ];
 
-const DEFAULT_CUSTOM_OBJECT_TOOLTIP = (side: 'source' | 'destination') =>
-  `This platform's objects are fixed — custom objects must be created in the ${side} platform`;
-
-function customObjectGating(
-  platformId: string,
-  connection: Connection | undefined,
-  side: 'source' | 'destination',
-) {
-  const blocked = connection?.providerMetadata?.supportsCustomObjects === false;
-  return {
-    canAddCustomObject: supportsCustomObjects(platformId) && !blocked,
-    customObjectTooltip: blocked
-      ? (connection?.providerMetadata?.customObjectsBlockedReason ??
-        "Custom objects aren't available on this HubSpot connection")
-      : DEFAULT_CUSTOM_OBJECT_TOOLTIP(side),
-    customObjectsWarning:
-      connection?.providerMetadata?.customObjectsScopeWarning,
-  };
-}
 
 export default function JobDetailsStep({
   config,
@@ -130,17 +116,14 @@ export default function JobDetailsStep({
   setErrors,
   availablePlatforms,
   objectsByPlatform,
-  customSourceObjects,
-  customDestObjects,
   sourceConnection,
   destConnection,
-  onAddCustomObject,
   projectId,
   projectSyncMode = null,
+  deletionAllowed,
   compact = false,
   existingJobs = [],
   ObjectSelector = PlatformObjectSelector,
-  allowCustomObjectCreation = true,
   allowPlatformSwap = true,
   twoWayNotice,
 }: {
@@ -150,14 +133,13 @@ export default function JobDetailsStep({
   setErrors: Dispatch<SetStateAction<Record<string, string | undefined>>>;
   availablePlatforms: { platformId: string; label: string }[];
   objectsByPlatform: Record<string, ObjectItem[]>;
-  customSourceObjects: string[];
-  customDestObjects: string[];
   sourceConnection?: Connection;
   destConnection?: Connection;
-  onAddCustomObject: (side: 'source' | 'dest') => void;
   projectId: string;
   /** Project-level gate — locks the Job Type radio to the project's mode. Null = unrestricted. */
   projectSyncMode?: 'one_way' | 'two_way' | null;
+  /** Project's record deletion/deactivation opt-in — see SyncDirectionFields. */
+  deletionAllowed?: boolean;
   /** Uses tighter spacing and concise copy in the standalone create dialog. */
   compact?: boolean;
   existingJobs?: Array<{
@@ -166,10 +148,40 @@ export default function JobDetailsStep({
     status?: string;
   }>;
   ObjectSelector?: ComponentType<PlatformObjectSelectorProps>;
-  allowCustomObjectCreation?: boolean;
   allowPlatformSwap?: boolean;
   twoWayNotice?: ReactNode;
 }) {
+  // First-run guide: source → destination → Create, as each gets filled.
+  const guiding = useIsCreatingGuidedJob();
+  useGuideSpot(
+    guiding &&
+      (!config.sourceObject
+        ? {
+            id: 'job-source',
+            step: 'job',
+            target: '[data-guide="job-source"]',
+            extras: [
+              { target: '[aria-label="Recommended sync recipes"]', mode: 'quiet' },
+            ],
+            title: 'Choose what to sync from',
+            body: 'Pick the source records, or tap a recommended recipe above to fill both sides at once.',
+          }
+        : !config.destObject
+          ? {
+              id: 'job-destination',
+              step: 'job',
+              target: '[data-guide="job-destination"]',
+              title: 'Choose where it lands in HubSpot',
+              body: 'Pick the HubSpot object these records become, like Contacts or Companies.',
+            }
+          : {
+              id: 'create-job-submit',
+              step: 'job',
+              target: '[data-guide="create-job-submit"]',
+              title: 'Create your sync job',
+              body: 'The name filled in for you. Next you will map fields and run a small test.',
+            }),
+  );
   const relevantRecipes = PRESET_RECIPES.filter((r) => {
     if (
       r.sourcePlatform !== config.sourcePlatform ||
@@ -186,16 +198,37 @@ export default function JobDetailsStep({
   });
   const displayedRecipes = relevantRecipes.slice(0, 2);
 
-  const sourceGating = customObjectGating(
+  // Two-way jobs write back to the source, so objects either side can't write
+  // to are greyed out with the reason (capability endpoint).
+  const isTwoWay = (projectSyncMode ?? config.syncDirection) === 'two_way';
+  const capabilities = useTwoWayCapabilitiesQuery(
+    projectId,
     config.sourcePlatform,
-    sourceConnection,
-    'source',
-  );
-  const destGating = customObjectGating(
     config.destPlatform,
-    destConnection,
-    'destination',
-  );
+    isTwoWay,
+  ).data;
+  const withTwoWayBlocks = (
+    objects: ObjectItem[],
+    caps: ObjectCapability[] | undefined,
+  ): ObjectItem[] => {
+    if (!isTwoWay || !caps) return objects;
+    const byName = new Map(caps.map((c) => [c.objectName, c]));
+    return objects.map((o) => {
+      const cap = byName.get(o.id);
+      return cap && !cap.isTwoWaySupported
+        ? {
+            ...o,
+            twoWayBlockedReason:
+              cap.reason ?? "Can't be used in a two-way job",
+          }
+        : o;
+    });
+  };
+  const sourceIdentityProperty = isTwoWay
+    ? capabilities?.source.find((c) => c.objectName === config.sourceObject)
+        ?.identityProperty
+    : null;
+
   const handleObjectChange = (
     field: 'sourceObject' | 'destObject',
     val: string,
@@ -272,12 +305,16 @@ export default function JobDetailsStep({
                           {recipe.badge}
                         </Badge>
                       )}
+                      {recipe.description && (
+                        <>
+                          <InfoTip as="span">{recipe.description}</InfoTip>
+                          {/* The row is itself a button, so the tip's trigger
+                              is a plain span; this keeps the description in
+                              the row's accessible name. */}
+                          <span className="sr-only">{recipe.description}</span>
+                        </>
+                      )}
                     </span>
-                    {recipe.description && (
-                      <span className="text-muted-foreground mt-0.5 block truncate text-xs">
-                        {recipe.description}
-                      </span>
-                    )}
                   </span>
                   <span
                     className={cn(
@@ -296,19 +333,29 @@ export default function JobDetailsStep({
         </section>
       )}
 
+      {displayedRecipes.length > 0 && !compact && (
+        <div className="flex items-center gap-2">
+          <span className="bg-border h-px flex-1" />
+          <span className="text-muted-foreground text-xs">
+            Or set it up manually
+          </span>
+          <span className="bg-border h-px flex-1" />
+        </div>
+      )}
+
       {/* Connection */}
       <div className={cn(compact ? 'space-y-2' : 'space-y-3')}>
         {!compact && (
           <HeadingPair
             visualLevel="card"
             level="h3"
-            title="Objects to sync"
-            subtitle="Choose the source and destination records for this sync."
+            title="What to sync"
+            subtitle="Pick the records you want to keep in sync — or use a 1-click recipe above."
           />
         )}
 
-        <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_auto_1fr]">
-          <div>
+        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
+          <div data-guide="job-source">
             <ObjectSelector
               label="Source"
               platformId={config.sourcePlatform}
@@ -317,41 +364,39 @@ export default function JobDetailsStep({
                   (p) => p.platformId === config.sourcePlatform,
                 )?.label ?? config.sourcePlatform
               }
-              objects={objectsByPlatform[config.sourcePlatform] || []}
+              objects={withTwoWayBlocks(
+                objectsByPlatform[config.sourcePlatform] || [],
+                capabilities?.source,
+              )}
               object={config.sourceObject}
               onObjectChange={(val) => handleObjectChange('sourceObject', val)}
               error={errors.sourceObject}
-              customObjects={customSourceObjects}
-              onAddCustomObject={() => onAddCustomObject('source')}
-              canAddCustomObject={
-                allowCustomObjectCreation && sourceGating.canAddCustomObject
-              }
-              customObjectTooltip={sourceGating.customObjectTooltip}
-              customObjectsWarning={sourceGating.customObjectsWarning}
             />
           </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            disabled={!allowPlatformSwap}
-            onClick={() =>
-              setConfig((c) => ({
-                ...c,
-                sourcePlatform: c.destPlatform,
-                destPlatform: c.sourcePlatform,
-                sourceObject: '',
-                destObject: '',
-                name: '',
-              }))
-            }
-            title={allowPlatformSwap ? 'Swap source and destination' : 'The project platform direction is fixed'}
-          >
-            <ArrowLeftRight />
-          </Button>
+          <div className="flex items-center justify-center md:pt-9">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              disabled={!allowPlatformSwap}
+              onClick={() =>
+                setConfig((c) => ({
+                  ...c,
+                  sourcePlatform: c.destPlatform,
+                  destPlatform: c.sourcePlatform,
+                  sourceObject: '',
+                  destObject: '',
+                  name: '',
+                }))
+              }
+              title={allowPlatformSwap ? 'Swap source and destination' : 'The project platform direction is fixed'}
+            >
+              <ArrowLeftRight />
+            </Button>
+          </div>
 
-          <div>
+          <div data-guide="job-destination">
             <ObjectSelector
               label="Destination"
               platformId={config.destPlatform}
@@ -360,20 +405,29 @@ export default function JobDetailsStep({
                   (p) => p.platformId === config.destPlatform,
                 )?.label ?? config.destPlatform
               }
-              objects={objectsByPlatform[config.destPlatform] || []}
+              objects={withTwoWayBlocks(
+                objectsByPlatform[config.destPlatform] || [],
+                capabilities?.dest,
+              )}
               object={config.destObject}
               onObjectChange={(val) => handleObjectChange('destObject', val)}
               error={errors.destObject}
-              customObjects={customDestObjects}
-              onAddCustomObject={() => onAddCustomObject('dest')}
-              canAddCustomObject={
-                allowCustomObjectCreation && destGating.canAddCustomObject
-              }
-              customObjectTooltip={destGating.customObjectTooltip}
-              customObjectsWarning={destGating.customObjectsWarning}
             />
           </div>
         </div>
+
+        {sourceIdentityProperty && (
+          <Alert>
+            <InfoIcon />
+            <AlertDescription>
+              HubSpot keeps this record&apos;s source ID in{' '}
+              <code className="text-foreground">{sourceIdentityProperty}</code>
+              . Map the source <code className="text-foreground">id</code> to
+              it in the next step so two-way sync can always find the existing
+              record.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {!compact &&
           config.destObject &&
@@ -431,6 +485,7 @@ export default function JobDetailsStep({
 
         <SyncDirectionFields
           projectSyncMode={projectSyncMode}
+          deletionAllowed={deletionAllowed}
           syncDirection={config.syncDirection}
           sourceOfTruth={config.sourceOfTruth}
           deleteHandling={config.deleteHandling}
@@ -452,6 +507,17 @@ export default function JobDetailsStep({
           onDeleteHandlingChange={(v) =>
             setConfig({ ...config, deleteHandling: v })
           }
+          syncFromMode={config.syncFromMode}
+          syncFromDate={config.syncFromDate}
+          onSyncFromModeChange={(v) => {
+            setConfig({ ...config, syncFromMode: v });
+            setErrors((prev) => ({ ...prev, syncFromDate: undefined }));
+          }}
+          onSyncFromDateChange={(v) => {
+            setConfig({ ...config, syncFromDate: v });
+            setErrors((prev) => ({ ...prev, syncFromDate: undefined }));
+          }}
+          syncFromError={errors.syncFromDate}
           onHubspotWebhookEnabledChange={(v) =>
             setConfig({ ...config, hubspotWebhookEnabled: v })
           }

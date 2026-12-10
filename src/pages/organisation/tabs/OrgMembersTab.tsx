@@ -1,5 +1,6 @@
 import { Eye, Plus, RefreshCw, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import InviteMemberDialog from '@/components/organisation/InviteMemberDialog';
 import MemberDetailDrawer from '@/components/organisation/MemberDetailDrawer';
@@ -64,8 +65,21 @@ export default function OrgMembersTab() {
   const usersQuery = useUsersQuery(currentUser?.organisationId);
   const members = usersQuery.data ?? [];
 
-  const [detailUser, setDetailUser] = useState<User | null>(null);
+  const [detailUserId, setDetailUserId] = useState<string | null>(null);
+  const detailUser =
+    members.find((member) => member.id === detailUserId) ?? null;
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Deep link from the connect-platform handoff ("Invite a teammate to
+  // finish setup") opens the invite dialog straight away, then cleans the URL.
+  useEffect(() => {
+    if (searchParams.get('invite') === '1' && canEdit) {
+      setInviteOpen(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('invite');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, canEdit, setSearchParams]);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'org_admin' | 'editor'>('all');
   const { setMemberActive } = useSetMemberActive();
@@ -234,7 +248,7 @@ export default function OrgMembersTab() {
                     <TableRow
                       key={m.id}
                       className="cursor-pointer"
-                      onClick={() => setDetailUser(m)}
+                      onClick={() => setDetailUserId(m.id)}
                     >
                       <TableCell className="min-w-64">
                         <div className="flex items-center gap-3">
@@ -289,7 +303,7 @@ export default function OrgMembersTab() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              onClick={() => setDetailUser(m)}
+                              onClick={() => setDetailUserId(m.id)}
                               title="View member profile"
                             >
                               <Eye className="size-3.5" />
@@ -298,13 +312,13 @@ export default function OrgMembersTab() {
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => setDetailUser(m)}
+                                onClick={() => setDetailUserId(m.id)}
                               >
                                 Edit Permissions
                               </Button>
                             )}
-                            {/* Deactivating yourself would lock you out mid-session,
-                                and a super_admin is never deactivated from here. */}
+                            {/* Deleting yourself would lock you out mid-session,
+                                and a super_admin is never deleted from here. */}
                             {!isCurrent && rawRole !== 'super_admin' && (
                               <Button
                                 variant="outline"
@@ -317,7 +331,7 @@ export default function OrgMembersTab() {
                                 disabled={m.id === ownerId}
                                 title={
                                   m.id === ownerId
-                                    ? 'Cannot deactivate organisation owner'
+                                    ? 'Cannot delete organisation owner'
                                     : undefined
                                 }
                                 onClick={() =>
@@ -325,8 +339,8 @@ export default function OrgMembersTab() {
                                 }
                               >
                                 {m.isActive === false
-                                  ? 'Reactivate'
-                                  : 'Deactivate'}
+                                  ? 'Restore'
+                                  : 'Delete'}
                               </Button>
                             )}
                           </div>
@@ -359,7 +373,7 @@ export default function OrgMembersTab() {
 
       <MemberDetailDrawer
         open={detailUser !== null}
-        onOpenChange={(open) => !open && setDetailUser(null)}
+        onOpenChange={(open) => !open && setDetailUserId(null)}
         member={
           detailUser
             ? {

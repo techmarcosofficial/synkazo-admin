@@ -34,27 +34,39 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import TimeInput from '@/features/jobs/components/TimeInput';
+import RecordBaselineField from '@/features/jobs/components/schedule/RecordBaselineField';
 import {
   buildScheduleUpdatePayload,
   getIntervalMinutes,
+  initialBaselineFromJob,
   type IntervalConfig,
   type ScheduleDraft,
 } from '@/features/jobs/lib/jobScheduleSettings';
+import type { QueueJobBaselineMode } from '@/types/priorityQueue';
 import { TWO_WAY_SCHEDULE_MESSAGE, WEEKDAYS } from '@/features/jobs/utils';
 import { BROWSER_TIMEZONE } from '@/lib/timezones';
 import { showToast } from '@/lib/toast';
 import { useEntitlements } from '@/queries/useEntitlements';
 import { usePriorityQueueQuery } from '@/queries/usePriorityQueue';
+import { useGuideSpot, useIsGuideStep } from '@/features/guide';
 
 interface JobScheduleModalProps {
   projectId: string;
   jobId: string;
+  sourcePlatformId?: string;
   job: {
+    sourceObject?: string;
     syncDirection?: string;
     scheduleMode?: string | null;
     scheduleTimes?: string[] | null;
     scheduleDays?: number[] | null;
     intervalMinutes?: number | null;
+    baselineMode?: QueueJobBaselineMode | null;
+    customBaselineAt?: string | null;
+    baselineCustomAt?: string;
+    baselineTimezone?: string | null;
+    dataformaStartingCustomerId?: number | null;
+    dataformaCustomerIdCursor?: number | null;
   };
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -110,6 +122,7 @@ const SCHEDULE_TYPES = [
 export default function JobScheduleModal({
   projectId,
   jobId,
+  sourcePlatformId,
   job,
   open,
   onOpenChange,
@@ -127,6 +140,20 @@ export default function JobScheduleModal({
     priorityQueueQuery.data?.schedulerMode === 'priority';
 
   const [mode, setMode] = useState<string>(job.scheduleMode || 'daily_time');
+
+  // First-run guide (last setup step): pick a schedule type, then save.
+  const guiding = useIsGuideStep(projectId, 'schedule');
+  useGuideSpot(
+    guiding &&
+      open && {
+        id: 'schedule-modal',
+        step: 'schedule',
+        target: '[data-guide="schedule-save"]',
+        extras: [{ target: '[data-guide="schedule-type"]', mode: 'area' }],
+        title: 'Pick how often it runs',
+        body: 'Choose a schedule type and its times, then save. You can change it any time.',
+      },
+  );
   const [times, setTimes] = useState<string[]>(
     job.scheduleTimes?.length ? job.scheduleTimes : ['09:00'],
   );
@@ -140,6 +167,18 @@ export default function JobScheduleModal({
       ? { amount: minutes / 60, unit: 'hours' }
       : { amount: minutes, unit: 'minutes' };
   });
+  const initialBaseline = initialBaselineFromJob(job, sourcePlatformId);
+  const [baselineMode, setBaselineMode] = useState<QueueJobBaselineMode | null>(
+    initialBaseline.baselineMode,
+  );
+  const [baselineCustomAt, setBaselineCustomAt] = useState(
+    initialBaseline.baselineCustomAt,
+  );
+  const [baselineTimezone, setBaselineTimezone] = useState(
+    initialBaseline.baselineTimezone,
+  );
+  const [dataformaStartingCustomerId, setDataformaStartingCustomerId] =
+    useState<number | null>(initialBaseline.dataformaStartingCustomerId ?? null);
   const [customIntervalActive, setCustomIntervalActive] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -159,8 +198,15 @@ export default function JobScheduleModal({
       setCustomIntervalActive(
         !INTERVAL_PRESETS.some((preset) => preset.minutes === m),
       );
+      const nextBaseline = initialBaselineFromJob(job, sourcePlatformId);
+      setBaselineMode(nextBaseline.baselineMode);
+      setBaselineCustomAt(nextBaseline.baselineCustomAt);
+      setBaselineTimezone(nextBaseline.baselineTimezone);
+      setDataformaStartingCustomerId(
+        nextBaseline.dataformaStartingCustomerId ?? null,
+      );
     }
-  }, [open, job]);
+  }, [open, job, sourcePlatformId]);
 
   const entitlements = useEntitlements();
   const intervalMinutes = getIntervalMinutes(interval);
@@ -209,10 +255,37 @@ export default function JobScheduleModal({
       );
       return;
     }
+    if (
+      !initialBaseline.isDataformaCustomers &&
+      baselineMode === 'custom' &&
+      !baselineCustomAt
+    ) {
+      toast.error('Choose the custom baseline date and time.');
+      return;
+    }
 
     setSaving(true);
     try {
-      const currentDraft: ScheduleDraft = { mode, times, days, interval };
+      const currentDraft: ScheduleDraft = {
+        mode,
+        times,
+        days,
+        interval,
+        baselineMode: initialBaseline.isDataformaCustomers
+          ? undefined
+          : baselineMode,
+        baselineCustomAt:
+          !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+            ? baselineCustomAt
+            : undefined,
+        baselineTimezone:
+          !initialBaseline.isDataformaCustomers && baselineMode === 'custom'
+            ? baselineTimezone
+            : undefined,
+        dataformaStartingCustomerId: initialBaseline.isDataformaCustomers
+          ? dataformaStartingCustomerId
+          : undefined,
+      };
       const payload = buildScheduleUpdatePayload(
         currentDraft,
         BROWSER_TIMEZONE,
@@ -276,7 +349,7 @@ export default function JobScheduleModal({
         ) : (
           <div className="space-y-4">
             {/* 1. Schedule Type Primary Cards */}
-            <div className="space-y-2">
+            <div className="space-y-2" data-guide="schedule-type">
               <FieldLabel className="text-foreground text-xs font-semibold">
                 Schedule Type
               </FieldLabel>
@@ -585,6 +658,20 @@ export default function JobScheduleModal({
                   </div>
                 </div>
               )}
+
+              <RecordBaselineField
+                isDataformaCustomers={initialBaseline.isDataformaCustomers}
+                baselineMode={baselineMode}
+                baselineCustomAt={baselineCustomAt}
+                baselineTimezone={baselineTimezone}
+                dataformaStartingCustomerId={dataformaStartingCustomerId}
+                dataformaCustomerIdCursor={job.dataformaCustomerIdCursor}
+                onChangeBaselineMode={setBaselineMode}
+                onChangeBaselineCustomAt={setBaselineCustomAt}
+                onChangeBaselineTimezone={setBaselineTimezone}
+                onChangeStartingCustomerId={setDataformaStartingCustomerId}
+                disabled={saving}
+              />
             </div>
           </div>
         )}
@@ -600,7 +687,12 @@ export default function JobScheduleModal({
             Cancel
           </Button>
           {!isTwoWay && !priorityModeActive && (
-            <Button size="sm" onClick={handleSave} disabled={saving}>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={saving}
+              data-guide="schedule-save"
+            >
               {saving ? (
                 <Spinner className="mr-1 size-3.5" />
               ) : (

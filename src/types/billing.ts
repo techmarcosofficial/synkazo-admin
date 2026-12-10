@@ -67,8 +67,18 @@ export interface OverLimitSummary {
 export type BillingInterval = 'month' | 'year' | 'day';
 
 export interface PlanStatus {
-  planAccessSource?: 'free' | 'stripe_subscription' | 'manual_override';
+  planAccessSource?:
+    | 'free'
+    | 'stripe_subscription'
+    | 'razorpay_subscription'
+    | 'manual_override';
+  /** Gateway of the org's paid subscription (routes billing UI actions). */
+  gateway?: 'stripe' | 'razorpay';
   paymentHoldActive?: boolean;
+  paymentHoldSince?: string | null;
+  manualHoldReason?: string | null;
+  isWorkHeld?: boolean;
+  heldJobsCount?: number;
   pastDueStartedAt?: string | null;
   planId: PlanId;
   planName: string;
@@ -156,10 +166,46 @@ export interface SubscriptionDetail {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   defaultPaymentMethod: string | null;
+  /** Gateway this subscription lives on; Razorpay subscriptions have no saved Stripe card. */
+  gateway?: 'stripe' | 'razorpay';
   // A downgrade in progress — the current plan/price stays active until pendingPlanChangeAt.
   pendingPlanId: string | null;
   pendingPriceId: string | null;
   pendingPlanChangeAt: string | null;
+}
+
+// ── Razorpay (inline custom checkout; modal fallback) ──────────────────────────
+
+export interface RazorpayCheckoutSession {
+  gateway: 'razorpay';
+  subscriptionId: string;
+  keyId: string;
+  name: string;
+  email: string;
+  description: string;
+  trialDays: number;
+  /** Plan base price (smallest currency unit) passed to Custom Checkout's createPayment. */
+  amount: number;
+  currency: string;
+}
+
+/** Fields Razorpay Checkout passes to its success handler. */
+export interface RazorpayCheckoutResponse {
+  razorpay_payment_id: string;
+  razorpay_subscription_id: string;
+  razorpay_signature: string;
+}
+
+/** Razorpay plan changes are scheduled for the end of the current cycle (nothing due now). */
+export interface RazorpayPlanChangePreview {
+  gateway: 'razorpay';
+  currentPlanName: string;
+  newPlanName: string;
+  effectiveAt: string | null;
+  amountDueNow: 0;
+  newAmount: number;
+  currency: string;
+  billingInterval: BillingInterval;
 }
 
 // ── Upgrade/downgrade (checkout-confirmed plan changes) ────────────────────────
@@ -233,6 +279,10 @@ export interface HistoryItem {
 export interface AdminApiPrice extends ApiPrice {
   isActive: boolean;
   stripePriceId: string;
+  /** Null until synced to Razorpay; always null for daily prices (unsupported there). */
+  razorpayPlanId: string | null;
+  /** False when the interval (daily) or currency is not yet verified for the active Razorpay account. */
+  razorpaySupported?: boolean;
 }
 
 export interface AdminApiPlan {
@@ -314,6 +364,8 @@ export interface Coupon {
   expiresAt: string | null;
   isActive: boolean;
   stripeCouponId: string | null;
+  /** Dashboard-created Razorpay Offer used on Razorpay checkouts (offer_…). */
+  razorpayOfferId?: string | null;
   stripePromotionCodeId: string | null;
   createdAt: string;
 }
@@ -330,6 +382,7 @@ export interface CreateCouponRequest {
   applicablePlanIds?: string[];
   maxRedemptions?: number;
   maxRedemptionsPerOrg?: number;
+  razorpayOfferId?: string | null;
   expiresAt?: string;
 }
 
@@ -390,6 +443,8 @@ export interface DiscountRule {
   startsAt: string | null;
   endsAt: string | null;
   stripeCouponId: string | null;
+  /** Dashboard-created Razorpay Offer used on Razorpay checkouts (offer_…). */
+  razorpayOfferId?: string | null;
   createdAt: string;
 }
 
@@ -404,6 +459,7 @@ export interface CreateDiscountRuleRequest {
   duration?: CouponDuration;
   durationInMonths?: number;
   priority?: number;
+  razorpayOfferId?: string | null;
   startsAt?: string;
   endsAt?: string;
 }

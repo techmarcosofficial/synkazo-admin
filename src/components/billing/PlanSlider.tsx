@@ -62,9 +62,17 @@ function formatPrice(price?: ApiPrice | null): string {
 }
 
 function formatLimit(val?: string | number | null): string {
-  if (val == null || val === 'null' || val === '') return 'Unlimited';
+  if (val == null || val === 'null' || val === '' || val === '-1' || val === -1) return 'Unlimited';
   const num = Number(val);
   return isNaN(num) ? String(val) : num.toLocaleString();
+}
+
+function readFeatureLimit(
+  features: Record<string, string> | undefined,
+  snakeKey: string,
+  camelKey: string,
+): string | undefined {
+  return features?.[snakeKey] ?? features?.[camelKey];
 }
 
 /**
@@ -251,8 +259,8 @@ export default function PlanSlider({
                 plan.prices.find((p) => p.billingInterval === selectedInterval) ??
                 plan.prices[0];
 
-              const maxRecords = plan.features?.maxRecordsPerMonth ?? 'Unlimited';
-              const maxProjects = plan.features?.maxProjects ?? 'Unlimited';
+              const maxRecords = readFeatureLimit(plan.features, 'max_records_monthly', 'maxRecordsPerMonth') ?? 'Unlimited';
+              const maxProjects = readFeatureLimit(plan.features, 'max_projects', 'maxProjects') ?? 'Unlimited';
 
               return (
                 <div
@@ -541,25 +549,25 @@ export default function PlanSlider({
                   <div className="rounded-lg bg-muted/30 p-2.5 border border-border/60">
                     <span className="text-muted-foreground block text-[10px]">Monthly Records</span>
                     <span className="font-bold font-mono">
-                      {formatLimit(previewPlan.features?.maxRecordsPerMonth)}
+                      {formatLimit(readFeatureLimit(previewPlan.features, 'max_records_monthly', 'maxRecordsPerMonth'))}
                     </span>
                   </div>
                   <div className="rounded-lg bg-muted/30 p-2.5 border border-border/60">
                     <span className="text-muted-foreground block text-[10px]">Projects</span>
                     <span className="font-bold font-mono">
-                      {formatLimit(previewPlan.features?.maxProjects)}
+                      {formatLimit(readFeatureLimit(previewPlan.features, 'max_projects', 'maxProjects'))}
                     </span>
                   </div>
                   <div className="rounded-lg bg-muted/30 p-2.5 border border-border/60">
                     <span className="text-muted-foreground block text-[10px]">Sync Jobs</span>
                     <span className="font-bold font-mono">
-                      {formatLimit(previewPlan.features?.maxJobs)}
+                      {formatLimit(readFeatureLimit(previewPlan.features, 'max_jobs', 'maxJobs'))}
                     </span>
                   </div>
                   <div className="rounded-lg bg-muted/30 p-2.5 border border-border/60">
                     <span className="text-muted-foreground block text-[10px]">Team Members</span>
                     <span className="font-bold font-mono">
-                      {formatLimit(previewPlan.features?.maxTeamMembers)}
+                      {formatLimit(readFeatureLimit(previewPlan.features, 'max_team_members', 'maxTeamMembers'))}
                     </span>
                   </div>
                 </div>

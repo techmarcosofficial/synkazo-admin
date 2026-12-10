@@ -1,5 +1,5 @@
 import { Check, Plus, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { UpdateQueueJobPayload } from '@/api/priorityQueue';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ export interface QueueJobOption {
   sourceObject: string;
   destObject: string;
   dataformaStartingCustomerId?: number | null;
+  dataformaCustomerIdCursor?: number | null;
 }
 
 export interface QueueJobInlineValues {
@@ -29,7 +30,8 @@ export interface QueueJobInlineValues {
   baselineCustomAt: string;
   baselineTimezone: string;
   batchSize: string;
-  startingCustomerId?: number;
+  startingCustomerId?: number | null;
+  customerBaselineMode?: 'high_watermark' | 'custom';
 }
 
 export interface QueueJobDraft extends QueueJobInlineValues {
@@ -146,6 +148,7 @@ export default function QueueJobInlineEditor({
     null,
   );
   const editJob = jobs.find((candidate) => candidate.id === editing?.jobId);
+  const initializedEditKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -159,19 +162,26 @@ export default function QueueJobInlineEditor({
 
   useEffect(() => {
     if (!editing) {
+      initializedEditKeyRef.current = null;
       setEditValues(null);
       return;
     }
+    const initKey = `${editing.id}:${editJob?.id ?? ''}:${sourcePlatformId ?? ''}`;
+    if (initializedEditKeyRef.current === initKey) {
+      return;
+    }
+    initializedEditKeyRef.current = initKey;
     const values = valuesFromQueueJob(editing);
     if (
       sourcePlatformId === 'dataforma' &&
       editJob?.sourceObject === 'customers'
     ) {
       values.baselineMode = null;
-      values.startingCustomerId =
-        editJob.dataformaStartingCustomerId === undefined
-          ? undefined
-          : (editJob.dataformaStartingCustomerId ?? 0);
+      values.startingCustomerId = editJob.dataformaStartingCustomerId ?? null;
+      values.customerBaselineMode =
+        editJob.dataformaStartingCustomerId == null
+          ? 'high_watermark'
+          : 'custom';
     }
     setEditValues(values);
   }, [editing, editJob, sourcePlatformId]);
@@ -231,12 +241,19 @@ export default function QueueJobInlineEditor({
               searchPlaceholder="Search jobs…"
               onChange={(jobId) => {
                 const job = jobs.find((candidate) => candidate.id === jobId);
+                const isDfCust =
+                  sourcePlatformId === 'dataforma' &&
+                  job?.sourceObject === 'customers';
                 change({
                   jobId,
-                  startingCustomerId:
-                    job?.dataformaStartingCustomerId === undefined
-                      ? undefined
-                      : (job.dataformaStartingCustomerId ?? 0),
+                  startingCustomerId: isDfCust
+                    ? (job?.dataformaStartingCustomerId ?? null)
+                    : undefined,
+                  customerBaselineMode: isDfCust
+                    ? job?.dataformaStartingCustomerId == null
+                      ? 'high_watermark'
+                      : 'custom'
+                    : undefined,
                   baselineMode: null,
                 });
               }}
@@ -274,28 +291,67 @@ export default function QueueJobInlineEditor({
               Record baseline
             </span>
             {isDataformaCustomers ? (
-              values.startingCustomerId == null ? (
-                <span className="text-muted-foreground text-xs">
-                  Customer ID baseline is managed in job settings.
-                </span>
-              ) : (
-                <Input
-                  type="number"
-                  min={0}
-                  uiSize="sm"
-                  aria-label={`Starting customer ID for row ${index + 1}`}
-                  value={values.startingCustomerId}
-                  disabled={busy}
-                  onChange={(event) =>
-                    change({
-                      startingCustomerId: Math.max(
-                        0,
-                        Number(event.target.value),
-                      ),
-                    })
+              <div className="space-y-1.5">
+                <QueueOptionPicker
+                  ariaLabel={`Record baseline for row ${index + 1}`}
+                  value={
+                    values.customerBaselineMode ??
+                    (values.startingCustomerId == null
+                      ? 'high_watermark'
+                      : 'custom')
                   }
+                  disabled={busy}
+                  placeholder="Choose baseline…"
+                  searchPlaceholder="Search baselines…"
+                  options={[
+                    {
+                      value: 'high_watermark',
+                      label:
+                        selectedJob?.dataformaCustomerIdCursor != null
+                          ? `High-watermark ID (${selectedJob.dataformaCustomerIdCursor})`
+                          : 'High-watermark ID (auto)',
+                    },
+                    { value: 'custom', label: 'Custom customer ID' },
+                  ]}
+                  onChange={(mode) => {
+                    if (mode === 'high_watermark') {
+                      change({
+                        customerBaselineMode: 'high_watermark',
+                        startingCustomerId: null,
+                      });
+                    } else {
+                      change({
+                        customerBaselineMode: 'custom',
+                        startingCustomerId:
+                          selectedJob?.dataformaStartingCustomerId ??
+                          selectedJob?.dataformaCustomerIdCursor ??
+                          0,
+                      });
+                    }
+                  }}
                 />
-              )
+                {(values.customerBaselineMode === 'custom' ||
+                  (values.customerBaselineMode == null &&
+                    values.startingCustomerId != null)) && (
+                  <Input
+                    type="number"
+                    min={0}
+                    uiSize="sm"
+                    aria-label={`Starting customer ID for row ${index + 1}`}
+                    value={values.startingCustomerId ?? 0}
+                    disabled={busy}
+                    onChange={(event) =>
+                      change({
+                        customerBaselineMode: 'custom',
+                        startingCustomerId: Math.max(
+                          0,
+                          Number(event.target.value),
+                        ),
+                      })
+                    }
+                  />
+                )}
+              </div>
             ) : (
               <>
                 <QueueOptionPicker
@@ -403,7 +459,10 @@ export default function QueueJobInlineEditor({
   };
 
   return (
-    <div className="bg-primary/5 border-primary/20 animate-in fade-in-0 slide-in-from-top-2 border-b p-4 shadow-xs transition-all">
+    <div
+      className="bg-primary/5 border-primary/20 animate-in fade-in-0 slide-in-from-top-2 border-b p-4 shadow-xs transition-all"
+      data-guide="queue-composer"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <div className="flex items-center gap-2">
           <span className="bg-primary/10 text-primary flex size-6 items-center justify-center rounded-lg">
@@ -447,6 +506,7 @@ export default function QueueJobInlineEditor({
                 busy || drafts.some((draft) => !!validationError(draft))
               }
               onClick={saveAll}
+              data-guide="scheduler-apply"
               className="h-8 text-xs"
             >
               {busy ? <Spinner /> : <Check className="size-3.5" />}

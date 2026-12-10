@@ -8,6 +8,7 @@ import type { CreateProjectFormRef, CreateProjectSelection } from '../../types';
 import { CreateProjectForm } from '.';
 
 import { PlatformPair } from '@/components/platform';
+import InfoTip from '@/components/shared/InfoTip';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useGuideStore } from '@/features/guide';
 import { useCreateProjectStore } from '@/features/projects/store';
 
 export default function CreateProjectDialog() {
@@ -32,6 +34,7 @@ export default function CreateProjectDialog() {
   const isOpen = useCreateProjectStore((state) => state.isOpen);
   const close = useCreateProjectStore((state) => state.close);
   const setOpen = useCreateProjectStore((state) => state.setOpen);
+  const onCreated = useCreateProjectStore((state) => state.onCreated);
 
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
@@ -42,8 +45,14 @@ export default function CreateProjectDialog() {
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader className="shrink-0 gap-1.5 border-b px-6 py-4 pr-14">
-          <DialogTitle>Create Project</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            Create Project
+            <InfoTip label="What a project is" side="right">
+              Pairs one source platform with HubSpot and holds its connections,
+              sync jobs and history.
+            </InfoTip>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
             Create a new synchronization project.
           </DialogDescription>
         </DialogHeader>
@@ -54,6 +63,12 @@ export default function CreateProjectDialog() {
             onSelectionChange={setSelection}
             onSuccess={(project) => {
               close();
+              // The first project an organisation creates is the one the setup guide follows.
+              const guide = useGuideStore.getState();
+              if (guide.status === 'active' && !guide.projectId) {
+                guide.setProject(project.id);
+              }
+              onCreated?.(project as any);
               const isFromDashboard = location.pathname.includes('/dashboard');
               const targetUrl = isFromDashboard
                 ? `/projects/${project.id}?tab=connections&from=dashboard`
@@ -91,7 +106,10 @@ export default function CreateProjectDialog() {
               Cancel
             </Button>
 
-            <Button onClick={() => formRef.current?.submit()}>
+            <Button
+              data-guide="project-submit"
+              onClick={() => formRef.current?.submit()}
+            >
               Create Project
             </Button>
           </div>

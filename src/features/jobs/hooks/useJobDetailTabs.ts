@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import {
   DEFAULT_TAB_ID,
+  LEGACY_SETTINGS_SECTION_TABS,
   TAB_DEFS,
   type JobDetailTabContext,
   type JobDetailTabId,
@@ -24,10 +25,12 @@ export function useJobDetailTabs(ctx: JobDetailTabContext) {
   );
 
   const rawRequestedTab = searchParams.get('tab');
-  const normalizedRequestedTab =
-    rawRequestedTab === 'sync-history'
-      ? 'run-history'
-      : (rawRequestedTab as JobDetailTabId | null);
+  const legacySection = rawRequestedTab
+    ? LEGACY_SETTINGS_SECTION_TABS[rawRequestedTab]
+    : undefined;
+  const normalizedRequestedTab = legacySection
+    ? 'settings'
+    : (rawRequestedTab as JobDetailTabId | null);
   const activeTab = visibleDefs.some((t) => t.id === normalizedRequestedTab)
     ? (normalizedRequestedTab as JobDetailTabId)
     : DEFAULT_TAB_ID;
@@ -37,20 +40,18 @@ export function useJobDetailTabs(ctx: JobDetailTabContext) {
     label: tab.label,
   }));
 
-  // Automatically migrate legacy ?tab=schedule or ?tab=settings&section=schedule links to Overview tab with modal auto-open.
+  // Old history/conflicts/webhook/schedule tab links (e.g.
+  // ?tab=webhook-events&runId=… or the legacy ?tab=schedule) open the matching
+  // Settings section, keeping their other params. The Scheduler now lives as a
+  // dedicated Settings section (?tab=settings&section=schedule) rather than an
+  // Overview modal, so those links must land there without being bounced away.
   useEffect(() => {
-    if (
-      rawRequestedTab === 'schedule' ||
-      (rawRequestedTab === 'settings' &&
-        searchParams.get('section') === 'schedule')
-    ) {
-      const next = new URLSearchParams(searchParams);
-      next.set('tab', 'overview');
-      next.set('openSchedule', 'true');
-      next.delete('section');
-      setSearchParams(next, { replace: true });
-    }
-  }, [rawRequestedTab, searchParams, setSearchParams]);
+    if (!legacySection) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'settings');
+    next.set('section', legacySection);
+    setSearchParams(next, { replace: true });
+  }, [legacySection, searchParams, setSearchParams]);
 
   const handleTabChange = (
     id: JobDetailTabId,

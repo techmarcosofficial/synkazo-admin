@@ -1,9 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import OrganisationBillingPage from './OrganisationBillingPage';
+import { superAdminBillingApi } from '@/api/superAdminBilling';
 
 import type {
   HistoryItem,
@@ -152,6 +159,13 @@ vi.mock('@/api/superAdminBilling', () => ({
     history: vi.fn(() => Promise.resolve(mocks.history)),
     invoiceDetail: vi.fn(() => Promise.resolve(mocks.invoiceDetail)),
     retryInvoice: vi.fn(() => Promise.resolve({ success: true })),
+    refundRazorpayInvoice: vi.fn(() =>
+      Promise.resolve({
+        invoiceId: 'inv-1',
+        amount: 4900,
+        alreadyRefunded: false,
+      }),
+    ),
     assignPlan: vi.fn(() => Promise.resolve({ planId: 'plan-pro' })),
   },
 }));
@@ -202,14 +216,64 @@ afterEach(() => {
 });
 
 describe('OrganisationBillingPage', () => {
-  it('renders plan + subscription overview and the invoice row', async () => {
+  it('renders plan + subscription overview', async () => {
     renderPage();
     expect(await screen.findByText('Subscription')).toBeInTheDocument();
     expect((await screen.findAllByText('Pro')).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByText('Upcoming billing & Payment Method'),
+    ).toBeInTheDocument();
+  });
+
+  it('renders Invoices & Payments tab with invoice rows and actions', async () => {
+    renderPage('org-1', 'invoices');
     expect(await screen.findByText('INV-000-1')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open/i })).toHaveAttribute(
       'href',
       'https://stripe.example/hosted/abc',
+    );
+  });
+
+  it('shows an audited Razorpay refund action for a paid invoice', async () => {
+    mocks.invoices = {
+      data: [
+        {
+          ...invoicesFixture[0],
+          gateway: 'razorpay',
+          amountDue: 0,
+          totalAmount: 4900,
+          hostedInvoiceUrl: null,
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 10,
+    };
+    mocks.invoiceDetail = {
+      ...invoicesFixture[0],
+      gateway: 'razorpay',
+      amountDue: 0,
+      totalAmount: 4900,
+      refundedAmount: 0,
+      subtotal: 4900,
+      discountAmount: 0,
+      taxAmount: 0,
+    };
+    renderPage('org-1', 'invoices');
+    fireEvent.click(await screen.findByRole('button', { name: 'INV-000-1' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Refund remaining' }),
+    );
+    fireEvent.change(screen.getByLabelText('Reason for refund'), {
+      target: { value: 'Customer requested cancellation' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Refund' }));
+    await waitFor(() =>
+      expect(superAdminBillingApi.refundRazorpayInvoice).toHaveBeenCalledWith(
+        'org-1',
+        'inv-1',
+        'Customer requested cancellation',
+      ),
     );
   });
 
@@ -231,24 +295,30 @@ describe('OrganisationBillingPage', () => {
 
   it('shows an empty state when the org has no invoices', async () => {
     mocks.invoices = { data: [], total: 0, page: 1, limit: 10 };
-    renderPage();
+    renderPage('org-1', 'invoices');
     expect(await screen.findByText('No invoices yet')).toBeInTheDocument();
   });
 
   it('renders the Subscription tab with live details and masked payment method', async () => {
     renderPage('org-1', 'subscription');
     expect(await screen.findByText('Live Subscription')).toBeInTheDocument();
-    expect(await screen.findByText('Payment Method on File')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Payment Method on File'),
+    ).toBeInTheDocument();
     expect(screen.getByText(/4242/)).toBeInTheDocument();
-    expect(screen.getByText('VISA')).toBeInTheDocument();
+    expect(screen.getAllByText('VISA').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Default')).toBeInTheDocument();
   });
 
   it('renders Payment History tab with timeline and table events', async () => {
     renderPage('org-1', 'history');
-    expect(await screen.findByText('Billing & Payment History')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Billing & Payment History'),
+    ).toBeInTheDocument();
     expect(await screen.findByText('Payment succeeded')).toBeInTheDocument();
-    expect(screen.getByText(/Invoice INV-000-1 paid successfully/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Invoice INV-000-1 paid successfully/),
+    ).toBeInTheDocument();
   });
 
   it('displays the manual billing hold banner when paymentHoldActive is true', async () => {
@@ -257,7 +327,9 @@ describe('OrganisationBillingPage', () => {
       paymentHoldActive: true,
     };
     renderPage();
-    expect(await screen.findByText('Manual Billing Hold Active')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Manual Billing Hold Active'),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByRole('button', { name: /clear payment hold/i }).length,
     ).toBeGreaterThanOrEqual(1);
@@ -275,5 +347,46 @@ describe('OrganisationBillingPage', () => {
     expect(
       await screen.findByText(/Subscription Past Due \(Grace Period Active\)/i),
     ).toBeInTheDocument();
+  });
+
+  it('displays operational work hold banner when isWorkHeld is true', async () => {
+    mocks.org = {
+      ...orgFixture,
+      syncHealth: {
+        totalJobs: 6,
+        activeJobs: 2,
+        heldJobs: 4,
+        pausedJobs: 0,
+        failingJobs: 0,
+        isWorkHeld: true,
+        lastSyncedAt: null,
+      },
+    };
+    renderPage();
+    expect(
+      await screen.findByText('Operational Work Hold Active'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /resume held work/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('allows dismissing over-plan resources alert for the current session', async () => {
+    mocks.overview = {
+      ...overviewFixture,
+      plan: {
+        ...overviewFixture.plan,
+        overLimit: {
+          ...overviewFixture.plan.overLimit,
+          projects: { count: 12, limit: 10, over: true },
+          isOverLimit: true,
+        },
+      },
+    };
+    renderPage();
+    expect(await screen.findByText('Over-plan resources')).toBeInTheDocument();
+    const dismissBtn = screen.getByRole('button', { name: /dismiss alert/i });
+    fireEvent.click(dismissBtn);
+    expect(screen.queryByText('Over-plan resources')).not.toBeInTheDocument();
   });
 });

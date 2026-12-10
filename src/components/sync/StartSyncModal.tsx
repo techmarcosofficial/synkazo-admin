@@ -1,11 +1,13 @@
 import { Info, XIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
+import type { SyncRunDirection } from '@/api/jobs';
 import { ChoiceCardItem } from '@/components/form/ChoiceCard';
 import StatusBadge from '@/components/shared/StatusBadge';
 import LimitSyncModal from '@/components/sync/LimitSyncModal';
 import RunConfirmModal from '@/components/sync/RunConfirmModal';
 import SyncAllTab from '@/components/sync/SyncAllTab';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,7 +20,7 @@ import {
 } from '@/components/ui/dialog';
 import { RadioGroup } from '@/components/ui/radio-group';
 import type { ExtJob } from '@/features/jobs/hooks/useJobDetail';
-import type { ProjectEnvironment } from '@/types';
+import type { ProjectEnvironment, SyncRun } from '@/types';
 
 interface StartSyncModalProps {
   projectId: string;
@@ -31,13 +33,21 @@ interface StartSyncModalProps {
   pipelineConfigured?: boolean;
   onGoToPipeline: () => void;
   onClose: () => void;
+  onViewDetails?: (runId?: string) => void;
   onRunNow: () => void;
   onLimitSyncStarted?: () => void;
   onLimitSyncDone: () => void;
-  onSyncAll: (range: { startDate?: string; endDate?: string }) => void;
+  onSyncAll: (range: {
+    startDate?: string;
+    endDate?: string;
+    startingCustomerId?: number;
+    direction?: SyncRunDirection;
+  }) => void;
   disabled?: boolean;
   /** Renders the same run workflow directly inside a parent surface. */
   embedded?: boolean;
+  /** Active limited sync run in progress — keeps Run Sync showing live progress across reloads. */
+  activeLimitRun?: SyncRun | null;
 }
 
 function ManualSyncContent({
@@ -51,38 +61,50 @@ function ManualSyncContent({
   pipelineConfigured = true,
   onGoToPipeline,
   onClose,
+  onViewDetails,
   onRunNow,
   onLimitSyncStarted,
   onLimitSyncDone,
   onSyncAll,
   disabled = false,
   embedded = false,
+  activeLimitRun = null,
   onFooterChange,
 }: StartSyncModalProps & { onFooterChange?: (footer: ReactNode) => void }) {
   const isSandbox = environment === 'sandbox';
   const [runType, setRunType] = useState<'all' | 'limited'>(
-    !hasBaseline ? 'limited' : 'all',
+    activeLimitRun || !hasBaseline ? 'limited' : 'all',
   );
   const [limitSyncStep, setLimitSyncStep] = useState<
     'config' | 'running' | 'done'
-  >('config');
+  >(activeLimitRun ? 'running' : 'config');
+
+  useEffect(() => {
+    if (activeLimitRun) {
+      setRunType('limited');
+    }
+  }, [activeLimitRun]);
   const [showIncrementalRun, setShowIncrementalRun] = useState(false);
+  // Two-way jobs: a manual run syncs one leg only, chosen here.
+  const isTwoWay = job?.syncDirection === 'two_way';
+  const [direction, setDirection] = useState<SyncRunDirection>('a_to_b');
 
   const isLimitRunningOrDone =
     runType === 'limited' && limitSyncStep !== 'config';
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 p-3">
       {!job?.isEnabled && !isLimitRunningOrDone && (
         <Alert className="border-primary/30 bg-primary/5 text-foreground px-3 py-2">
           <Info className="text-primary size-4 shrink-0" />
-          <AlertDescription className="text-xs">
+          <AlertDescription className="flex items-center gap-1.5 text-xs">
             <strong className="text-foreground font-semibold">
-              Automatic activation on sync:
-            </strong>{' '}
-            This sync job is currently inactive. Starting this sync will
-            automatically activate the job so records can sync between your
-            platforms.
+              Starting this sync activates the job
+            </strong>
+            <InfoTip>
+              This sync job is currently inactive. Starting the sync activates
+              it automatically so records can move between your platforms.
+            </InfoTip>
           </AlertDescription>
         </Alert>
       )}
@@ -124,6 +146,38 @@ function ManualSyncContent({
         </div>
       )}
 
+      {isTwoWay && !isLimitRunningOrDone && (
+        <div className="space-y-1.5">
+          <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+            Which direction?
+          </p>
+          <RadioGroup
+            value={direction}
+            onValueChange={(value) => setDirection(value as SyncRunDirection)}
+            className="grid gap-2 sm:grid-cols-2"
+          >
+            <ChoiceCardItem
+              value="a_to_b"
+              id="manual-run-a_to_b"
+              title={`${job.sourceObject} → ${job.destObject}`}
+              description="Source to destination"
+              disabled={disabled}
+            />
+            <ChoiceCardItem
+              value="b_to_a"
+              id="manual-run-b_to_a"
+              title={`${job.destObject} → ${job.sourceObject}`}
+              description="Destination back to source"
+              disabled={disabled}
+            />
+          </RadioGroup>
+          <p className="text-muted-foreground text-xs">
+            Manual runs only create and update records — they never delete or
+            deactivate anything.
+          </p>
+        </div>
+      )}
+
       <div className="min-w-0">
         {runType === 'all' ? (
           <div className="space-y-3">
@@ -131,8 +185,13 @@ function ManualSyncContent({
               projectId={projectId}
               jobId={jobId}
               job={job}
-              onConfirm={onSyncAll}
+              sourcePlatformId={sourcePlatformId}
+              direction={isTwoWay ? direction : undefined}
+              onConfirm={(range) =>
+                onSyncAll(isTwoWay ? { ...range, direction } : range)
+              }
               onClose={onClose}
+              onViewOverview={embedded ? onClose : undefined}
               pipelineRequired={pipelineRequired}
               pipelineConfigured={pipelineConfigured}
               onGoToPipeline={onGoToPipeline}
@@ -150,6 +209,7 @@ function ManualSyncContent({
             jobId={jobId}
             job={job}
             onClose={onClose}
+            onViewDetails={onViewDetails}
             onStarted={onLimitSyncStarted}
             onDone={onLimitSyncDone}
             onStepChange={setLimitSyncStep}
@@ -158,6 +218,8 @@ function ManualSyncContent({
             onGoToPipeline={onGoToPipeline}
             disabled={disabled}
             onFooterChange={onFooterChange}
+            activeRun={activeLimitRun}
+            direction={isTwoWay ? direction : undefined}
           />
         )}
       </div>
@@ -219,13 +281,11 @@ export default function StartSyncModal(props: StartSyncModalProps) {
               {props.environment && (
                 <StatusBadge
                   status={props.environment}
-                  label={
-                    isSandbox ? 'Sandbox (Test Mode)' : 'Production (Live)'
-                  }
+                  label={isSandbox ? 'Test' : 'Live'}
                   title={
                     isSandbox
-                      ? 'Operating in Sandbox — Live customer data is not affected'
-                      : 'Live Production Sync active'
+                      ? 'Test mode — your real customer data is never changed'
+                      : 'Live sync active'
                   }
                   size="sm"
                 />
@@ -246,7 +306,7 @@ export default function StartSyncModal(props: StartSyncModalProps) {
           </Button>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5">
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <ManualSyncContent {...props} onFooterChange={setFooterContent} />
         </div>
 

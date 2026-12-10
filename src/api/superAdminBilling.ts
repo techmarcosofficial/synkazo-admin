@@ -91,6 +91,32 @@ export const superAdminBillingApi = {
       )
       .then(d),
 
+  refundRazorpayInvoice: (
+    organisationId: string,
+    invoiceId: string,
+    reason: string,
+    idempotencyKey = createIdempotencyKey(),
+  ): Promise<{
+    invoiceId: string;
+    refundId?: string;
+    amount: number;
+    alreadyRefunded: boolean;
+  }> =>
+    apiClient
+      .post<{
+        data: {
+          invoiceId: string;
+          refundId?: string;
+          amount: number;
+          alreadyRefunded: boolean;
+        };
+      }>(
+        `/super-admin/organisations/${organisationId}/billing/invoices/${invoiceId}/refund`,
+        { reason },
+        { headers: { 'Idempotency-Key': idempotencyKey } },
+      )
+      .then(d),
+
   history: (
     organisationId: string,
     params: ListHistoryParams = {},

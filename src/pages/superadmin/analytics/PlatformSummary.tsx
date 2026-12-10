@@ -42,6 +42,8 @@ export default function PlatformSummary({
     customers?.bySubscriptionStatus.find((row) => row.status === 'past_due')
       ?.count ?? 0;
   const loading = analytics.isLoading && valid;
+  const processingLoading = (analytics.isLoading || analytics.isFetching) && valid;
+  const queueLoading = live.isLoading || live.isFetching;
   return (
     <>
       {mainError && (
@@ -141,12 +143,12 @@ export default function PlatformSummary({
       <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">
         <OverviewProcessing
           processing={processing}
-          loading={loading}
+          loading={processingLoading}
           error={mainError ?? data?.errors.processing}
         />
         <OverviewQueue
           queue={queue}
-          loading={live.isLoading}
+          loading={queueLoading}
           error={
             live.isError || live.data?.errors?.queue
               ? 'Live queue status could not be loaded. Refresh to retry.'

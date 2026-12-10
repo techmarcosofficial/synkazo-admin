@@ -12,6 +12,7 @@ import SubscriptionPaywall from '@/components/billing/SubscriptionPaywall';
 import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
 import SourceSetupDialog from '@/features/projects/components/setup/SourceSetupDialog';
 import CreateProjectDialog from '@/features/projects/components/create/CreateProjectDialog';
+import { GuideController } from '@/features/guide';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { PLATFORM_HOME } from '@/lib/workspace';
 import { usePlanQuery } from '@/queries/useBilling';
@@ -50,7 +51,18 @@ export default function AppLayout() {
     return <Navigate to="/login" replace />;
   }
 
-  if (!isTenant) return <Navigate to={PLATFORM_HOME} replace />;
+  if (!isTenant) {
+    if (location.pathname.startsWith('/settings')) {
+      const subpath = location.pathname.slice('/settings'.length);
+      return (
+        <Navigate
+          to={`/super-admin/settings${subpath}${location.search}`}
+          replace
+        />
+      );
+    }
+    return <Navigate to={PLATFORM_HOME} replace />;
+  }
 
   // Wait for the tenant plan before allowing a tenant page to paint.
   if (planQuery.isLoading) {
@@ -72,6 +84,7 @@ export default function AppLayout() {
         )}
         <SourceSetupDialog />
         <CreateProjectDialog />
+        <GuideController />
       </WorkspaceShell>
     </TenantAdminVisualContext.Provider>
   );

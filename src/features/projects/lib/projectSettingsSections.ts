@@ -1,5 +1,9 @@
 export type ProjectSettingsSectionId =
-  'general' | 'schedule' | 'associations' | 'environments';
+  | 'general'
+  | 'associations'
+  | 'hubspot-object'
+  | 'environments'
+  | 'activity';
 
 export interface ProjectSettingsSectionRequirements {
   connections: boolean;
@@ -11,6 +15,8 @@ export interface ProjectSettingsSectionDef {
   label: string;
   description: string;
   requires?: ProjectSettingsSectionRequirements;
+  /** Sections listed under the sidebar's "Activity" heading. */
+  group?: 'activity';
 }
 
 export const DEFAULT_PROJECT_SETTINGS_SECTION: ProjectSettingsSectionId =
@@ -23,17 +29,16 @@ export const PROJECT_SETTINGS_SECTION_DEFS: ProjectSettingsSectionDef[] = [
     description: 'Project identity and fixed integration context.',
   },
   {
-    id: 'schedule',
-    label: 'Bulk Scheduler',
-    description:
-      'Coordinated project-wide scheduling and priority queue execution across all sync flows.',
-    requires: { connections: true, jobs: true },
-  },
-  {
     id: 'associations',
     label: 'Associations',
     description: 'Create and monitor relationships between synced records.',
     requires: { connections: true, jobs: true },
+  },
+  {
+    id: 'hubspot-object',
+    label: 'HubSpot Object',
+    description: 'Create custom objects and view their property schemas.',
+    requires: { connections: true, jobs: false },
   },
   {
     id: 'environments',
@@ -41,12 +46,19 @@ export const PROJECT_SETTINGS_SECTION_DEFS: ProjectSettingsSectionDef[] = [
     description: 'Choose where syncs run and transfer configuration safely.',
     requires: { connections: true, jobs: true },
   },
+  {
+    id: 'activity',
+    label: 'Sync Activity',
+    description:
+      'Complete history of sync executions, record outcomes, and timings across this project.',
+    group: 'activity',
+  },
 ];
 
 export const LEGACY_PROJECT_TAB_SECTIONS = {
-  scheduler: 'schedule',
   associations: 'associations',
   'environment-sync': 'environments',
+  activity: 'activity',
 } as const satisfies Record<string, ProjectSettingsSectionId>;
 
 export function isProjectSettingsSectionId(

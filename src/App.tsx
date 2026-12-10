@@ -36,6 +36,9 @@ import PageNotFound from './lib/PageNotFound';
 import { homeForUser } from '@/lib/workspace';
 
 const OverviewPage = lazy(() => import('@/pages/superadmin/OverviewPage'));
+const QueueBoardRedirect = lazy(
+  () => import('@/pages/superadmin/QueueBoardRedirect'),
+);
 const SyncOperationsPage = lazy(
   () => import('@/pages/superadmin/SyncOperationsPage'),
 );
@@ -70,6 +73,9 @@ const OrganisationBillingPage = lazy(
   () => import('@/pages/superadmin/OrganisationBillingPage'),
 );
 const UsersPage = lazy(() => import('@/pages/superadmin/UsersPage'));
+const SuperAdminTrashPage = lazy(
+  () => import('@/pages/superadmin/TrashPage'),
+);
 const MarketingPage = lazy(() => import('@/pages/superadmin/MarketingPage'));
 const PlanManagementPage = lazy(
   () => import('@/pages/admin/PlanManagementPage'),
@@ -88,6 +94,9 @@ const PlatformAuditPage = lazy(
 );
 const PlatformProfilePage = lazy(
   () => import('@/pages/superadmin/PlatformProfilePage'),
+);
+const PlatformSettingsLayout = lazy(
+  () => import('@/pages/superadmin/PlatformSettingsLayout'),
 );
 
 function ProjectSettingsLegacyRedirect({
@@ -108,6 +117,7 @@ const SuperAdminLayout = lazy(
   () => import('@/pages/superadmin/SuperAdminLayout'),
 );
 const CheckoutPage = lazy(() => import('@/pages/checkout/CheckoutPage'));
+const ChoosePlanPage = lazy(() => import('@/pages/checkout/ChoosePlanPage'));
 const Dashboard = lazy(() => import('@/pages/dashboard/Dashboard'));
 const ProjectsPage = lazy(() => import('@/pages/projects/ProjectsPage'));
 const ProjectDetail = lazy(() => import('@/pages/projects/ProjectDetail'));
@@ -222,6 +232,14 @@ function App() {
                   </TenantOnlyPage>
                 }
               />
+              <Route
+                path="/plans"
+                element={
+                  <TenantOnlyPage>
+                    <ChoosePlanPage />
+                  </TenantOnlyPage>
+                }
+              />
 
               {/* Protected — AppLayout checks auth and redirects to /login if not authenticated */}
               <Route element={<AppLayout />}>
@@ -272,25 +290,26 @@ function App() {
                   {/* Billing workspace — unified single dashboard */}
                   <Route path="billing" element={<BillingLayout />}>
                     <Route index element={<BillingOverviewTab />} />
-                    <Route
-                      path="overview"
-                      element={<Navigate to="/organization/billing" replace />}
-                    />
+                    <Route path="overview" element={<BillingOverviewTab />} />
                     <Route
                       path="subscription"
                       element={<Navigate to="/organization/billing" replace />}
                     />
                     <Route
                       path="payment-methods"
-                      element={<Navigate to="/organization/billing" replace />}
+                      element={<Navigate to="/organization/billing?section=cards" replace />}
                     />
                     <Route
                       path="invoices"
-                      element={<Navigate to="/organization/billing" replace />}
+                      element={<Navigate to="/organization/billing?section=invoices" replace />}
                     />
                     <Route
                       path="payment-history"
-                      element={<Navigate to="/organization/billing" replace />}
+                      element={<Navigate to="/organization/billing?section=invoices" replace />}
+                    />
+                    <Route
+                      path="activity"
+                      element={<Navigate to="/organization/billing?section=activity" replace />}
                     />
                   </Route>
 
@@ -338,6 +357,7 @@ function App() {
               {/* Platform administration has an exact-role route boundary and uses
                 the shared shell with platform navigation and data scope. */}
               <Route element={<ExactRoleGuard role="super_admin" />}>
+                <Route path="/admin/queues" element={<QueueBoardRedirect />} />
                 <Route path="/super-admin" element={<SuperAdminLayout />}>
                   <Route
                     index
@@ -348,7 +368,28 @@ function App() {
                     path="sync-operations"
                     element={<SyncOperationsPage />}
                   />
+                  <Route path="settings" element={<PlatformSettingsLayout />}>
+                    <Route index element={<Navigate to="profile" replace />} />
+                    <Route path="profile" element={<ProfileTab />} />
+                    <Route path="preferences" element={<PreferencesTab />} />
+                    <Route
+                      path="*"
+                      element={<Navigate to="profile" replace />}
+                    />
+                  </Route>
                   <Route path="profile" element={<PlatformProfilePage />} />
+                  <Route
+                    path="profile/preferences"
+                    element={
+                      <Navigate to="/super-admin/settings/preferences" replace />
+                    }
+                  />
+                  <Route
+                    path="preferences"
+                    element={
+                      <Navigate to="/super-admin/settings/preferences" replace />
+                    }
+                  />
                   <Route path="organisations" element={<OrganisationsPage />} />
                   <Route
                     path="organisations/:organisationId"
@@ -401,6 +442,7 @@ function App() {
                     />
                   </Route>
                   <Route path="users" element={<UsersPage />} />
+                  <Route path="trash" element={<SuperAdminTrashPage />} />
                   <Route
                     path="super-admins"
                     element={

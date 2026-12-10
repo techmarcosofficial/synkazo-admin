@@ -34,13 +34,19 @@ export default function DataformaCustomerCursorCard({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await jobsApi.updateJob(projectId, job.id, {
+      const updated = await jobsApi.updateJob(projectId, job.id, {
         dataformaStartingCustomerId: startingId,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       showToast.success('Starting customer ID saved.');
-      onUpdated({ dataformaStartingCustomerId: startingId });
+      onUpdated({
+        dataformaStartingCustomerId:
+          updated?.dataformaStartingCustomerId ?? startingId,
+        ...(updated && {
+          dataformaCustomerIdCursor: updated.dataformaCustomerIdCursor ?? null,
+        }),
+      });
     } catch {
       showToast.error('Something went wrong. Please try again.');
     } finally {
@@ -61,10 +67,9 @@ export default function DataformaCustomerCursorCard({
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field>
-            <FieldLabel>Starting Customer ID</FieldLabel>
-            <p className="text-muted-foreground text-xs">
-              0 = sync every customer from the beginning.
-            </p>
+            <FieldLabel hint="0 = sync every customer from the beginning.">
+              Starting Customer ID
+            </FieldLabel>
             <Input
               type="number"
               min={0}
@@ -75,10 +80,9 @@ export default function DataformaCustomerCursorCard({
             />
           </Field>
           <Field>
-            <FieldLabel>Currently Synced Through</FieldLabel>
-            <p className="text-muted-foreground text-xs">
-              Highest customer ID synced so far.
-            </p>
+            <FieldLabel hint="Highest customer ID synced so far.">
+              Currently Synced Through
+            </FieldLabel>
             <div className="bg-muted text-muted-foreground truncate rounded-3xl px-3 py-2 text-sm">
               {job.dataformaCustomerIdCursor ?? '—'}
             </div>

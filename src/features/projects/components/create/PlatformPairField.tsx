@@ -4,8 +4,11 @@
 // between them. Shared by CreateProjectForm and GeneralSettingsCard so the
 // visualization behaves identically in create and edit.
 
-import { CloudSync } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, CloudSync } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+
+import { cn } from '@/lib/utils';
+import type { ProjectSyncMode } from '@/types/project';
 
 import PlatformSelector, { type PlatformListItem } from './PlatformSelector';
 
@@ -30,10 +33,14 @@ interface PlatformPairFieldProps {
   destDisabled?: boolean;
   sourceError?: string;
   destError?: string;
+  /** Current sync mode selection — drives the connector icon between platforms. */
+  syncMode?: ProjectSyncMode | '';
   /** Uses stacked, compact platform cards for space-constrained forms. */
   compact?: boolean;
   /** Stack the platform pickers on narrow screens instead of squeezing their labels. */
   stackOnMobile?: boolean;
+  /** Extra classes for the destination card (e.g. green border when pre-connected). */
+  destCardClassName?: string;
 }
 
 export default function PlatformPairField({
@@ -49,8 +56,10 @@ export default function PlatformPairField({
   destDisabled = false,
   sourceError,
   destError,
+  syncMode,
   compact = false,
   stackOnMobile = false,
+  destCardClassName,
 }: PlatformPairFieldProps) {
   const connectorRef = useRef<HTMLDivElement | null>(null);
   const sourceRefs = useRef<Partial<Record<PlatformId, HTMLDivElement | null>>>(
@@ -206,14 +215,20 @@ export default function PlatformPairField({
               </svg>
             )}
           <div
-            className="border-primary/30 bg-background absolute z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 border-dashed shadow-sm"
+            className={`bg-background absolute z-10 flex h-11 w-11 items-center justify-center rounded-full border-2 shadow-sm transition-colors ${syncMode ? 'border-primary/50 border-solid' : 'border-primary/30 border-dashed'}`}
             style={{
               top: iconY != null ? `${iconY}px` : '50%',
               left: '50%',
               transform: 'translate(-50%, -50%)',
             }}
           >
-            <CloudSync className="text-primary h-5 w-5" />
+            {syncMode === 'one_way' ? (
+              <ArrowRight className="text-primary h-5 w-5" />
+            ) : syncMode === 'two_way' ? (
+              <ArrowLeftRight className="text-primary h-5 w-5" />
+            ) : (
+              <CloudSync className="text-primary/40 h-5 w-5" />
+            )}
           </div>
         </div>
       </div>
@@ -232,7 +247,16 @@ export default function PlatformPairField({
         platforms={destPlatforms}
         disabled={disabled || destDisabled}
         centerItems={destPlatformsOverride != null}
-        cardClassName={compact ? 'w-full min-w-0 max-w-none' : 'min-w-0 w-full'}
+        readOnly={destPlatformsOverride != null}
+        note={
+          destPlatformsOverride != null
+            ? 'Your records sync into HubSpot.'
+            : undefined
+        }
+        cardClassName={cn(
+          compact ? 'w-full min-w-0 max-w-none' : 'min-w-0 w-full',
+          destCardClassName,
+        )}
         compact={compact}
         onChange={onDestChange}
         registerItemRef={(platformId, el) => {

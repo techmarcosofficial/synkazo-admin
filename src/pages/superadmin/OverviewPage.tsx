@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { usePlatformAnalytics } from '@/queries/usePlatformAnalytics';
 import { useSuperAdminPlatformOverviewQuery } from '@/queries/useSuperAdmin';
@@ -17,8 +17,41 @@ export default function OverviewPage() {
     granularity: 'day',
   };
   const valid = validRange(filters);
-  const analytics = usePlatformAnalytics(filters, valid);
   const live = useSuperAdminPlatformOverviewQuery();
+  const queue = !live.isError && !live.data?.errors?.queue ? live.data?.jobs.queue : undefined;
+  const hasActiveWork = !!queue && (queue.active > 0 || queue.waiting > 0);
+  const analytics = usePlatformAnalytics(
+    filters,
+    valid,
+    hasActiveWork ? { refetchIntervalMs: 10_000 } : undefined,
+  );
+  const prevQueueRef = useRef<{
+    active: number;
+    waiting: number;
+    completed: number;
+    failed: number;
+  } | null>(null);
+
+  // Refresh processing analytics automatically as soon as queued/active work drains or finishes.
+  useEffect(() => {
+    if (!queue) return;
+    const prev = prevQueueRef.current;
+    prevQueueRef.current = {
+      active: queue.active,
+      waiting: queue.waiting,
+      completed: queue.completed,
+      failed: queue.failed,
+    };
+    if (!prev || !valid) return;
+    const activeDropped =
+      prev.active + prev.waiting > 0 &&
+      queue.active + queue.waiting < prev.active + prev.waiting;
+    const terminalIncreased =
+      queue.completed > prev.completed || queue.failed > prev.failed;
+    if (activeDropped || terminalIncreased) {
+      void analytics.refetch();
+    }
+  }, [queue, valid, analytics.refetch]);
 
   useEffect(() => {
     if (

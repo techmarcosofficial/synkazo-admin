@@ -25,6 +25,7 @@ interface ScheduleEnableToggleProps {
   /** Only meaningful with confirmPresentation="inline" — the Cancel button on
    *  the embedded confirmation closes the modal it's already inside. */
   onCancelInline?: () => void;
+  disabled?: boolean;
 }
 
 /**
@@ -45,6 +46,7 @@ export default function ScheduleEnableToggle({
   onScheduleToggle,
   confirmPresentation = 'dialog',
   onCancelInline,
+  disabled = false,
 }: ScheduleEnableToggleProps) {
   const [showConfirm, setShowConfirm] = useState(false);
   const priorityQueueQuery = usePriorityQueueQuery(projectId);
@@ -59,6 +61,27 @@ export default function ScheduleEnableToggle({
     );
   }
 
+  const isHeld = job.scheduleState === 'held';
+
+  if (isHeld) {
+    return (
+      <div
+        className={cn('flex items-center gap-2', className)}
+        title="This sync schedule was placed on operational hold by Synkazo Support. Contact support to resume."
+      >
+        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
+          Held by Support
+        </span>
+        <Switch
+          id={`schedule-switch-${jobId}`}
+          checked={false}
+          disabled={true}
+          aria-label="Schedule held by support"
+        />
+      </div>
+    );
+  }
+
   const schedPaused = job.scheduleState === 'paused';
   const schedLimitPaused = job.scheduleState === 'paused_limit_reached';
   const schedActive =
@@ -69,7 +92,7 @@ export default function ScheduleEnableToggle({
 
   const mode = schedPaused || schedLimitPaused ? 'resume' : 'run';
 
-  if (confirmPresentation === 'inline' && !schedActive) {
+  if (confirmPresentation === 'inline' && !schedActive && !disabled) {
     return (
       <RunConfirmModal
         embedded
@@ -90,7 +113,7 @@ export default function ScheduleEnableToggle({
     <div className={cn('flex items-center gap-2.5', className)}>
       <label
         htmlFor={`schedule-switch-${jobId}`}
-        className="text-xs font-medium text-foreground cursor-pointer select-none flex items-center gap-1.5"
+        className="text-foreground flex cursor-pointer items-center gap-1.5 text-xs font-medium select-none"
       >
         {scheduleToggling && <Spinner className="size-3" />}
         <span>
@@ -106,8 +129,9 @@ export default function ScheduleEnableToggle({
       <Switch
         id={`schedule-switch-${jobId}`}
         checked={Boolean(schedActive)}
-        disabled={scheduleToggling}
+        disabled={disabled || scheduleToggling}
         onCheckedChange={(checked) => {
+          if (disabled) return;
           if (!checked) {
             onScheduleToggle();
           } else {

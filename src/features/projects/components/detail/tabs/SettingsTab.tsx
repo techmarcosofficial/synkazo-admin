@@ -1,4 +1,11 @@
-import { CalendarClock, Layers3, Link2, Lock, Settings2 } from 'lucide-react';
+import {
+  Activity,
+  Boxes,
+  Layers3,
+  Link2,
+  Lock,
+  Settings2,
+} from 'lucide-react';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -8,6 +15,7 @@ import {
   DangerZoneCard,
   GeneralSettingsCard,
   ProjectContextCard,
+  RecordDeletionPolicyCard,
 } from '../settings';
 
 import ConnectionEnvDropdown from '@/components/connections/ConnectionEnvToggle';
@@ -23,18 +31,20 @@ import type { ProjectSettingsSectionId } from '@/features/projects/lib/projectSe
 import { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import type { ProjectEnvironment } from '@/types';
 
-const SchedulerSection = lazy(() => import('./SchedulerTab'));
 const AssociationsSection = lazy(() => import('./AssociationsTab'));
+const ObjectsPropertiesSection = lazy(() => import('./ObjectsPropertiesTab'));
 const EnvironmentsSection = lazy(() => import('./EnvironmentSyncTab'));
+const ActivitySection = lazy(() => import('./ActivityTab'));
 
 const SECTION_ICONS: Record<
   ProjectSettingsSectionId,
   ComponentType<{ className?: string }>
 > = {
   general: Settings2,
-  schedule: CalendarClock,
   associations: Link2,
+  'hubspot-object': Boxes,
   environments: Layers3,
+  activity: Activity,
 };
 
 function SectionSkeleton() {
@@ -68,6 +78,9 @@ function GeneralSection({ environmentsHref }: { environmentsHref: string }) {
         />
       </div>
       <div className="min-w-0 xl:col-span-12">
+        <RecordDeletionPolicyCard project={project} onUpdated={patchProject} />
+      </div>
+      <div className="min-w-0 xl:col-span-12">
         <DangerZoneCard
           project={project}
           onDeleted={() => navigate('/projects')}
@@ -87,8 +100,9 @@ function SectionContent({
   if (id === 'general') {
     return <GeneralSection environmentsHref={environmentsHref} />;
   }
-  if (id === 'schedule') return <SchedulerSection />;
   if (id === 'associations') return <AssociationsSection />;
+  if (id === 'hubspot-object') return <ObjectsPropertiesSection />;
+  if (id === 'activity') return <ActivitySection />;
   return <EnvironmentsSection />;
 }
 
@@ -97,20 +111,16 @@ function LockedSection({ section }: { section: ProjectSettingsSectionView }) {
   const needsConnections = !hasBothConnections;
 
   return (
-    <Card size="sm">
-      <CardContent>
-        <EmptyState
-          icon={Lock}
-          title={`${section.label} is not ready yet`}
-          description={section.lockReason}
-          action={{
-            label: needsConnections ? 'Go to Connections' : 'Go to Sync Jobs',
-            onClick: () =>
-              handleTabChange(needsConnections ? 'connections' : 'sync-rules'),
-          }}
-        />
-      </CardContent>
-    </Card>
+    <EmptyState
+      icon={Lock}
+      title={`${section.label} is not ready yet`}
+      description={section.lockReason}
+      action={{
+        label: needsConnections ? 'Go to Connections' : 'Go to Sync Jobs',
+        onClick: () =>
+          handleTabChange(needsConnections ? 'connections' : 'sync-rules'),
+      }}
+    />
   );
 }
 
@@ -129,11 +139,11 @@ export default function SettingsTab() {
 
   const handleEnvSwitch = (targetEnv: ProjectEnvironment) => {
     if (targetEnv === projectActiveEnv) return;
-    const targetLabel = targetEnv === 'sandbox' ? 'Sandbox' : 'Production';
+    const targetLabel = targetEnv === 'sandbox' ? 'Test' : 'Live';
     const currentLabel = projectActiveEnv
       ? projectActiveEnv === 'sandbox'
-        ? 'Sandbox'
-        : 'Production'
+        ? 'Test'
+        : 'Live'
       : 'no active environment';
 
     confirm({
@@ -171,7 +181,7 @@ export default function SettingsTab() {
   );
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       <ProjectSettingsNavigation
         activeId={activeSection.id}
         items={sections.map((section) => ({
@@ -179,6 +189,7 @@ export default function SettingsTab() {
           label: section.label,
           icon: SECTION_ICONS[section.id],
           locked: section.locked,
+          groupLabel: section.group === 'activity' ? 'Activity' : undefined,
         }))}
         onSelect={(id) => handleSectionChange(id as ProjectSettingsSectionId)}
         renderLink={(item, children) => (
@@ -191,16 +202,21 @@ export default function SettingsTab() {
         )}
       />
 
-      {activeSection.id === 'associations' ? (
-        <section className="min-w-0" aria-label="Associations settings">
+      {activeSection.id === 'associations' ||
+      activeSection.id === 'hubspot-object' ||
+      activeSection.id === 'activity' ? (
+        <section
+          className="min-w-0"
+          aria-label={`${activeSection.label} settings`}
+        >
           {sectionBody}
         </section>
       ) : (
-        <Card
-          className="min-w-0 gap-0 py-0"
+        <div
+          className="min-w-0 space-y-4"
           aria-labelledby="project-settings-section-title"
         >
-          <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 py-3">
+          <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
             <HeadingPair
               titleId="project-settings-section-title"
               title={activeSection.label}
@@ -218,12 +234,10 @@ export default function SettingsTab() {
                 />
               </div>
             )}
-          </CardHeader>
+          </div>
 
-          <CardContent className="px-3.5 pt-2.5 pb-3.5 sm:px-4 sm:pb-4">
-            {sectionBody}
-          </CardContent>
-        </Card>
+          <div>{sectionBody}</div>
+        </div>
       )}
     </div>
   );

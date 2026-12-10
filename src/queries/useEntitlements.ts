@@ -75,12 +75,20 @@ export function useEntitlements(): Entitlements {
   const { currentUser, hasRole } = useSynkazoAuth();
   const isExempt = hasRole('super_admin');
   const planQuery = usePlanQuery({ enabled: !!currentUser && !isExempt });
-
+  console.log('currentUser', currentUser);
   const limits = isExempt ? null : (planQuery.data?.limits ?? null);
   const open = isExempt || limits === null;
-  // `over` is computed server-side as `count >= max`, matching EntitlementService's block
-  // threshold — so it already means "the next create would be rejected".
+  // `over` means strictly exceeding the plan allowance (`count > limit`). `atCap` checks
+  // `count >= limit` as well so creation buttons lock right at the cap before a 403.
   const overLimit = isExempt ? undefined : planQuery.data?.overLimit;
+  const atCap = (resource?: {
+    count: number;
+    limit: number | null;
+    over: boolean;
+  }) =>
+    !!resource &&
+    (resource.over ||
+      (resource.limit != null && resource.count >= resource.limit));
 
   return {
     limits,
@@ -103,7 +111,7 @@ export function useEntitlements(): Entitlements {
     priorityScheduling: open || limits!.priorityScheduling,
     minIntervalMinutes: limits?.minIntervalMinutes ?? 1,
     logRetentionDays: open ? null : limits!.logRetentionDays,
-    canAddProject: !overLimit?.projects.over,
-    canAddJob: !overLimit?.jobs.over,
+    canAddProject: !atCap(overLimit?.projects),
+    canAddJob: !atCap(overLimit?.jobs),
   };
 }

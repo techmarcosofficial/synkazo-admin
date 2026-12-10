@@ -15,7 +15,6 @@ import {
   GripVertical,
   ListFilter,
   MoreHorizontal,
-  MoreVertical,
   Pencil,
   KeyRound,
   Lock,
@@ -29,6 +28,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
@@ -37,6 +37,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -49,6 +52,8 @@ import {
   SelectValue,
 } from '../ui/select';
 
+import IdentifierHelp from './IdentifierHelp';
+import InfoTip from '@/components/shared/InfoTip';
 import AutoMapReviewDialog, {
   type AutoMapPreview,
   type AutoMapPreviewRow,
@@ -114,6 +119,10 @@ import {
 } from '@/lib/fieldMatching';
 import { suggestCastRule, type Rule } from '@/lib/ruleEngine';
 import { combineMappingName, type CombineConfig } from '@/lib/combineFields';
+import {
+  isReversibleTransform,
+  ONE_WAY_TRANSFORM_HINT,
+} from '@/lib/transformReversibility';
 import { cn } from '@/lib/utils';
 import { useEntitlements } from '@/queries/useEntitlements';
 
@@ -567,14 +576,83 @@ interface NeedsAttentionItem {
   actionType?: 'value_map' | 'cast' | 'open_drawer' | 'identifier';
 }
 
-function DirectionArrow({ direction }: { direction: MappingDirection }) {
-  const Icon =
-    direction === 'reverse_only'
-      ? ArrowLeft
-      : direction === 'forward_only'
-        ? ArrowRight
-        : ArrowLeftRight;
-  return <Icon className="text-muted-foreground size-4" />;
+function directionIcon(direction: MappingDirection) {
+  return direction === 'reverse_only'
+    ? ArrowLeft
+    : direction === 'forward_only'
+      ? ArrowRight
+      : ArrowLeftRight;
+}
+
+/** The arrow between source and destination. On two-way flows it is also
+ *  the control that changes the row's direction. */
+function DirectionControl({
+  direction,
+  editable,
+  reversible,
+  onChange,
+}: {
+  direction: MappingDirection;
+  editable: boolean;
+  reversible: boolean;
+  onChange: (direction: MappingDirection) => void;
+}) {
+  const Icon = directionIcon(direction);
+  const label =
+    DIRECTION_OPTIONS.find((o) => o.value === direction)?.label ?? '';
+  if (!editable) {
+    return (
+      <span
+        className="text-muted-foreground inline-flex size-8 items-center justify-center"
+        title={label ? `Syncs ${label.toLowerCase()}` : undefined}
+      >
+        <Icon className="size-4" aria-hidden="true" />
+        {label && <span className="sr-only">{label}</span>}
+      </span>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-primary hover:bg-primary/10 data-[state=open]:bg-primary/10 data-[state=open]:text-primary rounded-full"
+          aria-label={`Direction: ${label}. Change direction`}
+          title={`Syncs ${label.toLowerCase()} — click to change`}
+        >
+          <Icon className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="center" className="w-44">
+        <DropdownMenuLabel className="text-muted-foreground text-xs font-medium">
+          Sync direction
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={direction}
+          onValueChange={(v) => onChange(v as MappingDirection)}
+        >
+          {DIRECTION_OPTIONS.map((o) => {
+            const OptionIcon = directionIcon(o.value);
+            const blocked = o.value === 'bidirectional' && !reversible;
+            return (
+              <DropdownMenuRadioItem
+                key={o.value}
+                value={o.value}
+                disabled={blocked}
+                title={blocked ? ONE_WAY_TRANSFORM_HINT : undefined}
+                className="gap-2 text-xs"
+              >
+                <OptionIcon className="text-muted-foreground size-3.5" />
+                {o.label}
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 function TypeChip({ type }: { type?: string }) {
@@ -948,6 +1026,8 @@ interface FieldMappingCanvasProps {
   targetSection?: TargetDrawerSection;
   /** Callback to clear deep link parameters after focus */
   onClearTarget?: () => void;
+  /** Additional items to render at the top of the mapping toolbar 3-dots dropdown menu */
+  extraDropdownItems?: ReactNode;
 }
 
 export default function FieldMappingCanvas({
@@ -980,6 +1060,7 @@ export default function FieldMappingCanvas({
   targetField,
   targetSection,
   onClearTarget,
+  extraDropdownItems,
 }: FieldMappingCanvasProps) {
   const attentionSectionRef = useRef<HTMLDivElement>(null);
   const [showComposer, setShowComposer] = useState(false);
@@ -1036,8 +1117,6 @@ export default function FieldMappingCanvas({
   const [newlyAddedKeys, setNewlyAddedKeys] = useState<Set<string>>(new Set());
   // Single key that was JUST added to trigger smooth scroll and pulse highlight
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
-  // Track open 3-dot dropdown menu to maintain smooth slide position while open
-  const [openDropdownPair, setOpenDropdownPair] = useState<string | null>(null);
 
   // Snapshot of mappings prior to the latest auto-map run, enabling 1-click rollback
   const [lastAutoMapSnapshot, setLastAutoMapSnapshot] = useState<
@@ -1279,7 +1358,11 @@ export default function FieldMappingCanvas({
       if (issue === 'cast' && destRules.length > 0) return [];
       if (
         issue === 'value_map' &&
-        destRules.some((r) => r.type === 'value_map')
+        destRules.some(
+          (r) =>
+            r.type === 'value_map' &&
+            Object.keys((r as { map?: Record<string, string> }).map || {}).length > 0,
+        )
       )
         return [];
       return [{ mapping: m, destKey: dk, destField: df, issue, sourceType }];
@@ -1322,7 +1405,7 @@ export default function FieldMappingCanvas({
       ? [
           {
             id: 'missing-identifier',
-            name: 'Primary Identifier',
+            name: 'Identifier',
             note: 'No record lookup key designated',
             why: 'Every sync job requires at least one primary identifier (such as Email, Phone, or ID) to look up existing records and update them instead of creating duplicates on every sync run.',
             targetLabel: 'Required for Record Lookup',
@@ -1939,6 +2022,7 @@ export default function FieldMappingCanvas({
 
   const handleDismissAutoMapBanner = () => {
     setAutoMapBanner(null);
+    setAutoMappedSourceKeys(new Set());
   };
 
   // Auto-map on load waits for the field lists to stop growing before it runs.
@@ -2283,47 +2367,13 @@ export default function FieldMappingCanvas({
         )}
       </InputGroup>
 
-      {readOnlyDestFields.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant={showReadOnlyFields ? 'secondary' : 'outline'}
-              size={toolbarControlSize}
-              onClick={() => setShowReadOnlyFields((prev) => !prev)}
-              aria-expanded={showReadOnlyFields}
-              className={cn(
-                'h-8 shrink-0 gap-1.5 text-xs transition-colors',
-                showReadOnlyFields
-                  ? 'bg-muted text-foreground border-border font-medium'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              <Lock className="size-3.5" />
-              <span>Read-only</span>
-              <Badge
-                variant="secondary"
-                size="xs"
-                className="ml-0.5 text-[10px]"
-              >
-                {readOnlyDestFields.length}
-              </Badge>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            {showReadOnlyFields
-              ? 'Hide unmappable destination fields'
-              : `Show the ${readOnlyDestFields.length} destination fields that can't be mapped to`}
-          </TooltipContent>
-        </Tooltip>
-      )}
-
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type="button"
             variant={isFirstTime ? 'outline' : 'default'}
             size={toolbarControlSize}
+            data-guide="add-mapping"
             onClick={() => {
               if (!canManualMap) {
                 promptUpgrade(MANUAL_MAPPING_UPGRADE_MESSAGE);
@@ -2364,7 +2414,9 @@ export default function FieldMappingCanvas({
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuContent align="end" className="w-56">
+          {extraDropdownItems}
+          {extraDropdownItems && <DropdownMenuSeparator />}
           <DropdownMenuItem
             onClick={() => {
               if (!canUseTransforms) {
@@ -2373,7 +2425,7 @@ export default function FieldMappingCanvas({
               }
               setShowCombineComposer(true);
             }}
-            className="gap-2 text-xs"
+            className="cursor-pointer gap-2 text-xs"
           >
             {!canUseTransforms ? (
               <Lock className="text-muted-foreground size-3.5" />
@@ -2385,7 +2437,7 @@ export default function FieldMappingCanvas({
           {readOnlyDestFields.length > 0 && (
             <DropdownMenuItem
               onClick={() => setShowReadOnlyFields((prev) => !prev)}
-              className="gap-2 text-xs"
+              className="cursor-pointer gap-2 text-xs"
             >
               <Lock className="text-muted-foreground size-3.5" />
               <span>
@@ -2394,24 +2446,6 @@ export default function FieldMappingCanvas({
               </span>
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            disabled={mappings.length === 0}
-            onClick={() =>
-              confirm({
-                variant: 'danger',
-                title: 'Clear all mappings?',
-                description:
-                  "This removes every field mapping below. This can't be undone.",
-                confirmLabel: 'Clear all',
-                onConfirm: () => onMappingsChange([]),
-              })
-            }
-            className="text-destructive focus:text-destructive focus:bg-destructive/10 gap-2 text-xs"
-          >
-            <Trash2 className="size-3.5" />
-            <span>Clear all mappings</span>
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -2508,7 +2542,7 @@ export default function FieldMappingCanvas({
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                     onClick={() => setMatchMode('and')}
-                    title="All selected identifier keys must match"
+                    title="A record must match on all of your Identifiers"
                   >
                     Match All
                   </button>
@@ -2521,7 +2555,7 @@ export default function FieldMappingCanvas({
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                     onClick={() => setMatchMode('or')}
-                    title="Try identifier keys in priority order; first match wins"
+                    title="A record matches if any one of your Identifiers matches"
                   >
                     Match Any
                   </button>
@@ -2646,7 +2680,7 @@ export default function FieldMappingCanvas({
                                   onClick={() =>
                                     toggleMatch(am.sourceField, am.destKey)
                                   }
-                                  aria-label="Remove match key"
+                                  aria-label="Remove identifier"
                                   title="Remove key"
                                 >
                                   <X />
@@ -2713,12 +2747,14 @@ export default function FieldMappingCanvas({
 
             {/* Matched by: flexes to fill remaining width, chips scroll if crowded */}
             <section
-              className="flex min-w-0 flex-1 items-center gap-2"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl"
               aria-labelledby="matched-by-heading"
+              data-guide="identifier"
             >
               <div
                 className="flex shrink-0 items-center gap-1.5"
                 title="Fields used to uniquely identify records and match them between platforms"
+                data-guide="identifier-label"
               >
                 <KeyRound className="text-primary size-3.5" />
                 <h3
@@ -2727,6 +2763,7 @@ export default function FieldMappingCanvas({
                 >
                   Identifier
                 </h3>
+                <IdentifierHelp />
               </div>
 
               {activeMatches.length >= 2 && (
@@ -2744,7 +2781,7 @@ export default function FieldMappingCanvas({
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                     onClick={() => setMatchMode('and')}
-                    title="All selected identifier keys must match"
+                    title="A record must match on all of your Identifiers"
                   >
                     Match All
                   </button>
@@ -2757,7 +2794,7 @@ export default function FieldMappingCanvas({
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                     onClick={() => setMatchMode('or')}
-                    title="Try identifier keys in priority order; first match wins"
+                    title="A record matches if any one of your Identifiers matches"
                   >
                     Match Any
                   </button>
@@ -2835,7 +2872,7 @@ export default function FieldMappingCanvas({
                                     onClick={() =>
                                       toggleMatch(am.sourceField, am.destKey)
                                     }
-                                    aria-label="Remove match key"
+                                    aria-label="Remove identifier"
                                     title="Remove key"
                                   >
                                     <X />
@@ -2851,9 +2888,9 @@ export default function FieldMappingCanvas({
                   </Droppable>
                 </DragDropContext>
               ) : (
-                <span className="text-muted-foreground shrink-0 text-xs italic">
-                  No identifiers selected
-                </span>
+                /* The empty "Choose identifier" select beside this already
+                   says there is nothing picked yet. */
+                null
               )}
 
               <Select
@@ -2868,7 +2905,11 @@ export default function FieldMappingCanvas({
                   setMatchActive(selected.sourceField, selected.destKey, true);
                 }}
               >
-                <SelectTrigger size="sm" className="w-36 shrink-0">
+                <SelectTrigger
+                  size="sm"
+                  className="w-36 shrink-0"
+                  data-guide="identifier-select"
+                >
                   <SelectValue
                     placeholder={
                       activeMatches.length === 0
@@ -2909,6 +2950,7 @@ export default function FieldMappingCanvas({
             <Button
               variant={isFirstTime ? 'default' : 'outline'}
               onClick={handleAutoMapClick}
+              data-guide="auto-map"
               size="sm"
               className="shrink-0"
               disabled={
@@ -3030,8 +3072,8 @@ export default function FieldMappingCanvas({
             }}
           />
           <div className="bg-card overflow-hidden">
-            <div className="bg-muted/40 dark:bg-muted/20 border-border flex items-center gap-2 border-b px-4 py-2.5">
-              <div className="text-foreground/85 dark:text-foreground/80 flex min-w-0 flex-1 items-center gap-2 text-[11px] font-bold tracking-wide">
+            <div className="bg-muted/40 dark:bg-muted/20 border-border flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5">
+              <div className="text-foreground/85 dark:text-foreground/80 flex min-w-0 items-center gap-2 text-[11px] font-bold tracking-wide">
                 <PlatformTile platformId={sourcePlatform} size={18} />
                 {(
                   PLATFORM_LABEL[sourcePlatform] ?? sourcePlatform
@@ -3051,7 +3093,7 @@ export default function FieldMappingCanvas({
                 )}
               </div>
               <ArrowRight className="text-muted-foreground size-4 shrink-0" />
-              <div className="text-foreground/85 dark:text-foreground/80 flex min-w-0 flex-1 items-center gap-2 text-[11px] font-bold tracking-wide">
+              <div className="text-foreground/85 dark:text-foreground/80 flex min-w-0 items-center gap-2 text-[11px] font-bold tracking-wide">
                 <PlatformTile platformId={destPlatform} size={18} />
                 {(PLATFORM_LABEL[destPlatform] ?? destPlatform).toUpperCase()}
                 {destObject && (
@@ -3068,6 +3110,27 @@ export default function FieldMappingCanvas({
                   />
                 )}
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={mappings.length === 0}
+                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10 ml-auto shrink-0 gap-1.5 text-xs"
+                aria-label="Clear all mappings"
+                onClick={() =>
+                  confirm({
+                    variant: 'danger',
+                    title: 'Clear all mappings?',
+                    description:
+                      "This removes every field mapping below. This can't be undone.",
+                    confirmLabel: 'Clear all',
+                    onConfirm: () => onMappingsChange([]),
+                  })
+                }
+              >
+                <Trash2 className="size-3.5" />
+                <span className="hidden sm:inline">Clear all mappings</span>
+                <span className="sm:hidden">Clear all</span>
+              </Button>
             </div>
 
             {showComposer && (
@@ -3091,24 +3154,24 @@ export default function FieldMappingCanvas({
             )}
 
             {autoMapBanner && (
-              <div className="border-primary/20 bg-primary/10 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 text-xs">
+              <div className="border-border/70 bg-muted/30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2.5 text-xs">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="text-primary size-4 shrink-0" />
+                  <Sparkles className="text-success size-4 shrink-0" />
                   <span className="text-foreground font-semibold">
                     Auto-mapped {autoMapBanner.count} field
                     {autoMapBanner.count !== 1 ? 's' : ''}.
                   </span>
-                  <span className="text-muted-foreground hidden sm:inline">
+                  <InfoTip>
                     {autoMapBanner.previousCount > 0
                       ? `Your ${autoMapBanner.previousCount} previous mapping${autoMapBanner.previousCount !== 1 ? 's were' : ' was'} untouched.`
                       : 'Added as new mappings.'}
-                  </span>
+                  </InfoTip>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
                     variant="outline"
                     size="xs"
-                    className="border-primary/30 text-primary hover:bg-primary/20 h-7 gap-1.5 text-xs font-semibold"
+                    className="h-7 gap-1.5 text-xs font-semibold"
                     onClick={handleRollbackAutoMap}
                   >
                     <RotateCcw className="size-3.5" />
@@ -3183,7 +3246,7 @@ export default function FieldMappingCanvas({
                             className={cn(
                               'bg-card border-border/70 border-b transition-colors',
                               n.blocking
-                                ? 'bg-destructive/[0.04] dark:bg-destructive/[0.07]'
+                                ? 'bg-warning/[0.04] dark:bg-warning/[0.07]'
                                 : 'bg-warning/[0.035] dark:bg-warning/[0.06]',
                             )}
                           >
@@ -3212,9 +3275,13 @@ export default function FieldMappingCanvas({
                                   <Badge
                                     variant="secondary"
                                     size="xs"
+                                    tone={n.blocking ? 'danger' : 'warning'}
+                                    indicator={false}
                                     className="shrink-0 gap-1"
                                   >
                                     <span
+                                      data-slot="badge-dot"
+                                      aria-hidden="true"
                                       className={cn(
                                         'size-1.5 shrink-0 rounded-full',
                                         n.blocking
@@ -3234,10 +3301,11 @@ export default function FieldMappingCanvas({
                                         : 'Recommendation'}
                                     </span>
                                   </Badge>
+                                  {/* The paragraph of explanation moved behind
+                                      the tip: with several issues listed it was
+                                      a wall of text above the mapping table. */}
+                                  <InfoTip>{n.why || n.note}</InfoTip>
                                 </div>
-                                <p className="text-muted-foreground max-w-3xl text-xs leading-relaxed">
-                                  {n.why || n.note}
-                                </p>
                               </div>
                             </TableCell>
                             <TableCell className="py-2.5 pr-4 text-right align-middle">
@@ -3250,35 +3318,6 @@ export default function FieldMappingCanvas({
                                     onClick={() => {
                                       if (canUseTransforms) {
                                         if (n.sourceField) {
-                                          const existing = mappings.find(
-                                            (item) =>
-                                              item.sourceField ===
-                                              n.sourceField,
-                                          );
-                                          const existingRules = (existing
-                                            ?.destRules?.[n.destKey] ??
-                                            []) as Rule[];
-                                          if (
-                                            !existingRules.some(
-                                              (r) =>
-                                                r.type === 'value_map' ||
-                                                r.type === 'value_mapping',
-                                            )
-                                          ) {
-                                            saveRules(
-                                              n.sourceField,
-                                              n.destKey,
-                                              [
-                                                ...existingRules,
-                                                {
-                                                  type: 'value_map',
-                                                  enabled: true,
-                                                  map: {},
-                                                  fallback: '',
-                                                },
-                                              ],
-                                            );
-                                          }
                                           openSettingsDrawer(
                                             n.sourceField,
                                             n.destKey,
@@ -3326,7 +3365,7 @@ export default function FieldMappingCanvas({
                                     ) : (
                                       <Lock className="size-4" />
                                     )}
-                                    Edit rule
+                                    Convert value
                                   </Button>
                                 )}
                                 {n.actionType === 'open_drawer' && (
@@ -3403,6 +3442,22 @@ export default function FieldMappingCanvas({
                                     Dismiss
                                   </Button>
                                 )}
+                                {n.sourceField && n.destKey && (
+                                  <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="icon-xs"
+                                    // className="text-muted-foreground hover:text-destructive shrink-0 border-destructive"
+                                    onClick={() => {
+                                      if (!n.sourceField || !n.destKey) return;
+                                      remove(n.sourceField, n.destKey);
+                                    }}
+                                    aria-label={`Remove mapping from ${n.name} to ${n.targetLabel}`}
+                                    title="Remove mapping"
+                                  >
+                                    <X />
+                                  </Button>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -3419,16 +3474,20 @@ export default function FieldMappingCanvas({
                       <TableHead className="text-foreground/80 dark:text-foreground/75 w-[34%] py-3 pr-2 pl-4 text-xs font-semibold">
                         Source field
                       </TableHead>
+                      <TableHead className="w-14 px-1 py-3">
+                        <span className="sr-only">Direction</span>
+                      </TableHead>
                       <TableHead className="text-foreground/80 dark:text-foreground/75 w-[34%] px-2 py-3 text-xs font-semibold">
                         Destination field
                       </TableHead>
-                      {showDirectionToggle && (
-                        <TableHead className="text-foreground/80 dark:text-foreground/75 w-28 px-2 py-3 text-xs font-semibold">
-                          Direction
-                        </TableHead>
-                      )}
-                      <TableHead className="text-foreground/80 dark:text-foreground/75 w-32 px-2 py-3 text-xs font-semibold">
-                        Identifier
+                      <TableHead className="text-foreground/80 dark:text-foreground/75 w-16 px-2 py-3 text-center text-xs font-semibold">
+                        <span
+                          className="inline-flex items-center gap-1"
+                          data-guide="identifier-column"
+                        >
+                          Key
+                          <IdentifierHelp />
+                        </span>
                       </TableHead>
                       <TableHead className="text-foreground/80 dark:text-foreground/75 py-3 pr-4 pl-2 text-right text-xs font-semibold">
                         Actions
@@ -3458,7 +3517,18 @@ export default function FieldMappingCanvas({
                         (n) => n.blocking,
                       );
                       const primaryIssue = rowAttentionIssues[0];
-                      const direction = m.direction ?? 'bidirectional';
+                      // Same per-destination transform the save payload uses.
+                      const rowReversible = isReversibleTransform(
+                        m.transformType,
+                        m.transformType !== 'combine' && m.destRules?.[dk]
+                          ? { rules: m.destRules[dk] }
+                          : m.transformConfig,
+                      );
+                      const direction: MappingDirection = rowReversible
+                        ? (m.direction ?? 'bidirectional')
+                        : m.direction === 'reverse_only'
+                          ? 'reverse_only'
+                          : 'forward_only';
                       const rowDirectionReadOnly =
                         m.transformType === 'combine' ||
                         m.sourceField.startsWith('__cross_object__:') ||
@@ -3499,9 +3569,11 @@ export default function FieldMappingCanvas({
                                 ? 'bg-destructive/[0.04] dark:bg-destructive/[0.07]'
                                 : 'bg-warning/[0.035] dark:bg-warning/[0.06]'),
                             isJustAdded &&
+                              !isAutoMapped &&
                               'ring-primary/40 bg-primary/10 shadow-xs ring-2',
                             isAutoMapped &&
-                              'bg-primary/[0.025] dark:bg-primary/[0.04]',
+                              !hasAttentionIssue &&
+                              'bg-muted/[0.18]',
                           )}
                         >
                           {/* Column 1: Source Field (with Direction Arrow pointing to Destination) */}
@@ -3549,13 +3621,17 @@ export default function FieldMappingCanvas({
                                           )}
                                       </span>
                                       {isAutoMapped ? (
+                                        /* Icon only: the word repeats on every
+                                           auto-mapped row and crowds the field
+                                           name. The label lives on hover. */
                                         <Badge
                                           variant="secondary"
                                           size="xs"
-                                          className="bg-primary/10 text-primary gap-1 border-0 font-medium"
+                                          className="bg-success/10 text-success size-4 shrink-0 justify-center border-0 p-0"
+                                          title="Auto-mapped"
+                                          aria-label="Auto-mapped"
                                         >
-                                          <Sparkles className="text-primary size-2.5 shrink-0" />
-                                          <span>Auto-mapped</span>
+                                          <Sparkles className="text-success size-2.5 shrink-0" />
                                         </Badge>
                                       ) : isNewlyAdded ? (
                                         <Badge
@@ -3605,17 +3681,24 @@ export default function FieldMappingCanvas({
                                   </>
                                 )}
                               </div>
-                              <DirectionArrow
-                                direction={
-                                  showDirectionToggle
-                                    ? direction
-                                    : 'forward_only'
-                                }
-                              />
                             </div>
                           </TableCell>
 
-                          {/* Column 2: Destination Field */}
+                          {/* Column 2: Direction, centred between the two fields */}
+                          <TableCell className="w-14 px-1 py-2 text-center align-middle">
+                            <DirectionControl
+                              direction={
+                                showDirectionToggle ? direction : 'forward_only'
+                              }
+                              editable={
+                                showDirectionToggle && !rowDirectionReadOnly
+                              }
+                              reversible={rowReversible}
+                              onChange={(v) => setDirection(m.sourceField, v)}
+                            />
+                          </TableCell>
+
+                          {/* Column 3: Destination Field */}
                           <TableCell className="min-w-0 px-2 py-2 align-middle">
                             {isEditing ? (
                               <FieldSelect
@@ -3689,6 +3772,7 @@ export default function FieldMappingCanvas({
                                     <Badge
                                       variant="secondary"
                                       size="xs"
+                                      tone="warning"
                                       className="bg-warning/15 text-warning-foreground hover:bg-warning/25 shrink-0 cursor-pointer gap-1 border-0 font-normal"
                                       onClick={() =>
                                         openSettingsDrawer(
@@ -3712,90 +3796,41 @@ export default function FieldMappingCanvas({
                             )}
                           </TableCell>
 
-                          {/* Column 3: Direction (if bidirectional) */}
-                          {showDirectionToggle && (
-                            <TableCell className="w-28 px-2 py-2 align-middle">
-                              {rowDirectionReadOnly ? (
-                                <Badge
-                                  variant="secondary"
-                                  size="xs"
-                                  className="bg-muted/60 text-muted-foreground gap-1 border-0 whitespace-nowrap"
-                                >
-                                  <ArrowLeftRight className="text-muted-foreground size-3" />
-                                  <span>
-                                    {
-                                      DIRECTION_OPTIONS.find(
-                                        (o) => o.value === direction,
-                                      )?.label
-                                    }
-                                  </span>
-                                </Badge>
-                              ) : (
-                                <Select
-                                  value={direction}
-                                  onValueChange={(v) =>
-                                    setDirection(
-                                      m.sourceField,
-                                      v as MappingDirection,
-                                    )
-                                  }
-                                >
-                                  <SelectTrigger
-                                    size="sm"
-                                    className="bg-muted/20 border-border/40 hover:bg-muted/30 h-8 w-full text-xs"
-                                  >
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent align="start">
-                                    {DIRECTION_OPTIONS.map((o) => (
-                                      <SelectItem
-                                        key={o.value}
-                                        value={o.value}
-                                        className="text-xs"
-                                      >
-                                        {o.label}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              )}
-                            </TableCell>
-                          )}
-
-                          {/* Column 4: Identifier */}
-                          <TableCell className="w-32 px-2 py-2 align-middle">
+                          {/* Column 4: Identifier — the key alone carries the
+                              meaning, so the column stays narrow and the words
+                              are on hover. */}
+                          <TableCell className="w-16 px-2 py-2 text-center align-middle">
                             {!isEditing &&
                               (isMatch ? (
-                                <Badge
-                                  variant="secondary"
-                                  size="xs"
-                                  className="bg-primary/10 text-primary hover:bg-primary/20 shrink-0 cursor-pointer gap-1.5 border-0 font-medium"
+                                <button
+                                  type="button"
+                                  className="bg-primary/10 text-primary hover:bg-primary/20 inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-semibold transition-colors"
                                   onClick={() => toggleMatch(m.sourceField, dk)}
+                                  aria-label="Identifier — click to unset"
                                   title={
                                     isNewlySetIdentifier
-                                      ? 'Identifier match key (will move to top on save) — click to unset'
-                                      : 'Identifier match key (click to unset)'
+                                      ? 'Identifier (will move to top on save) — click to unset'
+                                      : 'Identifier (click to unset)'
                                   }
                                 >
-                                  <KeyRound className="text-primary size-3 shrink-0" />
-                                  <span>
-                                    Identifier
-                                    {matchMode === 'or' &&
-                                      m.matchOrder != null &&
-                                      ` #${m.matchOrder}`}
-                                  </span>
-                                </Badge>
+                                  <KeyRound className="size-3.5 shrink-0" />
+                                  {matchMode === 'or' &&
+                                    m.matchOrder != null && (
+                                      <span>{m.matchOrder}</span>
+                                    )}
+                                </button>
                               ) : (
                                 <Button
                                   type="button"
                                   variant="ghost"
-                                  size="sm"
-                                  className="text-muted-foreground hover:text-primary hover:bg-primary/10 border-border/70 hover:border-primary/40 h-7.5 shrink-0 cursor-pointer gap-1.5 rounded-lg border border-dashed px-2 text-xs font-medium opacity-0 transition-opacity group-hover/row:opacity-100"
+                                  size="icon-sm"
+                                  className="text-muted-foreground hover:text-primary hover:bg-primary/10 border-border/70 hover:border-primary/40 size-7 shrink-0 cursor-pointer rounded-lg border border-dashed opacity-0 transition-opacity group-hover/row:opacity-100"
                                   onClick={() => toggleMatch(m.sourceField, dk)}
-                                  title="Set as identifier match key (will move to top on save)"
+                                  data-guide="set-identifier"
+                                  aria-label="Set as identifier"
+                                  title="Set as identifier (will move to top on save)"
                                 >
                                   <KeyRound className="size-3.5" />
-                                  Set Identifier
                                 </Button>
                               ))}
                           </TableCell>
@@ -3844,372 +3879,205 @@ export default function FieldMappingCanvas({
                                 </Button>
                               </div>
                             ) : (
-                              <div className="relative flex items-center justify-end">
-                                {/* 3-dots Dropdown Trigger: anchored at far right, smoothly revealed when front buttons slide left */}
-                                <div className="absolute right-0 flex items-center justify-center">
-                                  <DropdownMenu
-                                    open={openDropdownPair === pairKey}
-                                    onOpenChange={(open) =>
-                                      setOpenDropdownPair(open ? pairKey : null)
+                              <div className="flex items-center justify-end gap-1.5">
+                                {hasAttentionIssue && primaryIssue ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                      hasBlockingIssue
+                                        ? 'destructive'
+                                        : 'secondary'
                                     }
-                                  >
-                                    <DropdownMenuTrigger asChild>
-                                      <button
-                                        type="button"
-                                        className={cn(
-                                          'text-muted-foreground hover:text-foreground hover:bg-muted/70 flex size-7 cursor-pointer items-center justify-center rounded-lg transition-all duration-200 ease-out outline-none',
-                                          'opacity-0 group-hover/row:opacity-100',
-                                          openDropdownPair === pairKey &&
-                                            'opacity-100',
-                                        )}
-                                        aria-label="More row options"
-                                      >
-                                        <MoreVertical className="size-4 shrink-0 transition-colors" />
-                                      </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                      align="end"
-                                      className="w-52"
-                                    >
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          openSettingsDrawer(
-                                            m.sourceField,
-                                            dk,
-                                            'all',
-                                          )
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <Settings2 className="text-primary size-3.5" />
-                                        <span>Field Settings</span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuItem
-                                        onClick={() =>
+                                    className="gap-1.5 border-0"
+                                    onClick={() => {
+                                      if (
+                                        primaryIssue.actionType === 'value_map'
+                                      ) {
+                                        if (canUseTransforms) {
                                           openSettingsDrawer(
                                             m.sourceField,
                                             dk,
                                             'transforms',
-                                          )
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <Zap className="text-warning size-3.5" />
-                                        <span>Transform Rules</span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          openSettingsDrawer(
-                                            m.sourceField,
-                                            dk,
-                                            'fallbacks',
-                                          )
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <Settings2 className="text-muted-foreground size-3.5" />
-                                        <span>Default Values</span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          openSettingsDrawer(
-                                            m.sourceField,
-                                            dk,
-                                            'skips',
-                                          )
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <Filter className="text-primary size-3.5" />
-                                        <span>Skip Conditions</span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuSeparator />
-
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          toggleMatch(m.sourceField, dk)
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <KeyRound className="text-primary size-3.5" />
-                                        <span>
-                                          {isMatch
-                                            ? 'Unset Identifier'
-                                            : 'Set as Identifier'}
-                                        </span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuItem
-                                        onClick={() =>
-                                          setUpdatePolicy(
-                                            m.sourceField,
-                                            dk,
-                                            updatePolicy === 'create_only'
-                                              ? 'always'
-                                              : 'create_only',
-                                          )
-                                        }
-                                        className="gap-2 text-xs"
-                                      >
-                                        <ArrowRight className="size-3.5" />
-                                        <span>
-                                          {updatePolicy === 'create_only'
-                                            ? 'Policy: Overwrite'
-                                            : 'Policy: Create Only'}
-                                        </span>
-                                      </DropdownMenuItem>
-
-                                      <DropdownMenuSeparator />
-
-                                      <DropdownMenuItem
-                                        className="text-destructive focus:text-destructive focus:bg-destructive/10 gap-2 text-xs"
-                                        onClick={() =>
-                                          remove(m.sourceField, dk)
-                                        }
-                                      >
-                                        <X className="size-3.5" />
-                                        <span>Remove Mapping</span>
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-
-                                {/* Front action buttons: smooth 28px slide-to-reveal on row hover */}
-                                <div
-                                  className={cn(
-                                    'flex items-center gap-1.5 transition-transform duration-200 ease-out',
-                                    'group-hover/row:-translate-x-7',
-                                    openDropdownPair === pairKey &&
-                                      '-translate-x-7',
-                                  )}
-                                >
-                                  {hasAttentionIssue && primaryIssue ? (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant={
-                                        hasBlockingIssue
-                                          ? 'destructive'
-                                          : 'secondary'
-                                      }
-                                      className="gap-1.5 border-0"
-                                      onClick={() => {
-                                        if (
-                                          primaryIssue.actionType ===
-                                          'value_map'
-                                        ) {
-                                          if (canUseTransforms) {
-                                            const existingRules = (m
-                                              .destRules?.[dk] ?? []) as Rule[];
-                                            if (
-                                              !existingRules.some(
-                                                (r) =>
-                                                  r.type === 'value_map' ||
-                                                  r.type === 'value_mapping',
-                                              )
-                                            ) {
-                                              saveRules(m.sourceField, dk, [
-                                                ...existingRules,
-                                                {
-                                                  type: 'value_map',
-                                                  enabled: true,
-                                                  map: {},
-                                                  fallback: '',
-                                                },
-                                              ]);
-                                            }
-                                            openSettingsDrawer(
-                                              m.sourceField,
-                                              dk,
-                                              'transforms',
-                                            );
-                                          } else {
-                                            promptUpgrade(
-                                              TRANSFORM_UPGRADE_MESSAGE,
-                                            );
-                                          }
-                                        } else if (
-                                          primaryIssue.actionType === 'cast'
-                                        ) {
-                                          if (canUseTransforms) {
-                                            openSettingsDrawer(
-                                              m.sourceField,
-                                              dk,
-                                              'transforms',
-                                            );
-                                          } else {
-                                            promptUpgrade(
-                                              TRANSFORM_UPGRADE_MESSAGE,
-                                            );
-                                          }
+                                          );
                                         } else {
-                                          openSettingsDrawer(
-                                            m.sourceField,
-                                            dk,
-                                            primaryIssue.actionType ===
-                                              'open_drawer'
-                                              ? 'fallbacks'
-                                              : 'transforms',
+                                          promptUpgrade(
+                                            TRANSFORM_UPGRADE_MESSAGE,
                                           );
                                         }
-                                      }}
-                                      title={
-                                        primaryIssue.why || primaryIssue.note
-                                      }
-                                    >
-                                      <AlertTriangle
-                                        className={cn(
-                                          'size-4 shrink-0',
-                                          hasBlockingIssue
-                                            ? 'text-destructive-foreground'
-                                            : 'text-warning',
-                                        )}
-                                      />
-                                      <span>
-                                        {primaryIssue.actionType === 'value_map'
-                                          ? 'Map values'
-                                          : primaryIssue.actionType ===
-                                              'open_drawer'
-                                            ? 'Set default'
-                                            : 'Action required'}
-                                      </span>
-                                    </Button>
-                                  ) : ruleCount > 0 ? (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          type="button"
-                                          variant="secondary"
-                                          size="sm"
-                                          className={cn(
-                                            'h-8 gap-1.5 border-0 text-xs font-medium',
-                                            glowing === 'rule' && GLOW_CLASS,
-                                          )}
-                                          onClick={() => {
-                                            if (glowing === 'rule')
-                                              setGlow(null);
-                                            openSettingsDrawer(
-                                              m.sourceField,
-                                              dk,
-                                              'transforms',
-                                            );
-                                          }}
-                                          title="Edit field settings and rules"
-                                        >
-                                          {!canUseTransforms ? (
-                                            <Lock className="text-muted-foreground size-3.5" />
-                                          ) : (
-                                            <Zap className="text-warning size-3.5" />
-                                          )}
-                                          <span>{`Rule${ruleCount > 1 ? ` (${ruleCount})` : ''}`}</span>
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent side="bottom">
-                                        {!canUseTransforms
-                                          ? "Field transform rules aren't available on your plan."
-                                          : glowing === 'rule'
-                                            ? 'This mapping just changed — check the rule still fits.'
-                                            : 'Edit the transform rule applied before this field syncs.'}
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  ) : (
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          className={cn(
-                                            'h-8 gap-1.5 text-xs font-medium',
-                                            glowing === 'rule' && GLOW_CLASS,
-                                          )}
-                                          onClick={() => {
-                                            if (glowing === 'rule')
-                                              setGlow(null);
-                                            openSettingsDrawer(
-                                              m.sourceField,
-                                              dk,
-                                              'transforms',
-                                            );
-                                          }}
-                                          title="Add field transform rule"
-                                        >
-                                          {!canUseTransforms ? (
-                                            <Lock className="text-muted-foreground size-3.5" />
-                                          ) : (
-                                            <Plus className="size-3.5" />
-                                          )}
-                                          <span>Add Rule</span>
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent side="bottom">
-                                        {!canUseTransforms
-                                          ? "Field transform rules aren't available on your plan."
-                                          : 'Add a rule to transform the value before it syncs.'}
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  )}
-
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="icon-xs"
-                                        className="border-border/80 bg-background text-muted-foreground hover:border-foreground/50 hover:text-foreground hover:bg-muted/30 size-7 cursor-pointer rounded-lg border-dashed shadow-xs transition-all"
-                                        onClick={() => {
-                                          if (m.transformType === 'combine') {
-                                            setEditingCombineSource(
-                                              m.sourceField,
-                                            );
-                                            setShowCombineComposer(true);
-                                            return;
-                                          }
-                                          setEditingPair({
-                                            sourceField: m.sourceField,
-                                            destKey: dk,
-                                          });
-                                          setEditDraft({
-                                            sourceField: m.sourceField,
-                                            destKey: dk,
-                                          });
-                                        }}
-                                        aria-label="Change fields"
-                                        title="Change fields"
-                                      >
-                                        <Pencil className="size-3.5" />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="bottom">
-                                      Change fields
-                                    </TooltipContent>
-                                  </Tooltip>
-
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="icon-xs"
-                                        className="border-destructive/40 bg-background text-destructive hover:border-destructive hover:bg-destructive/10 size-7 cursor-pointer rounded-lg border-dashed shadow-xs transition-all"
-                                        onClick={() =>
-                                          remove(m.sourceField, dk)
+                                      } else if (
+                                        primaryIssue.actionType === 'cast'
+                                      ) {
+                                        if (canUseTransforms) {
+                                          openSettingsDrawer(
+                                            m.sourceField,
+                                            dk,
+                                            'transforms',
+                                          );
+                                        } else {
+                                          promptUpgrade(
+                                            TRANSFORM_UPGRADE_MESSAGE,
+                                          );
                                         }
-                                        aria-label="Remove mapping"
-                                        title="Remove mapping"
+                                      } else {
+                                        openSettingsDrawer(
+                                          m.sourceField,
+                                          dk,
+                                          primaryIssue.actionType ===
+                                            'open_drawer'
+                                            ? 'fallbacks'
+                                            : 'transforms',
+                                        );
+                                      }
+                                    }}
+                                    title={
+                                      primaryIssue.why || primaryIssue.note
+                                    }
+                                  >
+                                    <AlertTriangle
+                                      className={cn(
+                                        'size-4 shrink-0',
+                                        hasBlockingIssue
+                                          ? 'text-destructive-foreground'
+                                          : 'text-warning',
+                                      )}
+                                    />
+                                    <span>
+                                      {primaryIssue.actionType === 'value_map'
+                                        ? 'Map values'
+                                        : primaryIssue.actionType ===
+                                            'open_drawer'
+                                          ? 'Set default'
+                                          : 'Action required'}
+                                    </span>
+                                  </Button>
+                                ) : ruleCount > 0 ? (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        className={cn(
+                                          'h-8 gap-1.5 border-0 text-xs font-medium',
+                                          glowing === 'rule' && GLOW_CLASS,
+                                        )}
+                                        onClick={() => {
+                                          if (glowing === 'rule') setGlow(null);
+                                          openSettingsDrawer(
+                                            m.sourceField,
+                                            dk,
+                                            'transforms',
+                                          );
+                                        }}
+                                        title="Edit field settings and rules"
                                       >
-                                        <X className="size-3.5" />
+                                        {!canUseTransforms ? (
+                                          <Lock className="text-muted-foreground size-3.5" />
+                                        ) : (
+                                          <Zap className="text-warning size-3.5" />
+                                        )}
+                                        <span>{`Rule${ruleCount > 1 ? ` (${ruleCount})` : ''}`}</span>
                                       </Button>
                                     </TooltipTrigger>
                                     <TooltipContent side="bottom">
-                                      Remove mapping
+                                      {!canUseTransforms
+                                        ? "Field transform rules aren't available on your plan."
+                                        : glowing === 'rule'
+                                          ? 'This mapping just changed — check the rule still fits.'
+                                          : 'Edit the transform rule applied before this field syncs.'}
                                     </TooltipContent>
                                   </Tooltip>
-                                </div>
+                                ) : (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className={cn(
+                                          'h-8 gap-1.5 text-xs font-medium',
+                                          glowing === 'rule' && GLOW_CLASS,
+                                        )}
+                                        onClick={() => {
+                                          if (glowing === 'rule') setGlow(null);
+                                          openSettingsDrawer(
+                                            m.sourceField,
+                                            dk,
+                                            'transforms',
+                                          );
+                                        }}
+                                        title="Add field transform rule"
+                                      >
+                                        {!canUseTransforms ? (
+                                          <Lock className="text-muted-foreground size-3.5" />
+                                        ) : (
+                                          <Plus className="size-3.5" />
+                                        )}
+                                        <span>Add Rule</span>
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="bottom">
+                                      {!canUseTransforms
+                                        ? "Field transform rules aren't available on your plan."
+                                        : 'Add a rule to transform the value before it syncs.'}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-xs"
+                                      className="border-border/80 bg-background text-muted-foreground hover:border-foreground/50 hover:text-foreground hover:bg-muted/30 size-7 cursor-pointer rounded-lg border-dashed shadow-xs transition-all"
+                                      onClick={() => {
+                                        if (m.transformType === 'combine') {
+                                          setEditingCombineSource(
+                                            m.sourceField,
+                                          );
+                                          setShowCombineComposer(true);
+                                          return;
+                                        }
+                                        setEditingPair({
+                                          sourceField: m.sourceField,
+                                          destKey: dk,
+                                        });
+                                        setEditDraft({
+                                          sourceField: m.sourceField,
+                                          destKey: dk,
+                                        });
+                                      }}
+                                      aria-label="Change fields"
+                                      title="Change fields"
+                                    >
+                                      <Pencil className="size-3.5" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="bottom">
+                                    Change fields
+                                  </TooltipContent>
+                                </Tooltip>
+
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon-xs"
+                                      className="border-destructive/40 bg-background text-destructive hover:border-destructive hover:bg-destructive/10 size-7 cursor-pointer rounded-lg border-dashed shadow-xs transition-all"
+                                      onClick={() => remove(m.sourceField, dk)}
+                                      aria-label="Remove mapping"
+                                      title="Remove mapping"
+                                    >
+                                      <X className="size-3.5" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="bottom">
+                                    Remove mapping
+                                  </TooltipContent>
+                                </Tooltip>
                               </div>
                             )}
                           </TableCell>
@@ -4314,6 +4182,8 @@ export default function FieldMappingCanvas({
         <AutoMapReviewDialog
           preview={autoMapPreview}
           destFields={destFields}
+          sourceLabel={PLATFORM_LABEL[sourcePlatform] ?? sourcePlatform}
+          destLabel={PLATFORM_LABEL[destPlatform] ?? destPlatform}
           onCancel={() => setAutoMapPreview(null)}
           onApply={applyAutoMap}
         />

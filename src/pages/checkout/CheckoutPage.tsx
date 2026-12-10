@@ -1,30 +1,41 @@
 import { Elements } from '@stripe/react-stripe-js';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Lock } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ChangePlanUpgradeForm } from './ChangePlanUpgradeForm';
 import { CheckoutForm } from './CheckoutForm';
 import { OrderSummary } from './OrderSummary';
+import {
+  RazorpayChangePlanForm,
+  RazorpayCheckoutForm,
+} from './RazorpayCheckoutForm';
 
+import { PublicBillingShell } from '@/components/layout/PublicBillingShell';
 import { useTheme } from '@/components/theme-provider';
 import HeadingPair from '@/components/shared/HeadingPair';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { clearPendingPlan, savePendingPlan } from '@/lib/pendingPlan';
-import { stripePromise, isStripeConfigured } from '@/lib/stripe';
+import { useStripeClient } from '@/lib/stripe';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import {
   usePlansQuery,
   useRefreshPlanMutation,
   useSubscriptionQuery,
 } from '@/queries/useBilling';
+import { usePublicPaymentConfigQuery } from '@/queries/usePaymentGateways';
 import type { ApiPlan, ApiPrice, BillingInterval, PlanId } from '@/types';
 import { PageLoader } from '@/components/ui/brand-loader';
 
 const ACTIVE_SUB_STATUSES = new Set(['active', 'trialing']);
 
 export default function CheckoutPage() {
+  const {
+    stripePromise,
+    isStripeConfigured,
+    isLoading: stripeLoading,
+  } = useStripeClient();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   // Applied promo code, owned here so the summary (which collects it) and the form (which
@@ -39,6 +50,7 @@ export default function CheckoutPage() {
   const { currentUser } = useSynkazoAuth();
   const refreshPlan = useRefreshPlanMutation();
   const subQuery = useSubscriptionQuery({ enabled: !!currentUser });
+  const paymentConfig = usePublicPaymentConfigQuery();
   const { theme } = useTheme();
   const isDark =
     theme === 'dark' ||
@@ -114,6 +126,15 @@ export default function CheckoutPage() {
   const showChangePlanFormRef = useRef(false);
   if (isChangingPlan) showChangePlanFormRef.current = true;
   const showChangePlanForm = showChangePlanFormRef.current;
+  // New subscriptions use the active gateway; a plan change stays on the subscription's own.
+  const razorpayNewCheckout = paymentConfig.data?.activeGateway === 'razorpay';
+  const razorpayPlanChange = subQuery.data?.gateway === 'razorpay';
+  const needsStripe = showChangePlanForm
+    ? !razorpayPlanChange
+    : !razorpayNewCheckout;
+  const gatewayMissing = needsStripe
+    ? !isStripeConfigured
+    : !paymentConfig.data?.razorpayKeyId;
 
   // Not logged in → remember the pick and send them through registration first. Day-interval
   // plans aren't part of this anonymous resume flow (super_admin-only, never reached without
@@ -128,18 +149,31 @@ export default function CheckoutPage() {
     return <Navigate to="/register" replace />;
   }
 
-  if (!isStripeConfigured) {
+  const checkoutBadge = (
+    <span className="border-border bg-muted/40 text-muted-foreground hidden items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium sm:inline-flex">
+      <Lock className="text-primary size-3.5" aria-hidden="true" />
+      Secure checkout
+    </span>
+  );
+
+  if (!stripeLoading && !paymentConfig.isLoading && gatewayMissing) {
     return (
-      <Shell>
+      <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
         <p className="text-muted-foreground">
           Billing isn’t configured on this environment yet. Please contact
           support.
         </p>
-      </Shell>
+      </PublicBillingShell>
     );
   }
 
-  if (isRedirecting || plansQuery.isLoading || subQuery.isLoading) {
+  if (
+    isRedirecting ||
+    stripeLoading ||
+    paymentConfig.isLoading ||
+    plansQuery.isLoading ||
+    subQuery.isLoading
+  ) {
     return (
       <PageLoader
         label={isRedirecting ? 'Redirecting to checkout' : 'Loading checkout'}
@@ -147,9 +181,21 @@ export default function CheckoutPage() {
     );
   }
 
+  // Users with an active paid plan should never be redirected to checkout automatically.
+  // Only allow checkout if they need to purchase a plan or are actively executing a plan change.
+  if (
+    hasActiveSub &&
+    !isChangingPlan &&
+    !showChangePlanForm &&
+    !isRedirecting
+  ) {
+    clearPendingPlan();
+    return <Navigate to={safeRedirect ?? '/dashboard'} replace />;
+  }
+
   if (!resolved) {
     return (
-      <Shell>
+      <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
         <div className="space-y-4">
           <p className="text-muted-foreground">
             We couldn’t find that plan. Please pick one again.
@@ -157,14 +203,12 @@ export default function CheckoutPage() {
           <Button
             variant="link"
             className="px-0"
-            onClick={() => {
-              window.location.href = `${import.meta.env.VITE_FRONTEND_URL}/pricing`;
-            }}
+            onClick={() => navigate('/plans')}
           >
-            Back to pricing
+            Choose a plan
           </Button>
         </div>
-      </Shell>
+      </PublicBillingShell>
     );
   }
 
@@ -205,25 +249,23 @@ export default function CheckoutPage() {
   };
 
   return (
-    <Shell>
+    <PublicBillingShell badge={checkoutBadge} centerMain contentClassName="max-w-[940px]">
       <Button
         variant="ghost"
         size="sm"
         className="text-muted-foreground mb-6 -ml-2"
-        onClick={() => {
-          window.location.href = `${import.meta.env.VITE_FRONTEND_URL}/pricing`;
-        }}
+        onClick={() => navigate('/plans')}
       >
         <ArrowLeft className="h-4 w-4" /> Back to plans
       </Button>
       <div
-        className={`grid gap-8 ${showChangePlanForm ? 'max-w-2xl' : 'md:grid-cols-[1fr_360px]'}`}
+        className={`grid items-start gap-8 ${showChangePlanForm ? 'mx-auto max-w-2xl' : 'lg:grid-cols-[minmax(0,1fr)_360px]'}`}
       >
         <Card>
-          <CardContent>
+          <CardContent className="p-6 sm:p-8">
             <HeadingPair
               level="h1"
-              className="mb-4"
+              className="mb-6"
               title={
                 showChangePlanForm
                   ? 'Confirm your plan change'
@@ -231,10 +273,25 @@ export default function CheckoutPage() {
               }
             />
             {showChangePlanForm ? (
-              <ChangePlanUpgradeForm
+              razorpayPlanChange ? (
+                <RazorpayChangePlanForm
+                  price={price}
+                  onSuccess={onPurchaseSuccess}
+                />
+              ) : (
+                <ChangePlanUpgradeForm
+                  plan={plan}
+                  price={price}
+                  onSuccess={onPurchaseSuccess}
+                />
+              )
+            ) : razorpayNewCheckout ? (
+              <RazorpayCheckoutForm
                 plan={plan}
                 price={price}
                 onSuccess={onPurchaseSuccess}
+                couponCode={couponCode}
+                onCouponRejected={() => setCouponCode(undefined)}
               />
             ) : (
               <Elements
@@ -244,7 +301,28 @@ export default function CheckoutPage() {
                   amount: price.amount,
                   currency: price.currency,
                   paymentMethodCreation: 'manual',
-                  appearance: { theme: isDark ? 'night' : 'stripe' },
+                  appearance: {
+                    theme: isDark ? 'night' : 'stripe',
+                    variables: {
+                      colorPrimary: '#f85508',
+                      colorBackground: isDark ? '#18191d' : '#ffffff',
+                      colorText: isDark ? '#f3f4f6' : '#131418',
+                      colorDanger: '#db4437',
+                      fontFamily: 'Inter, system-ui, sans-serif',
+                      borderRadius: '12px',
+                      spacingUnit: '4px',
+                    },
+                    rules: {
+                      '.Input': {
+                        backgroundColor: isDark ? '#1f2026' : '#ffffff',
+                        boxShadow: 'none',
+                      },
+                      '.Input:focus': {
+                        borderColor: '#f85508',
+                        boxShadow: '0 0 0 1px #f85508',
+                      },
+                    },
+                  },
                 }}
               >
                 <CheckoutForm
@@ -271,14 +349,6 @@ export default function CheckoutPage() {
           />
         )}
       </div>
-    </Shell>
-  );
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="bg-background flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="mx-auto w-full max-w-4xl">{children}</div>
-    </div>
+    </PublicBillingShell>
   );
 }

@@ -71,6 +71,15 @@ export interface SuperAdminOrganisationDetail {
   paymentHoldActive?: boolean;
   paymentHoldSince?: string | null;
   manualHoldReason?: string | null;
+  syncHealth?: {
+    totalJobs: number;
+    activeJobs: number;
+    heldJobs: number;
+    pausedJobs: number;
+    failingJobs: number;
+    isWorkHeld: boolean;
+    lastSyncedAt: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -110,12 +119,20 @@ export interface SuperAdminCreateProjectDto {
   syncMode: 'one_way' | 'two_way';
 }
 
+export type SuperAdminProjectStatus = 'draft' | 'active' | 'paused' | 'error';
+
+export interface SuperAdminUpdateProjectDto {
+  name?: string;
+  description?: string;
+  status?: SuperAdminProjectStatus;
+}
+
 export interface SuperAdminProjectListItem {
   id: string;
   organisationId: string;
   name: string;
   description: string | null;
-  status: 'active' | 'archived' | 'setup';
+  status: SuperAdminProjectStatus;
   sourcePlatformId: string;
   destPlatformId: string;
   syncMode: string;
@@ -164,6 +181,10 @@ export interface SuperAdminJobListItem {
   checkpointRunId: string | null;
   syncAllPage: number | null;
   dataformaStartingCustomerId: number | null;
+  dataformaCustomerIdCursor?: number | null;
+  baselineMode?: import('./priorityQueue').QueueJobBaselineMode | null;
+  customBaselineAt?: string | null;
+  baselineTimezone?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -251,7 +272,11 @@ export interface SuperAdminCreateJobDto {
   syncDirection?: 'one_way' | 'two_way';
   syncTrigger?: 'new' | 'updated' | 'both';
   sourceOfTruth?: string;
+  conflictResolutionStrategy?:
+    'source_of_truth_wins' | 'most_recently_modified_wins';
   deleteHandling?: 'ignore' | 'soft_archive' | 'hard_delete';
+  syncFromMode?: 'date' | 'future_only';
+  syncFromDate?: string;
   hubspotWebhookEnabled?: boolean;
   idMappingSourceField?: string;
   idMappingDestField?: string;
@@ -260,6 +285,9 @@ export interface SuperAdminCreateJobDto {
   scheduleDays?: number[] | null;
   intervalMinutes?: number | null;
   timezone?: string;
+  baselineMode?: import('./priorityQueue').QueueJobBaselineMode | null;
+  baselineCustomAt?: string;
+  baselineTimezone?: string;
   destPipelineId?: string;
   statusMapping?: Record<string, string>;
   skipUpdateOnMatch?: boolean;
@@ -300,7 +328,12 @@ export interface SuperAdminRunStatus {
 
 export interface SuperAdminBillingOverview {
   plan: {
-    planAccessSource?: 'free' | 'stripe_subscription' | 'manual_override';
+    planAccessSource?:
+      | 'free'
+      | 'stripe_subscription'
+      | 'razorpay_subscription'
+      | 'manual_override';
+    gateway?: 'stripe' | 'razorpay';
     pastDueStartedAt?: string | null;
     paymentHoldActive?: boolean;
     planId: string | null;
@@ -329,12 +362,14 @@ export interface SuperAdminBillingOverview {
 
 export interface SuperAdminInvoiceListItem {
   id: string;
+  gateway?: 'stripe' | 'razorpay';
   invoiceNumber: string | null;
   status: string;
   amount?: number;
   totalAmount?: number;
   amountDue: number;
   amountPaid: number;
+  refundedAmount?: number;
   currency: string;
   createdAt: string;
   paidAt: string | null;
@@ -862,6 +897,7 @@ export interface SuperAdminCreateAssociationRuleDto {
 
 export interface SuperAdminUpdateAssociationRuleDto {
   name?: string;
+  cardinality?: string;
   assocTypeId?: number;
   assocCategory?: string;
   assocLabel?: string;

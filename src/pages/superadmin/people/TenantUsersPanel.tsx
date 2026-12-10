@@ -217,7 +217,7 @@ export default function TenantUsersPanel() {
                 ) : (
                   <UserX className="size-4" />
                 )}
-                {user.isActive === false ? 'Reactivate' : 'Deactivate'}
+                {user.isActive === false ? 'Restore' : 'Delete'}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -361,8 +361,8 @@ export default function TenantUsersPanel() {
           memberAction?.kind === 'role'
             ? 'Change member role'
             : memberAction?.kind === 'reactivate'
-              ? 'Reactivate member'
-              : 'Deactivate member'
+              ? 'Restore member'
+              : 'Delete member'
         }
         description={
           memberAction
@@ -373,8 +373,8 @@ export default function TenantUsersPanel() {
           memberAction?.kind === 'role'
             ? 'Change role'
             : memberAction?.kind === 'reactivate'
-              ? 'Reactivate'
-              : 'Deactivate'
+              ? 'Restore'
+              : 'Delete'
         }
         tone={memberAction?.kind === 'deactivate' ? 'danger' : 'warning'}
         organisationName={memberAction?.user.email ?? ''}

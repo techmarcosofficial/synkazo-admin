@@ -59,6 +59,7 @@ export default function JobHeader() {
           isSyncing={isSyncing}
           onStop={handleStop}
           highlighted={highlightStatusGuide}
+          align="end"
         />
       }
     />

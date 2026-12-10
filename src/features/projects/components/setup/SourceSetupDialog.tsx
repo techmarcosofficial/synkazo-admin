@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, CircleHelp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -11,6 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import {
   PlatformPairField,
   SyncModeField,
@@ -46,12 +52,16 @@ export default function SourceSetupDialog() {
 
   const [source, setSource] = useState<PlatformId | ''>('');
   const [syncMode, setSyncMode] = useState<ProjectSyncMode | ''>('');
+  const [completedProjectIds, setCompletedProjectIds] = useState<string[]>([]);
 
   // The first project still awaiting a source. Destination is always HubSpot, so
   // a missing source is the only thing that can be unset at this stage.
   const pendingProject = useMemo(
-    () => projects.find((p) => !p.sourcePlatformId),
-    [projects],
+    () =>
+      projects.find(
+        (p) => !p.sourcePlatformId && !completedProjectIds.includes(p.id),
+      ),
+    [projects, completedProjectIds],
   );
 
   const platformOptions = useMemo(
@@ -73,12 +83,16 @@ export default function SourceSetupDialog() {
 
   const handleFinish = () => {
     if (!source || !syncMode) return;
+    const projectId = pendingProject.id;
     updateProject.mutate(
-      { id: pendingProject.id, data: { sourcePlatformId: source, syncMode } },
+      { id: projectId, data: { sourcePlatformId: source, syncMode } },
       {
         onSuccess: () => {
+          setCompletedProjectIds((prev) =>
+            prev.includes(projectId) ? prev : [...prev, projectId],
+          );
           showToast.success('Source platform set.');
-          navigate(`/projects/${pendingProject.id}/connections`);
+          navigate(`/projects/${projectId}?tab=connections`);
         },
         onError: () =>
           showToast.error(
@@ -93,30 +107,58 @@ export default function SourceSetupDialog() {
       <DialogContent
         size="xl"
         showCloseButton={false}
+        onOpenAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
         onPointerDownOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>Choose your source platform</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="flex items-center gap-1.5">
+            Choose your source platform
+            <TooltipProvider delayDuration={150}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground hover:text-foreground"
+                    aria-label="About choosing your source platform"
+                  >
+                    <CircleHelp className="size-4" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent
+                  side="right"
+                  className="max-w-xs px-3.5 py-2.5 text-xs leading-relaxed font-normal"
+                >
+                  <p className="text-left">
+                    HubSpot is connected as your destination. Pick the platform
+                    synkazo should read records from to finish setting up{' '}
+                    <span className="font-semibold">{pendingProject.name}</span>
+                    . This choice is permanent.
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
             HubSpot is connected as your destination. Pick the platform synkazo
-            should read records from to finish setting up{' '}
-            <span className="text-foreground font-medium">
-              {pendingProject.name}
-            </span>
-            . This choice is permanent.
+            should read records from to finish setting up {pendingProject.name}.
+            This choice is permanent.
           </DialogDescription>
         </DialogHeader>
 
         <PlatformPairField
           sourceValue={source}
           destValue="hubspot"
+          syncMode={syncMode}
           platforms={platformOptions}
           sourcePlatforms={sourcePlatformOptions}
           destPlatforms={destPlatformOptions}
           disabled={platformsLoading}
           destDisabled
+          destCardClassName="border-success bg-success/5"
           onSourceChange={(value) => setSource(value)}
           onDestChange={() => {}}
         />
@@ -128,12 +170,13 @@ export default function SourceSetupDialog() {
         />
 
         <div className="flex items-center justify-between gap-3">
-          <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
             <PlatformIcon platformId="hubspot" size={16} />
             <CheckCircle2 className="text-success size-3.5" /> HubSpot already
             connected
-          </p>
+          </div>
           <Button
+            type="button"
             onClick={handleFinish}
             disabled={!source || !syncMode || updateProject.isPending}
           >

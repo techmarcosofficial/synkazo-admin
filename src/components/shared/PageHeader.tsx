@@ -3,6 +3,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import HeadingPair from '@/components/shared/HeadingPair';
+import InfoTip from '@/components/shared/InfoTip';
 import { cn } from '@/lib/utils';
 import { useHeaderStore } from '@/stores/useHeaderStore';
 import { useWorkspaceKind } from '@/lib/workspace-context';
@@ -72,14 +73,9 @@ export default function PageHeader({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-3">
                 <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+                {description && <InfoTip>{description}</InfoTip>}
                 {badge}
               </div>
-
-              {description && (
-                <p className="text-muted-foreground mt-1.5 max-w-3xl text-sm leading-5">
-                  {description}
-                </p>
-              )}
             </div>
           ) : greeting ? (
             <div
@@ -89,9 +85,10 @@ export default function PageHeader({
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
-                <h1 className="min-w-0 flex-1">
-                  <span className="text-muted-foreground block text-xs leading-5 sm:text-sm">
-                    {greeting},
+                <h1 className="min-w-0">
+                  <span className="text-muted-foreground inline-flex items-center gap-1.5 text-xs leading-5 sm:text-sm">
+                    <span>{greeting},</span>
+                    {description && <InfoTip>{description}</InfoTip>}
                   </span>
                   <span className="text-foreground mt-0.5 block text-2xl leading-tight font-bold tracking-tight [overflow-wrap:anywhere] sm:text-[28px]">
                     {title}
@@ -99,11 +96,6 @@ export default function PageHeader({
                 </h1>
                 {badge}
               </div>
-              {description && (
-                <p className="text-muted-foreground mt-1 text-xs leading-5 sm:text-sm">
-                  {description}
-                </p>
-              )}
             </div>
           ) : (
             <HeadingPair

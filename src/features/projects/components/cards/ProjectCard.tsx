@@ -52,16 +52,16 @@ export default function ProjectCard({ project, jobCount }: ProjectCardProps) {
         activeEnv ? (
           <Link
             to={`/projects/${project.id}?tab=settings&section=environments`}
-            className="focus-visible:ring-ring inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-ring relative z-10 inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
             title={
               isSandbox
-                ? 'Operating in Sandbox (Test Mode) — Click to open Environment Settings'
-                : 'Operating in Production (Live) — Click to open Environment Settings'
+                ? 'Test mode — click to open Environment Settings'
+                : 'Live mode — click to open Environment Settings'
             }
           >
             <StatusBadge
               status={activeEnv}
-              label={isSandbox ? 'Sandbox' : 'Production'}
+              label={isSandbox ? 'Test' : 'Live'}
               size="sm"
             />
           </Link>

@@ -11,6 +11,7 @@ import IndividualSchedulerList, {
   type IndividualScheduleDraft,
 } from '@/components/jobs/IndividualSchedulerList';
 import { Button } from '@/components/ui/button';
+import InfoTip from '@/components/shared/InfoTip';
 import { Spinner } from '@/components/ui/spinner';
 import { showToast } from '@/lib/toast';
 import { useProjectJobsQuery } from '@/queries/useJobs';
@@ -46,6 +47,7 @@ import QueueScheduleCard, {
 } from './QueueScheduleCard';
 import QueueStatusPanel from './QueueStatusPanel';
 import SchedulerDraftFooter from './SchedulerDraftFooter';
+import SchedulerGuide from './SchedulerGuide';
 
 const EMPTY_QUEUE_JOBS: QueueJob[] = [];
 
@@ -126,16 +128,16 @@ export default function PriorityQueuePanel({
   const schedule = scheduleDraft ?? queueScheduleDraft(queue.queue);
   const availableJobsCount = (jobsQuery.data ?? []).filter(
     (job) =>
-      !serverJobs.some((row) => row.jobId === job.id) &&
+      !localJobs.some((row) => row.jobId === job.id) &&
       !stagedJobs.some((row) => row.jobId === job.id),
   ).length;
   const inlineJobs = (jobsQuery.data ?? []).map((job) => {
     const staged = Object.values(startingCustomerEdits).find(
       (value) => value.jobId === job.id,
     );
-    return staged?.startingCustomerId == null
-      ? job
-      : { ...job, dataformaStartingCustomerId: staged.startingCustomerId };
+    return staged && staged.startingCustomerId !== undefined
+      ? { ...job, dataformaStartingCustomerId: staged.startingCustomerId }
+      : job;
   });
   const hasChanges =
     modeDraft !== null ||
@@ -189,8 +191,8 @@ export default function PriorityQueuePanel({
     if (
       projectQuery.data?.sourcePlatformId === 'dataforma' &&
       job?.sourceObject === 'customers' &&
-      values.startingCustomerId != null &&
-      values.startingCustomerId !== (job.dataformaStartingCustomerId ?? 0)
+      values.startingCustomerId !== undefined &&
+      values.startingCustomerId !== (job.dataformaStartingCustomerId ?? null)
     ) {
       await jobsApi.updateJob(projectId, values.jobId, {
         dataformaStartingCustomerId: values.startingCustomerId,
@@ -300,11 +302,13 @@ export default function PriorityQueuePanel({
           )
         }
         schedule={
-          <QueueScheduleCard
-            queue={queue.queue}
-            value={schedule}
-            onChange={setScheduleDraft}
-          />
+          <div data-guide="queue-schedule">
+            <QueueScheduleCard
+              queue={queue.queue}
+              value={schedule}
+              onChange={setScheduleDraft}
+            />
+          </div>
         }
         status={
           <QueueStatusPanel
@@ -331,6 +335,10 @@ export default function PriorityQueuePanel({
                 {localJobs.length + stagedJobs.length} configured{' '}
                 {localJobs.length + stagedJobs.length === 1 ? 'job' : 'jobs'}
               </span>
+              <InfoTip label="About Priority Queue">
+                Runs your core sync jobs sequentially in priority order. Jobs
+                higher in the list execute first each sync cycle.
+              </InfoTip>
             </div>
             <Button
               size="sm"
@@ -344,6 +352,7 @@ export default function PriorityQueuePanel({
                 setEditing(null);
                 setComposerOpen(true);
               }}
+              data-guide="scheduler-add-job"
             >
               <Plus /> Add job
             </Button>
@@ -380,6 +389,9 @@ export default function PriorityQueuePanel({
             drafts={stagedJobs}
             draftsBusy={saving}
             jobs={jobsQuery.data ?? []}
+            onReorderDrafts={(reorderedDrafts) => {
+              setStagedJobs(reorderedDrafts);
+            }}
             onRemoveDraft={(id) =>
               setStagedJobs((current) =>
                 current.filter((row) => row.draftId !== id),
@@ -405,7 +417,7 @@ export default function PriorityQueuePanel({
                   const row = localJobs.find((item) => item.id === id);
                   if (row) {
                     stageJobUpdate(row, queueJobValuesToPayload(values));
-                    if (values.startingCustomerId != null)
+                    if (values.startingCustomerId !== undefined)
                       setStartingCustomerEdits((current) => ({
                         ...current,
                         [id]: values,
@@ -432,6 +444,7 @@ export default function PriorityQueuePanel({
       {!priority && (
         <IndividualSchedulerList
           projectId={projectId}
+          sourcePlatformId={projectQuery.data?.sourcePlatformId ?? undefined}
           refreshKey={individualRefreshKey}
           scheduleDrafts={individualScheduleDrafts}
           onStageSchedule={(jobId, draft) =>
@@ -447,6 +460,13 @@ export default function PriorityQueuePanel({
           {error}
         </p>
       )}
+      <SchedulerGuide
+        projectId={projectId}
+        priority={priority}
+        queuedJobs={localJobs.length + stagedJobs.length}
+        composerOpen={composerOpen}
+        hasChanges={hasChanges}
+      />
       <SchedulerDraftFooter
         dirty={hasChanges}
         saving={saving}

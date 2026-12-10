@@ -6,8 +6,10 @@ import {
   Activity,
   Megaphone,
   Percent,
+  Settings,
   Settings2,
   Tag,
+  Trash2,
   Users,
 } from 'lucide-react';
 
@@ -48,6 +50,12 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
         icon: Users,
         minRole: 'super_admin',
       },
+      {
+        title: 'Trash',
+        url: '/super-admin/trash',
+        icon: Trash2,
+        minRole: 'super_admin',
+      },
     ],
   },
   {
@@ -86,6 +94,12 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
         title: 'System',
         url: '/super-admin/system',
         icon: Settings2,
+        minRole: 'super_admin',
+      },
+      {
+        title: 'Settings',
+        url: '/super-admin/settings',
+        icon: Settings,
         minRole: 'super_admin',
       },
       {

@@ -5,8 +5,8 @@ import type { JobDetailContextValue } from './context';
 import { JobDetailProvider } from './context';
 import JobHeader from './JobHeader';
 import JobHeaderAlert from './JobHeaderAlert';
-import JobOnboardingJourney from './JobOnboardingJourney';
 import JobTabContent from './JobTabContent';
+import JobGuide from './JobGuide';
 import JobTabs from './JobTabs';
 
 import AccountContextAlert from '@/components/shared/AccountContextAlert';
@@ -39,14 +39,17 @@ export default function JobDetailPage() {
     fromLabel?: string;
   } | null;
   const fromParam = searchParams.get('from');
-  const rawFrom = (typeof navigationState?.jobBackTo === 'string' ? navigationState.jobBackTo : null) ||
+  const rawFrom =
+    (typeof navigationState?.jobBackTo === 'string'
+      ? navigationState.jobBackTo
+      : null) ||
     navigationState?.from ||
     fromParam;
   const isFromDashboard = Boolean(
     rawFrom &&
-      (rawFrom === 'dashboard' ||
-        rawFrom === '/dashboard' ||
-        rawFrom.startsWith('/dashboard')),
+    (rawFrom === 'dashboard' ||
+      rawFrom === '/dashboard' ||
+      rawFrom.startsWith('/dashboard')),
   );
   const fallbackBackTo = isFromDashboard
     ? '/dashboard'
@@ -66,7 +69,7 @@ export default function JobDetailPage() {
     typeof navigationState?.jobBackLabel === 'string'
       ? navigationState.jobBackLabel
       : navigationState?.fromLabel ||
-        (isFromDashboard ? 'Back to Dashboard' : 'Back to Sync Jobs');
+        (isFromDashboard ? 'Back to Dashboard' : 'Back to Sync Flows');
 
   const detailQuery = useJobDetailQuery(projectId, jobId);
   const { patchJob } = useJobDetailCacheHelpers(projectId, jobId);
@@ -84,7 +87,6 @@ export default function JobDetailPage() {
   const pipelineRequired = detailQuery.data?.pipelineRequired ?? false;
   const pipelineConfigured = detailQuery.data?.pipelineConfigured ?? true;
 
-
   const runState = useJobRunState({
     projectId,
     jobId,
@@ -100,7 +102,6 @@ export default function JobDetailPage() {
   });
 
   const [highlightStatusGuide, setHighlightStatusGuide] = useState(false);
-  const [manualDialogOpen, setManualDialogOpen] = useState(false);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerInactiveGuide = useCallback(() => {
@@ -122,9 +123,12 @@ export default function JobDetailPage() {
     }, 2800);
   }, []);
 
-  useEffect(() => () => {
-    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    },
+    [],
+  );
 
   if (loading) {
     return (
@@ -184,8 +188,6 @@ export default function JobDetailPage() {
     handleTabChange,
     highlightStatusGuide,
     triggerInactiveGuide,
-    manualDialogOpen,
-    setManualDialogOpen,
     ...runState,
   };
 
@@ -202,13 +204,14 @@ export default function JobDetailPage() {
           header={
             <Card className="gap-0 space-y-3 overflow-hidden py-0">
               <JobHeader />
-              <div className="overflow-x-auto px-5">
+              <div className="min-w-0 overflow-x-auto px-5">
                 <JobTabs tabs={tabs} />
               </div>
+              {/* First-run setup steps; only on the job the guide follows. */}
+              <JobGuide key={jobId} className="px-5" />
             </Card>
           }
         >
-          <JobOnboardingJourney key={jobId} />
           <AccountContextAlert fallback={<JobHeaderAlert />} />
           <JobTabContent visibleTabIds={tabs.map((t) => t.id)} />
         </StickyDetailHeader>

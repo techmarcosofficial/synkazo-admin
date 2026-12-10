@@ -31,6 +31,10 @@ vi.mock('@/components/shared/UpgradeRequiredDialog', () => ({
   default: () => null,
 }));
 
+vi.mock('@/lib/synkazoAuth', () => ({
+  useSynkazoAuth: () => ({ hasPermission: () => true }),
+}));
+
 vi.mock('@/components/sync/SyncRunProgress', () => ({
   default: () => null,
 }));
@@ -105,8 +109,6 @@ function buildContext(
 
     highlightStatusGuide: false,
     triggerInactiveGuide: vi.fn(),
-    manualDialogOpen: false,
-    setManualDialogOpen: vi.fn(),
     ...overrides,
   };
 }
@@ -124,7 +126,8 @@ describe('OverviewTab sync prerequisite guidance', () => {
     mockContext = buildContext();
   });
 
-  it('explains the overview instead of showing stats before the first run', () => {
+  it('explains the overview instead of showing stats before field setup is complete', () => {
+    mockContext = buildContext({ jobFieldMappings: [] });
     renderOverview();
 
     expect(
@@ -140,7 +143,22 @@ describe('OverviewTab sync prerequisite guidance', () => {
     expect(
       screen.queryByRole('button', { name: /activate job/i }),
     ).not.toBeInTheDocument();
-    expect(mockContext.setManualDialogOpen).not.toHaveBeenCalled();
+    expect(mockContext.handleTabChange).not.toHaveBeenCalled();
+  });
+
+  it('shows full sync overview content once field setup is complete even before first run', () => {
+    mockContext = buildContext({
+      jobFieldMappings: [configuredMapping],
+      pipelineConfigured: true,
+      runLogs: [],
+    });
+    renderOverview();
+
+    expect(screen.getByText('Sync overview')).toBeInTheDocument();
+    expect(screen.getByText('Total records synced')).toBeInTheDocument();
+    const syncBtn = screen.getByRole('button', { name: /sync now/i });
+    expect(syncBtn).toBeInTheDocument();
+    expect(syncBtn).toHaveAttribute('data-flow-next-action', 'true');
   });
 
   it('does not render duplicate inactive alert inside OverviewTab (single source of truth)', () => {
@@ -149,7 +167,7 @@ describe('OverviewTab sync prerequisite guidance', () => {
     expect(screen.queryByText('Job is inactive')).not.toBeInTheDocument();
   });
 
-  it('opens the sync dialog for an active job', () => {
+  it('opens the Run Sync tab for an active job', () => {
     mockContext = buildContext({
       job: {
         ...buildContext().job,
@@ -166,7 +184,7 @@ describe('OverviewTab sync prerequisite guidance', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /sync now/i }));
 
-    expect(mockContext.setManualDialogOpen).toHaveBeenCalledWith(true);
+    expect(mockContext.handleTabChange).toHaveBeenCalledWith('run-sync');
     expect(mockContext.triggerInactiveGuide).not.toHaveBeenCalled();
   });
 
@@ -198,13 +216,10 @@ describe('OverviewTab sync prerequisite guidance', () => {
     expect(screen.getByRole('button', { name: /sync now/i })).toBeDisabled();
   });
 
-  it('renders StartSyncModal when manualDialogOpen is true', () => {
-    mockContext = buildContext({
-      manualDialogOpen: true,
-    });
+  it('no longer opens a sync dialog from Overview', () => {
     renderOverview();
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('renders run queued alert when a run is queued', () => {
@@ -219,7 +234,7 @@ describe('OverviewTab sync prerequisite guidance', () => {
     });
     renderOverview();
 
-    expect(screen.getByText('Your first run is queued')).toBeInTheDocument();
+    expect(screen.getByText('Run queued')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Cancel queue' }),
     ).toBeInTheDocument();

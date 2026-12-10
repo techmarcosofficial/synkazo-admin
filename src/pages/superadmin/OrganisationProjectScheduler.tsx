@@ -9,6 +9,7 @@ import type {
   UpdateQueueJobPayload,
   UpdateQueueSchedulePayload,
 } from '@/api/priorityQueue';
+import HeadingPair from '@/components/shared/HeadingPair';
 import { superAdminOperationsApi } from '@/api/superAdminOperations';
 import { superAdminPriorityQueueApi } from '@/api/superAdminPriorityQueue';
 import ErrorState from '@/components/shared/ErrorState';
@@ -33,7 +34,8 @@ import QueueScheduleCard, {
   queueScheduleDraft,
   queueScheduleValid,
 } from '@/components/jobs/priority-queue/QueueScheduleCard';
-import { Badge } from '@/components/ui/badge';
+import StatusBadge from '@/components/shared/StatusBadge';
+import InfoTip from '@/components/shared/InfoTip';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -190,16 +192,16 @@ export default function OrganisationProjectScheduler({
   const schedule = scheduleDraft ?? queueScheduleDraft(queue.queue);
   const availableJobsCount = (jobsQuery.data ?? []).filter(
     (job) =>
-      !queue.queueJobs.some((row) => row.jobId === job.id) &&
+      !localJobs.some((row) => row.jobId === job.id) &&
       !stagedJobs.some((row) => row.jobId === job.id),
   ).length;
   const inlineJobs = (jobsQuery.data ?? []).map((job) => {
     const staged = Object.values(startingCustomerEdits).find(
       (value) => value.jobId === job.id,
     );
-    return staged?.startingCustomerId == null
-      ? job
-      : { ...job, dataformaStartingCustomerId: staged.startingCustomerId };
+    return staged && staged.startingCustomerId !== undefined
+      ? { ...job, dataformaStartingCustomerId: staged.startingCustomerId }
+      : job;
   });
   const hasChanges =
     modeDraft !== null ||
@@ -308,7 +310,10 @@ export default function OrganisationProjectScheduler({
         }
         for (const [id, payload] of Object.entries(jobUpdates)) {
           const startingCustomer = startingCustomerEdits[id];
-          if (startingCustomer?.startingCustomerId != null)
+          if (
+            startingCustomer &&
+            startingCustomer.startingCustomerId !== undefined
+          )
             await superAdminOperationsApi.updateJob(
               organisationId,
               projectId,
@@ -346,7 +351,7 @@ export default function OrganisationProjectScheduler({
           setOrderDirty(false);
         }
         for (const draft of stagedJobs) {
-          if (draft.startingCustomerId != null)
+          if (draft.startingCustomerId !== undefined)
             await superAdminOperationsApi.updateJob(
               organisationId,
               projectId,
@@ -432,13 +437,13 @@ export default function OrganisationProjectScheduler({
           />
         }
         status={
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Current cycle</h3>
-              <Badge variant="secondary">{queue.displayStatus}</Badge>
+                <StatusBadge status={queue.displayStatus} label={queue.displayStatus} />
             </div>
             {execution ? (
-              <div className="space-y-2 text-xs">
+              <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="truncate">
                     {queue.currentQueueJob?.job?.name ?? 'Running job'}
@@ -448,7 +453,7 @@ export default function OrganisationProjectScheduler({
                     {Math.round(execution.executionWindowSec / 60)} min
                   </span>
                 </div>
-                <Progress value={progress} />
+                <Progress value={progress} className="h-1.5" />
                 <p className="text-muted-foreground">
                   {execution.recordsProcessed.toLocaleString()} records
                   processed
@@ -476,11 +481,12 @@ export default function OrganisationProjectScheduler({
                   )}
               </div>
             )}
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {queue.queue?.status === 'paused' ? (
                 <Button
                   size="sm"
                   variant="outline"
+                  className="w-full h-8 text-xs"
                   disabled={pending}
                   onClick={() =>
                     ask(
@@ -495,12 +501,13 @@ export default function OrganisationProjectScheduler({
                     )
                   }
                 >
-                  <Play /> Resume
+                  <Play className="size-3.5" /> Resume
                 </Button>
               ) : (
                 <Button
                   size="sm"
                   variant="outline"
+                  className="w-full h-8 text-xs"
                   disabled={pending}
                   onClick={() =>
                     ask(
@@ -515,12 +522,13 @@ export default function OrganisationProjectScheduler({
                     )
                   }
                 >
-                  <Pause /> Pause
+                  <Pause className="size-3.5" /> Pause
                 </Button>
               )}
               <Button
                 size="sm"
                 variant="outline"
+                className="w-full h-8 text-xs"
                 disabled={pending}
                 onClick={() =>
                   ask(
@@ -536,7 +544,7 @@ export default function OrganisationProjectScheduler({
                   )
                 }
               >
-                <RotateCcw /> Clear & restart
+                <RotateCcw className="size-3.5" /> Clear & restart
               </Button>
             </div>
           </div>
@@ -553,6 +561,10 @@ export default function OrganisationProjectScheduler({
                 {localJobs.length + stagedJobs.length} configured{' '}
                 {localJobs.length + stagedJobs.length === 1 ? 'job' : 'jobs'}
               </span>
+              <InfoTip label="About Priority Queue">
+                Runs your core sync jobs sequentially in priority order. Jobs
+                higher in the list execute first each sync cycle.
+              </InfoTip>
             </div>
             <Button
               size="sm"
@@ -639,7 +651,7 @@ export default function OrganisationProjectScheduler({
                   const row = localJobs.find((item) => item.id === id);
                   if (row) {
                     stageJobUpdate(row, queueJobValuesToPayload(values));
-                    if (values.startingCustomerId != null)
+                    if (values.startingCustomerId !== undefined)
                       setStartingCustomerEdits((current) => ({
                         ...current,
                         [id]: values,
@@ -669,6 +681,10 @@ export default function OrganisationProjectScheduler({
               {!associationEnabled && (
                 <span className="text-muted-foreground text-xs">· Off</span>
               )}
+              <InfoTip label="About Association Queue">
+                Runs relationship and linking rules between synced records after
+                the priority queue jobs complete.
+              </InfoTip>
             </div>
             <div className="flex items-center gap-2">
               {associationEnabled && (
@@ -812,13 +828,12 @@ export default function OrganisationProjectScheduler({
       {!priority && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold">Project job schedules</h3>
-              <p className="text-muted-foreground text-xs">
-                Review each cadence and next run. Configure a job to change its
-                schedule.
-              </p>
-            </div>
+            <HeadingPair
+              level="h3"
+              visualLevel="card"
+              title="Project job schedules"
+              subtitle="Review each cadence and next run. Configure a job to change its schedule."
+            />
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -937,6 +952,7 @@ export default function OrganisationProjectScheduler({
         <JobScheduleModal
           projectId={projectId}
           jobId={configuringJob.id}
+          sourcePlatformId={sourcePlatformId ?? undefined}
           job={
             individualScheduleDrafts[configuringJob.id]
               ? {

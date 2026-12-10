@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import {
   AlertTriangle,
+  ArrowRight,
   Calendar as CalendarIcon,
   Clock,
   GitBranch,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { jobsApi } from '@/api/jobs';
+import { jobsApi, type SyncRunDirection } from '@/api/jobs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -66,10 +67,18 @@ interface SyncAllTabProps {
   projectId: string;
   jobId: string;
   job?: Job;
+  sourcePlatformId?: string | null;
+  direction?: SyncRunDirection;
   /** Optional manual-run content shown directly above the final action row. */
   children?: ReactNode;
-  onConfirm: (range: { startDate?: string; endDate?: string }) => void;
+  onConfirm: (range: {
+    startDate?: string;
+    endDate?: string;
+    startingCustomerId?: number;
+  }) => void;
   onClose?: () => void;
+  /** Embedded Run Sync flow: takes user to the Overview tab while Close stays on Run Sync. */
+  onViewOverview?: () => void;
   pipelineRequired?: boolean;
   pipelineConfigured?: boolean;
   onGoToPipeline?: () => void;
@@ -81,9 +90,12 @@ export default function SyncAllTab({
   projectId,
   jobId,
   job,
+  sourcePlatformId,
+  direction,
   children,
   onConfirm,
   onClose,
+  onViewOverview,
   pipelineRequired = false,
   pipelineConfigured = true,
   onGoToPipeline,
@@ -91,7 +103,10 @@ export default function SyncAllTab({
   onFooterChange,
 }: SyncAllTabProps) {
   const pipelineBlocked = pipelineRequired && !pipelineConfigured;
-  const isTwoWay = job?.syncDirection === 'two_way';
+  const isDataformaCustomers =
+    sourcePlatformId === 'dataforma' &&
+    job?.sourceObject?.toLowerCase() === 'customers' &&
+    direction !== 'b_to_a';
 
   // An interrupted ranged Sync All — resume it with the same bounds instead of
   // letting the user pick a new range (changing the range requires resetting the
@@ -107,11 +122,37 @@ export default function SyncAllTab({
   // a valid default look unset.
   const [endDate, setEndDate] = useState<Date | undefined>(() => new Date());
   const [endTime, setEndTime] = useState(() => format(new Date(), 'HH:mm'));
+  const [startingCustomerIdInput, setStartingCustomerIdInput] = useState<string>(
+    () =>
+      job?.dataformaStartingCustomerId != null &&
+      job.dataformaStartingCustomerId > 0
+        ? String(job.dataformaStartingCustomerId)
+        : '',
+  );
+
+  useEffect(() => {
+    setStartingCustomerIdInput(
+      job?.dataformaStartingCustomerId != null &&
+        job.dataformaStartingCustomerId > 0
+        ? String(job.dataformaStartingCustomerId)
+        : '',
+    );
+  }, [job?.id, job?.dataformaStartingCustomerId]);
   const [estimate, setEstimate] = useState<SyncEstimate | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [syncTriggered, setSyncTriggered] = useState(false);
+
+  const trimmedCustomerId = startingCustomerIdInput.trim();
+  const parsedStartingCustomerId =
+    trimmedCustomerId !== '' && /^\d+$/.test(trimmedCustomerId)
+      ? parseInt(trimmedCustomerId, 10)
+      : undefined;
+  const invalidCustomerId =
+    isDataformaCustomers &&
+    trimmedCustomerId !== '' &&
+    parsedStartingCustomerId === undefined;
 
   // Keep these values stable while the parent renders the action footer.
   const startDateTime = useMemo(
@@ -141,15 +182,27 @@ export default function SyncAllTab({
   };
 
   const handleCheck = async () => {
+    if (invalidCustomerId) return;
     setChecking(true);
     setCheckError(false);
     setAttempted(false);
     try {
-      const res = await jobsApi.getEstimate(projectId, jobId, {
-        full: true,
-        startDate: startDateTime?.toISOString(),
-        endDate: endDateTime?.toISOString(),
-      });
+      const res = await jobsApi.getEstimate(
+        projectId,
+        jobId,
+        isDataformaCustomers
+          ? {
+              full: true,
+              ...(parsedStartingCustomerId !== undefined && {
+                startingCustomerId: parsedStartingCustomerId,
+              }),
+            }
+          : {
+              full: true,
+              startDate: startDateTime?.toISOString(),
+              endDate: endDateTime?.toISOString(),
+            },
+      );
       setEstimate(res);
     } catch {
       setCheckError(true);
@@ -160,28 +213,55 @@ export default function SyncAllTab({
   };
 
   const handleRunSync = () => {
+    if (invalidCustomerId) return;
     setSyncTriggered(true);
+    if (isDataformaCustomers) {
+      onConfirm(
+        parsedStartingCustomerId !== undefined
+          ? { startingCustomerId: parsedStartingCustomerId }
+          : {},
+      );
+      return;
+    }
     onConfirm({
       startDate: startDateTime?.toISOString(),
       endDate: endDateTime?.toISOString(),
     });
   };
 
-  const footerNode = syncTriggered ? (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full">
-      <Button onClick={onClose}>
+  const renderSyncTriggeredActions = (size: 'default' | 'sm' = 'default') => (
+    <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <Button
+        size={size}
+        variant={onViewOverview ? 'outline' : 'default'}
+        onClick={() => (onViewOverview ? setSyncTriggered(false) : onClose?.())}
+      >
         Close
       </Button>
+      {onViewOverview && (
+        <Button size={size} onClick={onViewOverview}>
+          View on Overview
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Button>
+      )}
     </div>
+  );
+
+  const footerNode = syncTriggered ? (
+    renderSyncTriggeredActions('default')
   ) : (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end w-full">
-      <Button variant="outline" onClick={handleCheck} disabled={checking}>
+      <Button
+        variant="outline"
+        onClick={handleCheck}
+        disabled={checking || invalidCustomerId}
+      >
         {checking ? <Spinner /> : <Search />}
         {checking ? 'Checking…' : 'Check records'}
       </Button>
       <Button
         onClick={handleRunSync}
-        disabled={pipelineBlocked || disabled}
+        disabled={pipelineBlocked || disabled || invalidCustomerId}
       >
         <RotateCcw /> Run sync now
       </Button>
@@ -189,63 +269,22 @@ export default function SyncAllTab({
   );
 
   useEffect(() => {
-    if (onFooterChange && !isTwoWay) {
+    if (onFooterChange) {
       onFooterChange(footerNode);
     }
   }, [
     checking,
     startDateTime,
     endDateTime,
+    startingCustomerIdInput,
+    invalidCustomerId,
     pipelineBlocked,
     disabled,
-    isTwoWay,
     syncTriggered,
     onFooterChange,
     onClose,
+    onViewOverview,
   ]);
-
-  if (isTwoWay) {
-    return (
-      <div className="space-y-4">
-        {syncTriggered && (
-          <Alert className="bg-primary/5 border-primary/20 py-2 px-3">
-            <Info className="text-primary size-4 shrink-0" />
-            <AlertDescription className="space-y-0.5 text-xs [&_p:not(:last-child)]:mb-0">
-              <p className="text-foreground font-semibold">
-                Sync started in background
-              </p>
-              <p>
-                The sync run has started. You can close this window to monitor progress live on the Overview dashboard.
-              </p>
-            </AlertDescription>
-          </Alert>
-        )}
-        <Alert>
-          <AlertTriangle />
-          <AlertDescription>
-            Date-bounded Sync All isn't available for two-way jobs yet — this
-            will sync all historical records from scratch, same as before.
-          </AlertDescription>
-        </Alert>
-        {syncTriggered ? (
-          <Button onClick={onClose} className="w-full sm:w-auto">
-            Close
-          </Button>
-        ) : (
-          <Button
-            onClick={() => {
-              setSyncTriggered(true);
-              onConfirm({});
-            }}
-            disabled={pipelineBlocked || disabled}
-            className="w-full sm:w-auto"
-          >
-            <RotateCcw /> Start Full Sync
-          </Button>
-        )}
-      </div>
-    );
-  }
 
   const countAvailable = estimate?.countAvailable;
 
@@ -333,97 +372,130 @@ export default function SyncAllTab({
         </Alert>
       )}
 
-      <FieldGroup className="gap-2.5">
-        <div className="grid gap-2.5 md:grid-cols-2">
-          <Field className="space-y-1">
-            <FieldLabel className="text-xs">Start Date</FieldLabel>
-            <div className="flex gap-2">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
-                      !startDate && 'text-muted-foreground',
-                    )}
-                  >
-                    <CalendarIcon className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {startDate
-                        ? format(startDate, 'MMM d, yyyy')
-                        : 'Start date'}
-                    </span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    selected={startDate}
-                    onSelect={handleStartDateChange}
-                    disabled={(d) =>
-                      d > new Date() || (!!endDate && d > endDate)
-                    }
-                  />
-                </PopoverContent>
-              </Popover>
-              <Input
-                type="time"
-                className="h-8 w-24 shrink-0 text-xs"
-                value={startTime}
-                onChange={(e) => handleStartTimeChange(e.target.value)}
-                disabled={!startDate}
-              />
-            </div>
+      {isDataformaCustomers ? (
+        <FieldGroup className="gap-2.5">
+          <Field data-invalid={invalidCustomerId} className="space-y-1">
+            <FieldLabel htmlFor="sync-all-starting-customer-id" className="text-xs">
+              Starting Customer ID
+            </FieldLabel>
+            <Input
+              id="sync-all-starting-customer-id"
+              type="number"
+              min={0}
+              step={1}
+              className="h-8 text-xs"
+              placeholder="Leave empty to sync all customers"
+              value={startingCustomerIdInput}
+              onChange={(e) => {
+                setStartingCustomerIdInput(e.target.value);
+                setAttempted(false);
+              }}
+              aria-invalid={invalidCustomerId}
+            />
+            {invalidCustomerId && (
+              <p className="text-destructive text-xs">
+                Enter a valid non-negative integer Customer ID
+              </p>
+            )}
             <p className="text-muted-foreground text-[10px] leading-tight">
-              Leave empty to include all earlier records
+              High-water mark: only customers with ID greater than or equal to
+              this value will be synced.
             </p>
           </Field>
+        </FieldGroup>
+      ) : (
+        <FieldGroup className="gap-2.5">
+          <div className="grid gap-2.5 md:grid-cols-2">
+            <Field className="space-y-1">
+              <FieldLabel className="text-xs">Start Date</FieldLabel>
+              <div className="flex gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
+                        !startDate && 'text-muted-foreground',
+                      )}
+                    >
+                      <CalendarIcon className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {startDate
+                          ? format(startDate, 'MMM d, yyyy')
+                          : 'Start date'}
+                      </span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={startDate}
+                      onSelect={handleStartDateChange}
+                      disabled={(d) =>
+                        d > new Date() || (!!endDate && d > endDate)
+                      }
+                    />
+                  </PopoverContent>
+                </Popover>
+                <Input
+                  type="time"
+                  className="h-8 w-24 shrink-0 text-xs"
+                  value={startTime}
+                  onChange={(e) => handleStartTimeChange(e.target.value)}
+                  disabled={!startDate}
+                />
+              </div>
+              <p className="text-muted-foreground text-[10px] leading-tight">
+                Leave empty to include all earlier records
+              </p>
+            </Field>
 
-          <Field className="space-y-1">
-            <FieldLabel className="text-xs">End Date</FieldLabel>
-            <div className="flex gap-2">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
-                      !endDate && 'text-muted-foreground',
-                    )}
-                  >
-                    <CalendarIcon className="size-3.5 shrink-0" />
-                    <span className="truncate">
-                      {endDate
-                        ? format(endDate, 'MMM d, yyyy')
-                        : 'End date'}
-                    </span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    selected={endDate}
-                    onSelect={handleEndDateChange}
-                    disabled={(d) =>
-                      d > new Date() || (!!startDate && d < startDate)
-                    }
-                  />
-                </PopoverContent>
-              </Popover>
-              <Input
-                type="time"
-                className="h-8 w-24 shrink-0 text-xs"
-                value={endTime}
-                onChange={(e) => handleEndTimeChange(e.target.value)}
-                disabled={!endDate}
-              />
-            </div>
-            <p className="text-muted-foreground text-[10px] leading-tight">
-              Leave unset to sync through the current moment
-            </p>
-          </Field>
-        </div>
-      </FieldGroup>
+            <Field className="space-y-1">
+              <FieldLabel className="text-xs">End Date</FieldLabel>
+              <div className="flex gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
+                        !endDate && 'text-muted-foreground',
+                      )}
+                    >
+                      <CalendarIcon className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {endDate
+                          ? format(endDate, 'MMM d, yyyy')
+                          : 'End date'}
+                      </span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={endDate}
+                      onSelect={handleEndDateChange}
+                      disabled={(d) =>
+                        d > new Date() || (!!startDate && d < startDate)
+                      }
+                    />
+                  </PopoverContent>
+                </Popover>
+                <Input
+                  type="time"
+                  className="h-8 w-24 shrink-0 text-xs"
+                  value={endTime}
+                  onChange={(e) => handleEndTimeChange(e.target.value)}
+                  disabled={!endDate}
+                />
+              </div>
+              <p className="text-muted-foreground text-[10px] leading-tight">
+                Leave unset to sync through the current moment
+              </p>
+            </Field>
+          </div>
+        </FieldGroup>
+      )}
 
       {attempted && (
         <>
@@ -484,19 +556,22 @@ export default function SyncAllTab({
       {!onFooterChange && (
         <div className="border-t border-border/60 -mx-6 -mb-6 mt-4 px-5 py-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end bg-muted/20">
           {syncTriggered ? (
-            <Button size="sm" onClick={onClose}>
-              Close
-            </Button>
+            renderSyncTriggeredActions('sm')
           ) : (
             <>
-              <Button variant="outline" size="sm" onClick={handleCheck} disabled={checking}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCheck}
+                disabled={checking || invalidCustomerId}
+              >
                 {checking ? <Spinner /> : <Search />}
                 {checking ? 'Checking…' : 'Check records'}
               </Button>
               <Button
                 size="sm"
                 onClick={handleRunSync}
-                disabled={pipelineBlocked || disabled}
+                disabled={pipelineBlocked || disabled || invalidCustomerId}
               >
                 <RotateCcw /> Run sync now
               </Button>

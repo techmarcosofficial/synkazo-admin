@@ -95,28 +95,32 @@ export default function ActiveProjectPipelineCard({
               visualLevel="card"
               title={project.name}
               trailing={
-                <PlatformPair
-                  sourcePlatformId={project.sourcePlatformId ?? 'servicetitan'}
-                  destPlatformId={project.destPlatformId ?? 'hubspot'}
-                  variant="badge"
-                />
-              }
-              subtitle={
-                isMultipleProjects ? (
-                  <>
-                    Showing setup for your most recently created project (1 of{' '}
-                    {totalProjects} in progress).{' '}
+                <>
+                  <PlatformPair
+                    sourcePlatformId={project.sourcePlatformId ?? 'servicetitan'}
+                    destPlatformId={project.destPlatformId ?? 'hubspot'}
+                    variant="badge"
+                    direction={
+                      project.syncMode === 'two_way' ? 'two_way' : 'one_way'
+                    }
+                  />
+                  {/* Stays visible: a link inside a hover tooltip is not
+                      reliably reachable. */}
+                  {isMultipleProjects && (
                     <Link
                       to="/projects"
-                      className="text-primary inline-flex items-center gap-0.5 font-medium hover:underline"
+                      className="text-primary inline-flex items-center gap-0.5 text-xs font-medium hover:underline"
                     >
                       <span>View all projects</span>
                       <ArrowRight className="size-3" />
                     </Link>
-                  </>
-                ) : (
-                  'Setup pipeline checkpoints for this integration. Click any checkpoint to configure.'
-                )
+                  )}
+                </>
+              }
+              subtitle={
+                isMultipleProjects
+                  ? `Showing setup for your most recently created project (1 of ${totalProjects} in progress).`
+                  : 'Finish the setup steps for this integration. Click any step to configure it.'
               }
             />
 
@@ -154,7 +158,7 @@ export default function ActiveProjectPipelineCard({
                 level="h3"
                 visualLevel="item"
                 title="Project Created"
-                subtitle="Endpoints defined"
+                subtitle="Source and destination chosen"
               />
             </div>
             <div className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
@@ -203,8 +207,8 @@ export default function ActiveProjectPipelineCard({
                 title="Connections"
                 subtitle={
                   areConnectionsComplete
-                    ? 'Both platforms authorized'
-                    : 'Authenticate endpoints'
+                    ? 'Both platforms connected'
+                    : 'Connect both platforms'
                 }
               />
             </div>
@@ -346,7 +350,7 @@ export default function ActiveProjectPipelineCard({
                     ? 'Sync run completed'
                     : step4State === 'in_progress'
                       ? isSandbox
-                        ? 'Review a 5-record Sandbox run'
+                        ? 'Review a 5-record Test run'
                         : 'Run a controlled subset'
                       : 'Requires sync flows'
                 }
@@ -383,8 +387,8 @@ export default function ActiveProjectPipelineCard({
           <ShieldCheck className="text-muted-foreground size-3.5 shrink-0" />
           <span>
             {isSandbox
-              ? 'Limited runs write to Sandbox only. Production records remain untouched.'
-              : 'Limited runs write to Production. Review your settings before starting.'}
+              ? 'Test runs write to your Test space only. Your real customer records stay untouched.'
+              : 'Live runs write to your real customer data. Review your settings before starting.'}
           </span>
         </div>
       </div>

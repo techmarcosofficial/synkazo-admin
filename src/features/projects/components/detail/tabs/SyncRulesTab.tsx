@@ -35,6 +35,8 @@ import {
 import { formatNum, formatSchedule } from '@/features/projects/utils';
 import { cn } from '@/lib/utils';
 import { useEntitlements } from '@/queries/useEntitlements';
+import { usePriorityQueueQuery } from '@/queries/usePriorityQueue';
+import type { PriorityQueueConfig, ProjectQueue } from '@/types';
 
 function formatLastSync(value: string | null): string {
   if (!value) return 'Never';
@@ -55,27 +57,83 @@ export interface JobLifecycle {
   scheduleText: string;
   actionLabel: string;
   actionVariant: 'default' | 'outline' | 'ghost';
+  /** Setup step of a not-yet-activated flow: rendered in the brand orange to draw focus. */
+  highlight?: boolean;
   targetUrl: string;
   isActionable: boolean;
+}
+
+export function formatProjectQueueSchedule(
+  queue: ProjectQueue | null | undefined,
+): string {
+  if (!queue) return 'Priority Queue';
+  if (queue.scheduleMode === 'interval') {
+    const m = queue.intervalMinutes ?? 60;
+    if (m >= 60 && m % 60 === 0) return `Every ${m / 60}h (Priority Queue)`;
+    return `Every ${m} min (Priority Queue)`;
+  }
+  if (queue.scheduleMode === 'daily_time') {
+    const t = (queue.scheduleTimes || ['02:00'])[0];
+    return `Daily at ${t} (Priority Queue)`;
+  }
+  if (queue.scheduleMode === 'day_specific') {
+    const t = (queue.scheduleTimes || ['02:00'])[0];
+    const days = (queue.scheduleDays || [])
+      .map((d: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d])
+      .join(',');
+    return `${days || 'Selected days'} at ${t} (Priority Queue)`;
+  }
+  if (queue.scheduleMode === 'one_time') {
+    return 'One-time (Priority Queue)';
+  }
+  return 'Priority Queue';
+}
+
+export function resolveJobSchedule(
+  job: JobExt,
+  priorityQueue?: PriorityQueueConfig | null,
+): string | null {
+  // Precedence 1: When project priority queue is enabled and has this job enabled
+  if (priorityQueue) {
+    const isPriorityMode = priorityQueue.schedulerMode === 'priority';
+    const queueJob = priorityQueue.queueJobs?.find(
+      (q) => q.jobId === job.id && q.enabled,
+    );
+    if (isPriorityMode && queueJob) {
+      return formatProjectQueueSchedule(priorityQueue.queue);
+    }
+  }
+
+  // Precedence 2: When not in project scheduler, but job-level schedule is set
+  if (job.syncDirection === 'two_way') {
+    return 'Automatic sync';
+  }
+  const jobSchedule = formatSchedule(job);
+  if (jobSchedule !== 'No schedule') {
+    return jobSchedule;
+  }
+
+  return null;
 }
 
 export function getJobLifecycle(
   job: JobExt,
   detail?: JobDetailData | null,
   projectId?: string,
+  priorityQueue?: PriorityQueueConfig | null,
 ): JobLifecycle {
   const mappings = detail?.jobFieldMappings ?? job.fieldMappings ?? [];
   const mappingCount = mappings.length;
   const isDraftOrUnmapped = job.status === 'draft' || mappingCount === 0;
-  const twoWay = job.syncDirection === 'two_way';
-  const defaultSchedule = twoWay ? 'Automatic sync' : formatSchedule(job);
+  const resolvedSchedule = resolveJobSchedule(job, priorityQueue);
 
   if (isDraftOrUnmapped) {
     return {
       statusKey: 'needs_mapping',
-      scheduleText: 'Setup required',
+      scheduleText: resolvedSchedule ?? 'Setup required',
       actionLabel: 'Configure Mapping',
       actionVariant: 'default',
+      highlight: true,
       targetUrl: `/projects/${projectId}/jobs/${job.id}?tab=field-mapping`,
       isActionable: true,
     };
@@ -84,11 +142,23 @@ export function getJobLifecycle(
   if (!job.lastSyncedAt && !job.isEnabled) {
     return {
       statusKey: 'ready_to_test',
-      scheduleText: 'Test pending',
+      scheduleText: resolvedSchedule ?? 'Test pending',
       actionLabel: 'Test & Activate',
-      actionVariant: 'outline',
+      actionVariant: 'default',
+      highlight: true,
       targetUrl: `/projects/${projectId}/jobs/${job.id}`,
       isActionable: true,
+    };
+  }
+
+  if (job.scheduleState === 'held') {
+    return {
+      statusKey: 'held',
+      scheduleText: 'Held by Support',
+      actionLabel: 'View Details',
+      actionVariant: 'outline',
+      targetUrl: `/projects/${projectId}/jobs/${job.id}`,
+      isActionable: false,
     };
   }
 
@@ -106,7 +176,7 @@ export function getJobLifecycle(
   if (job.isRunning) {
     return {
       statusKey: 'running',
-      scheduleText: defaultSchedule,
+      scheduleText: resolvedSchedule ?? 'Setup required',
       actionLabel: 'View Details',
       actionVariant: 'outline',
       targetUrl: `/projects/${projectId}/jobs/${job.id}`,
@@ -117,7 +187,7 @@ export function getJobLifecycle(
   if (!job.isEnabled) {
     return {
       statusKey: 'inactive',
-      scheduleText: 'Paused',
+      scheduleText: resolvedSchedule ? `${resolvedSchedule} (Paused)` : 'Paused',
       actionLabel: 'View Details',
       actionVariant: 'outline',
       targetUrl: `/projects/${projectId}/jobs/${job.id}`,
@@ -127,7 +197,7 @@ export function getJobLifecycle(
 
   return {
     statusKey: job.status || 'active',
-    scheduleText: defaultSchedule,
+    scheduleText: resolvedSchedule ?? 'Setup required',
     actionLabel: 'View Details',
     actionVariant: 'outline',
     targetUrl: `/projects/${projectId}/jobs/${job.id}`,
@@ -138,10 +208,12 @@ export function getJobLifecycle(
 function SyncJobCard({
   job,
   projectId,
+  priorityQueue,
   defaultOpen = false,
 }: {
   job: JobExt;
   projectId: string;
+  priorityQueue?: PriorityQueueConfig | null;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -151,16 +223,41 @@ function SyncJobCard({
   const hasAnyRun = hasAnySyncRun(job, runs);
   const twoWay = job.syncDirection === 'two_way';
   const DirectionIcon = twoWay ? ArrowLeftRight : ArrowRight;
-  const lifecycle = getJobLifecycle(job, detailQuery.data, projectId);
+  const lifecycle = getJobLifecycle(
+    job,
+    detailQuery.data,
+    projectId,
+    priorityQueue,
+  );
   const isNeedsMapping = lifecycle.statusKey === 'needs_mapping';
   const backTo = '/projects/' + projectId + '?tab=sync-rules';
-  const linkState = { jobBackTo: backTo, jobBackLabel: 'Back to Sync Jobs' };
+  const linkState = { jobBackTo: backTo, jobBackLabel: 'Back to Sync Flows' };
 
   const metrics = [
-    { label: 'Records synced', value: formatNum(job.recordsSynced), description: 'Total records synced', icon: Database },
-    { label: 'Avg duration', value: formatDurationMs(summary.averageDurationMs), description: 'Average time per recent run', icon: Timer },
-    { label: 'Last sync', value: formatLastSync(summary.lastSyncAt), description: 'Most recent run', icon: CalendarClock },
-    { label: 'Success rate', value: formatSuccessRate(summary.successRate), description: 'Successful recent runs', icon: CheckCircle2 },
+    {
+      label: 'Records synced',
+      value: formatNum(job.recordsSynced),
+      description: 'Total records synced',
+      icon: Database,
+    },
+    {
+      label: 'Avg duration',
+      value: formatDurationMs(summary.averageDurationMs),
+      description: 'Average time per recent run',
+      icon: Timer,
+    },
+    {
+      label: 'Last sync',
+      value: formatLastSync(summary.lastSyncAt),
+      description: 'Most recent run',
+      icon: CalendarClock,
+    },
+    {
+      label: 'Success rate',
+      value: formatSuccessRate(summary.successRate),
+      description: 'Successful recent runs',
+      icon: CheckCircle2,
+    },
   ];
 
   let guidanceMessage: React.ReactNode;
@@ -168,15 +265,25 @@ function SyncJobCard({
     guidanceMessage = (
       <>
         Choose which information moves between platforms so it arrives in the
-        right place. Select <span className="font-semibold text-foreground">Configure Mapping</span> above to begin.
+        right place. Select{' '}
+        <span className="text-foreground font-semibold">Configure Mapping</span>{' '}
+        above to begin.
       </>
     );
-  } else if (detailQuery.data?.pipelineRequired && !detailQuery.data.pipelineConfigured) {
-    guidanceMessage = 'Choose where this flow should place data in the destination. Open the flow to finish setup before syncing.';
+  } else if (
+    detailQuery.data?.pipelineRequired &&
+    !detailQuery.data.pipelineConfigured
+  ) {
+    guidanceMessage =
+      'Choose where this flow should place data in the destination. Open the flow to finish setup before syncing.';
   } else if (lifecycle.statusKey === 'ready_to_test') {
     guidanceMessage = (
       <>
-        Everything is set for a first test. Select <span className="font-semibold text-foreground">Test &amp; Activate</span> above to check the result.
+        Everything is set for a first test. Select{' '}
+        <span className="text-foreground font-semibold">
+          Test &amp; Activate
+        </span>{' '}
+        above to check the result.
       </>
     );
   } else {
@@ -184,7 +291,9 @@ function SyncJobCard({
   }
 
   const details = !hasAnyRun ? (
-    <p className="text-muted-foreground text-xs leading-normal">{guidanceMessage}</p>
+    <p className="text-muted-foreground text-xs leading-normal">
+      {guidanceMessage}
+    </p>
   ) : detailQuery.isLoading ? (
     <div className="grid grid-cols-2 md:grid-cols-4">
       {Array.from({ length: 4 }).map((_, index) => (
@@ -215,17 +324,30 @@ function SyncJobCard({
       onOpenChange={setOpen}
       hasMetrics={hasAnyRun}
       titleLink={
-        <Link
-          to={lifecycle.targetUrl}
-          state={linkState}
-          className="hover:text-primary hover:underline block truncate text-sm font-semibold text-foreground transition-colors"
-        >
-          {job.name}
-        </Link>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Link
+            to={lifecycle.targetUrl}
+            state={linkState}
+            className="hover:text-primary text-foreground block truncate text-sm font-semibold transition-colors hover:underline"
+          >
+            {job.name}
+          </Link>
+          {job.isEnabled && (
+            <CheckCircle2
+              className="text-success size-4 shrink-0"
+              role="img"
+              aria-label="Flow activated"
+            >
+              <title>Flow activated</title>
+            </CheckCircle2>
+          )}
+        </span>
       }
       subtitle={
         <>
-          <span className="truncate">{formatEntityLabel(job.sourceObject)}</span>
+          <span className="truncate">
+            {formatEntityLabel(job.sourceObject)}
+          </span>
           <DirectionIcon className="size-3 shrink-0" aria-hidden="true" />
           <span className="truncate">{formatEntityLabel(job.destObject)}</span>
         </>
@@ -236,14 +358,18 @@ function SyncJobCard({
           variant={lifecycle.actionVariant}
           size="sm"
           data-flow-next-action={lifecycle.isActionable ? 'true' : undefined}
+          data-guide={`job-action-${job.id}`}
+          data-attention={lifecycle.highlight ? 'true' : undefined}
           className={cn(
             lifecycle.actionVariant === 'default' && 'font-medium shadow-xs',
+            lifecycle.highlight &&
+              'bg-primary text-primary-foreground hover:bg-primary/90',
             lifecycle.actionVariant === 'outline' &&
               lifecycle.isActionable &&
-              'font-medium border-primary/30 text-primary hover:bg-primary/5',
+              'border-primary/30 text-primary hover:bg-primary/5 font-medium',
             lifecycle.actionVariant === 'outline' &&
               !lifecycle.isActionable &&
-              'font-medium border-border/80 text-foreground hover:bg-muted/50',
+              'border-border/80 text-foreground hover:bg-muted/50 font-medium',
           )}
         >
           <Link to={lifecycle.targetUrl} state={linkState}>
@@ -261,22 +387,23 @@ export default function SyncRulesTab() {
   const navigate = useNavigate();
   const { project, jobs, showCreateJob, setShowCreateJob, refetch } =
     useProjectDetailContext();
-  const { hasRole } = useSynkazoAuth();
-  const canManage = hasRole('org_admin');
+  const priorityQueueQuery = usePriorityQueueQuery(project.id);
+  const { hasPermission } = useSynkazoAuth();
+  const canCreateJob = hasPermission('job.create');
   const { canAddJob } = useEntitlements();
   const { prompt, dialog: upgradeDialog } = usePlanUpgradePrompt();
 
-  const isBlockedByRole = !canManage;
-  const isBlockedByPlan = canManage && !canAddJob;
+  const isBlockedByPermission = !canCreateJob;
+  const isBlockedByPlan = canCreateJob && !canAddJob;
 
-  const tooltipExplanation = isBlockedByRole
-    ? 'Only Organization Admins can create sync flows. Contact your administrator.'
+  const tooltipExplanation = isBlockedByPermission
+    ? "You don't have permission to create sync flows. Contact your administrator."
     : isBlockedByPlan
       ? "You've reached your plan's sync flow limit. Upgrade to add more."
       : undefined;
 
   const startCreateJob = () => {
-    if (isBlockedByRole) return;
+    if (isBlockedByPermission) return;
     if (isBlockedByPlan) {
       prompt(
         "You've reached the number of sync jobs your plan allows. Upgrade to add more.",
@@ -296,7 +423,7 @@ export default function SyncRulesTab() {
   return (
     <div className="space-y-6">
       {upgradeDialog}
-      {showCreateJob && (
+      {showCreateJob && canCreateJob && canAddJob && (
         <CreateJobDialog
           projectId={project.id}
           open={showCreateJob}
@@ -310,61 +437,60 @@ export default function SyncRulesTab() {
       )}
 
       <SyncFlowPanel
+        asCard={false}
         hasFlows={jobs.length > 0}
         action={
           <ActionTooltip
             tooltip={tooltipExplanation}
-            disabled={isBlockedByRole || isBlockedByPlan}
+            disabled={isBlockedByPermission || isBlockedByPlan}
           >
             <Button
               variant={hasIncompleteJobs ? 'outline' : 'default'}
               className="shrink-0 self-start sm:self-auto"
-              disabled={isBlockedByRole}
+              disabled={isBlockedByPermission}
               onClick={startCreateJob}
               data-flow-next-action={jobs.length === 0 ? 'true' : undefined}
+              data-guide="create-sync-job"
             >
-              {canManage && canAddJob ? <Plus /> : <Lock />}
+              {canCreateJob && canAddJob ? <Plus /> : <Lock />}
               Create Sync Flow
             </Button>
           </ActionTooltip>
         }
       >
-          {jobs.length === 0 ? (
-            <EmptyState
-              icon={ArrowLeftRight}
-              title="No sync flows configured yet"
-              description="Create your first sync flow to automatically sync data between your connected platforms."
-              // action={{
-              //   label: 'Create Sync Flow',
-              //   onClick: startCreateJob,
-              //   disabled: isBlockedByRole,
-              //   tooltip: tooltipExplanation,
-              //   timeEstimate: 'Takes ~2 mins',
-              //   icon: Plus,
-              //   dataFlowNextAction: true,
-              // }}
-              helpLink={{
-                label: 'Learn how sync flows work',
-                href: 'https://docs.synkazo.com/sync-flows',
-              }}
-            />
-          ) : (
-            jobs.map((job) => {
-              const isNeedsMapping =
-                job.status === 'draft' ||
-                !job.fieldMappings ||
-                job.fieldMappings.length === 0;
-              const shouldDefaultOpen = jobs.length === 1 || isNeedsMapping;
-              return (
-                <SyncJobCard
-                  key={job.id}
-                  job={job}
-                  projectId={project.id}
-                  defaultOpen={shouldDefaultOpen}
-                />
-              );
-            })
-          )}
+        {jobs.length === 0 ? (
+          <EmptyState
+            icon={ArrowLeftRight}
+            title="No sync flows configured yet"
+            description="Create your first sync flow to automatically sync data between your connected platforms."
+            // action={{
+            //   label: 'Create Sync Flow',
+            //   onClick: startCreateJob,
+            //   disabled: isBlockedByPermission,
+            //   tooltip: tooltipExplanation,
+            //   timeEstimate: 'Takes ~2 mins',
+            //   icon: Plus,
+            //   dataFlowNextAction: true,
+            // }}
+          />
+        ) : (
+          jobs.map((job) => {
+            const isNeedsMapping =
+              job.status === 'draft' ||
+              !job.fieldMappings ||
+              job.fieldMappings.length === 0;
+            const shouldDefaultOpen = jobs.length === 1 || isNeedsMapping;
+            return (
+              <SyncJobCard
+                key={job.id}
+                job={job}
+                projectId={project.id}
+                priorityQueue={priorityQueueQuery.data}
+                defaultOpen={shouldDefaultOpen}
+              />
+            );
+          })
+        )}
       </SyncFlowPanel>
     </div>
   );

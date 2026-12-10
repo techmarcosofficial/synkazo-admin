@@ -1,9 +1,6 @@
-import { KeyRound, Lock, Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Info, KeyRound, Lock } from 'lucide-react';
 
 import { PlatformIcon } from '@/components/platform';
-import { usePlanUpgradePrompt } from '@/components/shared/PlanGate';
-import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import {
   Select,
@@ -29,12 +26,22 @@ import { useEntitlements } from '@/queries/useEntitlements';
 function ObjectOption({ obj, allowed }: { obj: ObjectItem; allowed: boolean }) {
   const scopeMissing =
     obj.scopeGranted !== undefined && obj.scopeGranted.read === false;
-  const disabled = !allowed || scopeMissing;
+  const disabled = !allowed || scopeMissing || !!obj.twoWayBlockedReason;
   return (
     <SelectItem value={obj.id} disabled={disabled}>
       <span className="flex w-full items-center gap-2">
         {obj.label}
-        {scopeMissing ? (
+        {obj.twoWayBlockedReason ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Info
+                className="text-muted-foreground size-3"
+                aria-label={obj.twoWayBlockedReason}
+              />
+            </TooltipTrigger>
+            <TooltipContent>{obj.twoWayBlockedReason}</TooltipContent>
+          </Tooltip>
+        ) : scopeMissing ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <KeyRound className="text-muted-foreground size-3" />
@@ -120,18 +127,10 @@ export interface PlatformObjectSelectorProps {
   onObjectChange: (val: string) => void;
   error?: string;
   disabled?: boolean;
-  customObjects?: string[];
-  onAddCustomObject?: () => void;
-  canAddCustomObject?: boolean;
-  customObjectTooltip?: string;
-  customObjectsWarning?: string;
 }
 
 export interface ObjectSelectorPolicy {
   objectTierAllowed: (obj: ObjectItem) => boolean;
-  planAllowsCustomObjects: boolean;
-  onPlanUpgrade?: () => void;
-  upgradeDialog?: ReactNode;
 }
 
 export function PlatformObjectSelectorView({
@@ -143,41 +142,14 @@ export function PlatformObjectSelectorView({
   onObjectChange,
   error,
   disabled,
-  customObjects = [],
-  onAddCustomObject,
-  canAddCustomObject = true,
-  customObjectTooltip,
-  customObjectsWarning,
   policy,
 }: PlatformObjectSelectorProps & { policy: ObjectSelectorPolicy }) {
-  const allObjects: ObjectItem[] = [
-    ...objects,
-    ...customObjects.map((name) => ({
-      id: name.toLowerCase().replace(/\s+/g, '_'),
-      label: name,
-      tier: 'custom' as const,
-    })),
-  ];
-
-  // Objects the discovery endpoint didn't tier (legacy cached responses) are left selectable —
-  // the API re-checks the scope on job create either way.
   const isAllowed = policy.objectTierAllowed;
-
-  // Creating a custom object is its own plan capability, on top of the object scope.
-  // A plan-locked button stays clickable (a `disabled` button fires no events, so it could
-  // never explain itself) — only an unsupported platform truly disables it.
-  const planLocked = canAddCustomObject && !policy.planAllowsCustomObjects;
-
-  const addObjectTooltip = !canAddCustomObject
-    ? customObjectTooltip || 'Custom objects not supported for this platform'
-    : planLocked
-      ? "Custom objects aren't available on your current plan — upgrade to add them"
-      : `Add custom ${label.toLowerCase()} object`;
 
   return (
     <div className="space-y-2">
       <Field>
-        <FieldLabel>
+        <FieldLabel className="flex h-7 items-center gap-1.5 leading-none">
           <PlatformIcon platformId={platformId} size={16} />
           <span className="flex items-center gap-0.5">
             {label}
@@ -188,34 +160,6 @@ export function PlatformObjectSelectorView({
           <span className="text-muted-foreground font-normal">
             · {platformLabel}
           </span>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* span wrapper: a disabled button emits no pointer events, so the tooltip
-                  would never open on the unsupported-platform case without it. */}
-              <span
-                className={
-                  !canAddCustomObject ? 'cursor-not-allowed' : undefined
-                }
-              >
-                <Button
-                  type="button"
-                  variant={
-                    planLocked || !canAddCustomObject ? 'ghost' : 'secondary'
-                  }
-                  size="xs"
-                  disabled={!canAddCustomObject}
-                  onClick={
-                    planLocked ? policy.onPlanUpgrade : onAddCustomObject
-                  }
-                  className={planLocked ? 'text-muted-foreground' : undefined}
-                >
-                  {planLocked ? <Lock /> : <Plus />}
-                  Add object
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top">{addObjectTooltip}</TooltipContent>
-          </Tooltip>
         </FieldLabel>
       </Field>
 
@@ -229,7 +173,7 @@ export function PlatformObjectSelectorView({
             <SelectValue placeholder="Select object…" />
           </SelectTrigger>
           <SelectContent>
-            {renderObjectOptions(platformId, allObjects, isAllowed)}
+            {renderObjectOptions(platformId, objects, isAllowed)}
           </SelectContent>
         </Select>
         {disabled && (
@@ -237,13 +181,9 @@ export function PlatformObjectSelectorView({
             Cannot be changed after creation
           </p>
         )}
-        {customObjectsWarning && (
-          <p className="text-warning text-xs">{customObjectsWarning}</p>
-        )}
         {error && <p className="text-destructive text-xs">{error}</p>}
       </Field>
 
-      {policy.upgradeDialog}
     </div>
   );
 }
@@ -252,19 +192,12 @@ export default function PlatformObjectSelector(
   props: PlatformObjectSelectorProps,
 ) {
   const entitlements = useEntitlements();
-  const { prompt, dialog } = usePlanUpgradePrompt();
   return (
     <PlatformObjectSelectorView
       {...props}
       policy={{
         objectTierAllowed: (obj) =>
           obj.tier === undefined || entitlements.objectTier(obj.tier),
-        planAllowsCustomObjects: entitlements.customObjects,
-        onPlanUpgrade: () =>
-          prompt(
-            "Custom objects aren't available on your current plan. Upgrade to create and sync custom object schemas.",
-          ),
-        upgradeDialog: dialog,
       }}
     />
   );

@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import React, { useState } from 'react';
 
+import HeadingPair from '@/components/shared/HeadingPair';
 import { showToast } from '@/lib/toast';
+import StatusBadge from '@/components/shared/StatusBadge';
 import { cn } from '@/lib/utils';
 import type { SuperAdminBillingOverview } from '@/types';
 
@@ -43,7 +45,9 @@ export default function BillingOverviewHeader({
       ? 'Super Admin assignment'
       : plan.planAccessSource === 'stripe_subscription'
         ? 'Stripe subscription'
-        : 'Free plan';
+        : plan.planAccessSource === 'razorpay_subscription'
+          ? 'Razorpay subscription'
+          : 'Free plan';
 
   const intervalLabel =
     plan.billingInterval && plan.billingInterval.toLowerCase() === 'year'
@@ -52,7 +56,8 @@ export default function BillingOverviewHeader({
         ? 'Monthly'
         : plan.billingInterval
           ? plan.billingInterval
-          : plan.planAccessSource === 'stripe_subscription'
+          : plan.planAccessSource === 'stripe_subscription' ||
+              plan.planAccessSource === 'razorpay_subscription'
             ? 'Monthly'
             : 'None';
 
@@ -70,24 +75,14 @@ export default function BillingOverviewHeader({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const statusColor =
-    plan.subscriptionStatus === 'active'
-      ? 'bg-success'
-      : plan.subscriptionStatus === 'past_due'
-        ? 'bg-amber-500'
-        : 'bg-slate-400';
-
   return (
     <div className={cn('space-y-4', className)}>
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-foreground">
-          Billing Overview
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Manage this organisation&rsquo;s subscription, view invoices and payment
-          history, and add internal notes.
-        </p>
-      </div>
+      <HeadingPair
+        level="h2"
+        visualLevel="page"
+        title="Billing Overview"
+        subtitle="Manage this organisation’s subscription, view invoices and payment history, and add internal notes."
+      />
 
       {/* 6 mini stat cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -105,14 +100,11 @@ export default function BillingOverviewHeader({
         {/* Card 2: Status */}
         <div className="rounded-2xl border bg-card p-3">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span
-              className={cn('size-2 rounded-full inline-block', statusColor)}
-              aria-hidden="true"
-            />
+            <CreditCard className="size-3.5" aria-hidden="true" />
             <span>Status</span>
           </div>
           <div className="mt-1.5 font-semibold text-sm capitalize truncate">
-            {plan.subscriptionStatus}
+            <StatusBadge status={plan.subscriptionStatus} label={plan.subscriptionStatus} />
           </div>
         </div>
 

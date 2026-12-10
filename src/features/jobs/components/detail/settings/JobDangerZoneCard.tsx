@@ -12,8 +12,8 @@ export default function JobDangerZoneCard({
   onDelete: () => Promise<void>;
 }) {
   const { confirm } = useConfirmDialog();
-  const { hasRole } = useSynkazoAuth();
-  const canManage = hasRole('org_admin');
+  const { hasPermission } = useSynkazoAuth();
+  const canDeleteJob = hasPermission('job.delete');
 
   return (
     <section
@@ -31,14 +31,17 @@ export default function JobDangerZoneCard({
       />
 
       <div className="pt-3">
-        <p className="text-sm font-medium">Delete Job</p>
-        <p className="text-muted-foreground mb-3 text-xs">
-          Permanently deletes this job and all its logs.
-        </p>
+        <HeadingPair
+          level="h4"
+          visualLevel="item"
+          title="Delete Job"
+          subtitle="Permanently deletes this job and all its logs."
+          className="mb-3"
+        />
         <ActionTooltip
           tooltip={
-            !canManage
-              ? 'Organization Admin role required to delete a sync job.'
+            !canDeleteJob
+              ? "You don't have permission to delete sync flows. Contact your administrator."
               : undefined
           }
         >
@@ -46,12 +49,13 @@ export default function JobDangerZoneCard({
             variant="outline"
             size="sm"
             className="text-destructive hover:bg-destructive/10"
-            disabled={!canManage}
+            disabled={!canDeleteJob}
             onClick={() =>
-              canManage &&
+              canDeleteJob &&
               confirm({
                 variant: 'danger',
                 title: 'Delete this job?',
+                requireType: 'DELETE',
                 description:
                   'This permanently deletes the job and all its logs. This cannot be undone.',
                 confirmLabel: 'Yes, delete',

@@ -7,13 +7,21 @@ import ProjectStatusDropdown from './ProjectStatusDropdown';
 
 import { projectsApi } from '@/api/projects';
 import HeaderPrimaryActionButton from '@/components/shared/HeaderPrimaryActionButton';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import type { ProjectStatus } from '@/types';
 
 const PROJECT_STATUSES = ['draft', 'active', 'paused', 'error'];
 
 export default function ProjectHeader() {
-  const { project, connections, jobs, patchProject, projectActiveEnv } =
-    useProjectDetailContext();
+  const {
+    project,
+    connections,
+    jobs,
+    patchProject,
+    projectActiveEnv,
+  } = useProjectDetailContext();
+  const { hasPermission } = useSynkazoAuth();
+  const canViewJobs = hasPermission('job.view');
 
   const handleStatusSelect = async (status: string) => {
     if (status === 'active') {
@@ -23,7 +31,7 @@ export default function ProjectHeader() {
         );
         return;
       }
-      if (jobs.length === 0) {
+      if (canViewJobs && jobs.length === 0) {
         toast.error(
           'Cannot activate — no jobs exist. Create at least one job first.',
         );
@@ -48,12 +56,23 @@ export default function ProjectHeader() {
       destPlatformId={project.destPlatformId}
       syncMode={project.syncMode}
       activeEnvironment={projectActiveEnv}
-      subtitle={`${project.createdAt ? `Created ${format(new Date(project.createdAt), 'MMM d, yyyy')}` : ''}${project.lastSyncedAt ? ` · Last synced ${formatDistanceToNow(new Date(project.lastSyncedAt), { addSuffix: true })}` : ' · Not synced yet'}`}
+      subtitle={
+        project.createdAt
+          ? `Created ${format(new Date(project.createdAt), 'MMM d, yyyy')}`
+          : ''
+      }
+      syncStatus={
+        project.lastSyncedAt
+          ? `Last synced ${formatDistanceToNow(new Date(project.lastSyncedAt), { addSuffix: true })}`
+          : 'Not synced yet'
+      }
       statusControl={
         <ProjectStatusDropdown
           current={project.status}
           options={PROJECT_STATUSES}
           onSelect={handleStatusSelect}
+          disabled={!hasPermission('project.edit')}
+          align="end"
         />
       }
       action={<HeaderPrimaryActionButton />}

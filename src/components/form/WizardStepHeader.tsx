@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import InfoTip from '@/components/shared/InfoTip';
 import { cn } from '@/lib/utils';
 
 interface WizardStepHeaderProps {
@@ -47,8 +48,17 @@ export default function WizardStepHeader({
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <DialogTitle>{title}</DialogTitle>
-        {description && <DialogDescription>{description}</DialogDescription>}
+        <DialogTitle className="flex items-center gap-2">
+          <span className="min-w-0 break-words">{title}</span>
+          {description && <InfoTip>{description}</InfoTip>}
+        </DialogTitle>
+        {/* Kept for screen readers (and Radix's aria-describedby); the visible
+            copy is in the InfoTip beside the title. */}
+        {description && (
+          <DialogDescription className="sr-only">
+            {description}
+          </DialogDescription>
+        )}
         <p className="text-muted-foreground text-xs">
           Step {currentStep} of {totalSteps}
         </p>

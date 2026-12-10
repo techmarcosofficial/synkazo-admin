@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Calendar as CalendarIcon,
+  ChevronDown,
   ChevronRight,
   Info,
   Play,
@@ -11,15 +12,21 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { jobsApi } from '@/api/jobs';
+import { jobsApi, type SyncRunDirection } from '@/api/jobs';
 import { syncLogsApi } from '@/api/syncLogs';
 import UpgradeRequiredDialog from '@/components/shared/UpgradeRequiredDialog';
 import SyncRunProgress from '@/components/sync/SyncRunProgress';
+import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
   Dialog,
   DialogContent,
@@ -44,9 +51,14 @@ import type {
   SyncProgressEvent,
   SyncRun,
 } from '@/types';
+import { useGuideSpot, useIsGuidedJob } from '@/features/guide';
 
 const MAX_POLL_COUNT = 180;
 const STUCK_THRESHOLD = 30;
+
+function defaultBatchSizeForLimit(recordLimit: number): number {
+  return recordLimit < 100 ? 10 : 100;
+}
 
 function combineDateTime(date: Date, time: string): Date {
   const [hours, minutes] = time.split(':').map(Number);
@@ -64,6 +76,7 @@ interface LimitSyncModalProps {
   onStarted?: () => void;
   onDone?: () => void;
   onClose: () => void;
+  onViewDetails?: (runId?: string) => void;
   onStepChange?: (step: 'config' | 'running' | 'done') => void;
   pipelineRequired?: boolean;
   pipelineConfigured?: boolean;
@@ -74,6 +87,10 @@ interface LimitSyncModalProps {
   compact?: boolean;
   disabled?: boolean;
   onFooterChange?: (footer: ReactNode) => void;
+  /** Active limited sync run in progress (restores live progress after page refresh). */
+  activeRun?: SyncRun | null;
+  /** Two-way jobs: which leg the limited run syncs. */
+  direction?: SyncRunDirection;
 }
 
 // DialogTitle requires Radix Dialog context — swap for a plain equivalent when embedded.
@@ -141,6 +158,7 @@ export default function LimitSyncModal({
   onStarted,
   onDone,
   onClose,
+  onViewDetails,
   onStepChange,
   pipelineRequired = false,
   pipelineConfigured = true,
@@ -149,45 +167,95 @@ export default function LimitSyncModal({
   compact = false,
   disabled = false,
   onFooterChange,
+  activeRun = null,
+  direction,
 }: LimitSyncModalProps) {
   const isSandbox = environment === 'sandbox';
   const isSandboxTest = isSandbox && !job?.lastSyncedAt;
   const isInactive = !job?.isEnabled;
   const runButtonLabel = isInactive
     ? isSandboxTest
-      ? 'Activate & Run Test Sync'
+      ? 'Run Test Sync'
       : 'Activate & Start Sync'
     : isSandboxTest
       ? 'Run Test Sync'
       : 'Start Limited Sync';
   const destinationLabel =
     environment === 'sandbox'
-      ? 'the Sandbox destination'
+      ? 'the Test destination'
       : environment === 'production'
-        ? 'the Production destination'
+        ? 'the Live destination'
         : 'the destination';
   const pipelineBlocked = pipelineRequired && !pipelineConfigured;
   const contactDateRequired =
     sourcePlatformId === 'servicetitan' &&
     job?.sourceObject?.toLowerCase() === 'contacts';
-  const [step, setStep] = useState('config');
+  const isDataformaCustomers =
+    sourcePlatformId === 'dataforma' &&
+    job?.sourceObject?.toLowerCase() === 'customers' &&
+    direction !== 'b_to_a';
+  const isResumableActiveRun =
+    !!activeRun?.id && activeRun.status === 'running';
+  const [step, setStep] = useState(
+    isResumableActiveRun ? 'running' : 'config',
+  );
 
   useEffect(() => {
     onStepChange?.(step as 'config' | 'running' | 'done');
   }, [step, onStepChange]);
 
-  const [limit, setLimit] = useState<number>(!job?.lastSyncedAt ? 5 : 100);
+  const initialLimit = !job?.lastSyncedAt ? 5 : 100;
+  const [limit, setLimit] = useState<number>(initialLimit);
+
+  // First-run guide: a 5-record test, then the run button.
+  const guided = useIsGuidedJob(jobId);
+  useGuideSpot(
+    guided &&
+      step === 'config' &&
+      !job?.lastSyncedAt &&
+      (limit !== 5
+        ? {
+            id: 'test-limit',
+            target: '[data-guide="limit-5"]',
+            step: 'test',
+            placement: 'bottom',
+            title: 'Start small: 5 records',
+            body: 'A five-record test shows exactly how your mapping lands in HubSpot without moving everything.',
+          }
+        : {
+            id: 'test-run',
+            target: '[data-guide="run-test-sync"]',
+            step: 'test',
+            placement: 'top',
+            title: 'Run your test sync',
+            body: "We'll sync 5 records and show you what was created or updated. It doesn't move the sync bookmark.",
+          }),
+  );
   const [startPage, setStartPage] = useState<number>(1);
-  const [batchSize, setBatchSize] = useState<number>(100);
+  const [batchSize, setBatchSize] = useState<number>(() =>
+    defaultBatchSizeForLimit(initialLimit),
+  );
+  const [batchSizeTouched, setBatchSizeTouched] = useState(false);
+
+  const updateLimit = (nextLimit: number) => {
+    setLimit(nextLimit);
+    setErrors((e) => ({ ...e, limit: '' }));
+    if (!batchSizeTouched) {
+      setBatchSize(defaultBatchSizeForLimit(nextLimit));
+    }
+  };
   const [filterByDate, setFilterByDate] = useState(contactDateRequired);
   const dateFilterEnabled = contactDateRequired || filterByDate;
   const [startDate, setStartDate] = useState<Date | undefined>();
   const [startTime, setStartTime] = useState('00:00');
   const [endDate, setEndDate] = useState<Date | undefined>();
   const [endTime, setEndTime] = useState('23:59');
+  const [startingCustomerIdInput, setStartingCustomerIdInput] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const [runLog, setRunLog] = useState<SyncRun | null>(null);
+  const [runLog, setRunLog] = useState<SyncRun | null>(
+    isResumableActiveRun ? activeRun : null,
+  );
   const [liveProgress, setLiveProgress] = useState<SyncProgressEvent | null>(
     null,
   );
@@ -202,7 +270,10 @@ export default function LimitSyncModal({
   const pollCount = useRef(0);
   const lastFetched = useRef(0);
   const stuckCount = useRef(0);
-  const activeRunId = useRef<string | null>(null);
+  const activeRunId = useRef<string | null>(
+    isResumableActiveRun ? activeRun.id : null,
+  );
+  const resumedRunIdRef = useRef<string | null>(null);
 
   useEffect(
     () => () => {
@@ -210,6 +281,20 @@ export default function LimitSyncModal({
     },
     [],
   );
+
+  // Resume live polling when LimitSyncModal mounts (or updates) while a limited run is already running.
+  useEffect(() => {
+    if (!activeRun?.id || activeRun.status !== 'running') return;
+    if (resumedRunIdRef.current === activeRun.id) return;
+    if (step === 'running' && activeRunId.current === activeRun.id && pollRef.current)
+      return;
+    resumedRunIdRef.current = activeRun.id;
+    activeRunId.current = activeRun.id;
+    setRunLog((prev) => prev ?? activeRun);
+    setStep('running');
+    if (pollRef.current) clearTimeout(pollRef.current);
+    pollRef.current = setTimeout(() => pollRun(activeRun.id), 2000);
+  }, [activeRun?.id, activeRun?.status]);
 
   useEffect(() => {
     if (step !== 'running') return;
@@ -265,7 +350,13 @@ export default function LimitSyncModal({
     if (startPage < 1) e.startPage = 'Must be at least 1';
     if (batchSize < 10) e.batchSize = 'Min batch size is 10';
     if (batchSize > 500) e.batchSize = 'Max batch size is 500';
-    if (dateFilterEnabled) {
+    if (isDataformaCustomers) {
+      const trimmed = startingCustomerIdInput.trim();
+      if (trimmed !== '' && !/^\d+$/.test(trimmed)) {
+        e.startingCustomerId =
+          'Enter a valid non-negative integer Customer ID';
+      }
+    } else if (dateFilterEnabled) {
       if (contactDateRequired && !startDate)
         e.startDate =
           'Start Date is required for ServiceTitan Customer Contacts';
@@ -335,6 +426,7 @@ export default function LimitSyncModal({
             activeRunId.current = latest.id;
             setRunLog(latest);
             if (latest.status === 'running') {
+              if (pollRef.current) clearTimeout(pollRef.current);
               pollRef.current = setTimeout(() => pollRun(latest.id), 2000);
             } else {
               onDone?.();
@@ -384,15 +476,24 @@ export default function LimitSyncModal({
           // Proceed with sync attempt
         }
       }
+      const trimmedCustomerId = startingCustomerIdInput.trim();
+      const startingCustomerId =
+        isDataformaCustomers && /^\d+$/.test(trimmedCustomerId)
+          ? parseInt(trimmedCustomerId, 10)
+          : undefined;
       const resp = (await jobsApi.limitSync(projectId, jobId, {
         limit: safeLimit,
         startPage: safeStart,
         batchSize: safeBatch,
-        ...(dateFilterEnabled &&
+        direction,
+        ...(startingCustomerId !== undefined && { startingCustomerId }),
+        ...(!isDataformaCustomers &&
+          dateFilterEnabled &&
           startDate && {
             startDate: combineDateTime(startDate, startTime).toISOString(),
           }),
-        ...(dateFilterEnabled &&
+        ...(!isDataformaCustomers &&
+          dateFilterEnabled &&
           endDate && {
             endDate: combineDateTime(endDate, endTime).toISOString(),
           }),
@@ -459,12 +560,25 @@ export default function LimitSyncModal({
     (!runLog.executionStatus ||
       ['completed', 'success'].includes(runLog.executionStatus)) &&
     failed === 0;
-  const exitLabel = runSucceeded ? 'Done' : 'Back to overview';
+  const showGuidedDetails = guided && runSucceeded;
+  const exitLabel = showGuidedDetails
+    ? 'View details'
+    : runSucceeded
+      ? 'Done'
+      : 'Back to overview';
+  const handleExit =
+    showGuidedDetails && onViewDetails
+      ? () => onViewDetails(runLog?.id)
+      : onClose;
 
   const footerNode = (
     <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
       {step === 'config' ? (
-        <Button onClick={handleStart} disabled={pipelineBlocked || disabled}>
+        <Button
+          onClick={handleStart}
+          disabled={pipelineBlocked || disabled}
+          data-guide="run-test-sync"
+        >
           <Play /> {runButtonLabel}
         </Button>
       ) : isFinished ? (
@@ -479,7 +593,7 @@ export default function LimitSyncModal({
           >
             Run another sync
           </Button>
-          <Button onClick={onClose}>{exitLabel}</Button>
+          <Button onClick={handleExit}>{exitLabel}</Button>
         </>
       ) : (
         <Button variant="outline" onClick={onClose}>
@@ -497,6 +611,8 @@ export default function LimitSyncModal({
     step,
     isFinished,
     runSucceeded,
+    guided,
+    runLog?.id,
     safeLimit,
     safeStart,
     safeBatch,
@@ -505,11 +621,14 @@ export default function LimitSyncModal({
     startTime,
     endDate,
     endTime,
+    startingCustomerIdInput,
     pipelineBlocked,
     disabled,
     runButtonLabel,
+    direction,
     onFooterChange,
     onClose,
+    onViewDetails,
   ]);
 
   return (
@@ -529,9 +648,7 @@ export default function LimitSyncModal({
                     </div>
                     <div>
                       <div>
-                        {isSandbox
-                          ? 'Sandbox Test & Limited Run'
-                          : 'Limited Run'}
+                        {isSandbox ? 'Test Run' : 'Limited Run'}
                       </div>
                       <p className="text-muted-foreground flex items-center gap-1 text-xs font-normal">
                         {job?.sourceObject} <ArrowRight className="size-3" />{' '}
@@ -578,17 +695,17 @@ export default function LimitSyncModal({
 
               <Alert className="bg-primary/5 border-primary/20 px-3 py-2">
                 <Info className="text-primary size-4 shrink-0" />
-                <AlertDescription className="space-y-0.5 text-xs [&_p:not(:last-child)]:mb-0">
-                  <p className="text-foreground font-semibold">
+                <AlertDescription className="flex items-center gap-1.5 text-xs">
+                  <span className="text-foreground font-semibold">
                     {isSandboxTest
-                      ? 'Sandbox Testing (Recommended)'
+                      ? 'Test Run (Recommended)'
                       : 'About Limited Runs'}
-                  </p>
-                  <p>
+                  </span>
+                  <InfoTip>
                     {isSandboxTest
-                      ? 'Run a small sample through your mappings. This writes or updates records in the Sandbox destination and does not advance the sync bookmark.'
-                      : `Process a controlled subset using this job's existing sync rules. This writes or updates records in ${destinationLabel} and does not advance the sync bookmark.`}
-                  </p>
+                      ? 'Run a small sample through your field mappings. This adds or updates records in your Test destination and won’t change where your regular sync is up to.'
+                      : `Process a controlled subset using this job's existing sync rules. This adds or updates records in ${destinationLabel} and won’t change where your regular sync is up to.`}
+                  </InfoTip>
                 </AlertDescription>
               </Alert>
 
@@ -599,12 +716,10 @@ export default function LimitSyncModal({
                 <div className="flex flex-wrap gap-1.5">
                   <Button
                     type="button"
+                    data-guide="limit-5"
                     variant={limit === 5 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(5);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(5)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     {isSandboxTest
@@ -615,10 +730,7 @@ export default function LimitSyncModal({
                     type="button"
                     variant={limit === 50 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(50);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(50)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     50 Records
@@ -627,10 +739,7 @@ export default function LimitSyncModal({
                     type="button"
                     variant={limit === 100 ? 'default' : 'outline'}
                     size="sm"
-                    onClick={() => {
-                      setLimit(100);
-                      setErrors((e) => ({ ...e, limit: '' }));
-                    }}
+                    onClick={() => updateLimit(100)}
                     className="h-6.5 px-2.5 text-[11px]"
                   >
                     100 Records
@@ -638,7 +747,7 @@ export default function LimitSyncModal({
                 </div>
               </div>
 
-              <FieldGroup className="grid gap-2 sm:grid-cols-3">
+              <FieldGroup>
                 <Field data-invalid={!!errors.limit}>
                   <FieldLabel htmlFor="limit-count" className="text-xs">
                     Number of records
@@ -649,7 +758,7 @@ export default function LimitSyncModal({
                     min={1}
                     max={50000}
                     value={limit}
-                    onChange={(e) => setLimit(parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateLimit(parseInt(e.target.value) || 0)}
                     placeholder="e.g. 100"
                     aria-invalid={!!errors.limit}
                     className="h-8 text-xs"
@@ -661,7 +770,15 @@ export default function LimitSyncModal({
                     Max 50,000 per run
                   </p>
                 </Field>
+              </FieldGroup>
 
+              <Collapsible className="space-y-2">
+                <CollapsibleTrigger className="group text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-xs font-medium">
+                  <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />
+                  Advanced (page &amp; batch size)
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <FieldGroup className="grid gap-2 sm:grid-cols-2">
                 <Field data-invalid={!!errors.startPage}>
                   <FieldLabel htmlFor="start-page" className="text-xs">
                     Starting page
@@ -697,10 +814,14 @@ export default function LimitSyncModal({
                     min={10}
                     max={500}
                     value={batchSize}
-                    onChange={(e) =>
-                      setBatchSize(parseInt(e.target.value) || 100)
-                    }
-                    placeholder="100"
+                    onChange={(e) => {
+                      setBatchSizeTouched(true);
+                      setBatchSize(
+                        parseInt(e.target.value) ||
+                          defaultBatchSizeForLimit(limit),
+                      );
+                    }}
+                    placeholder={String(defaultBatchSizeForLimit(limit))}
                     aria-invalid={!!errors.batchSize}
                     className="h-8 text-xs"
                   />
@@ -713,128 +834,168 @@ export default function LimitSyncModal({
                     Between 10 and 500 records
                   </p>
                 </Field>
-              </FieldGroup>
+                  </FieldGroup>
+                </CollapsibleContent>
+              </Collapsible>
 
-              <div className="border-border/60 space-y-2 rounded-xl border p-3">
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id="limited-date-filter"
-                    checked={dateFilterEnabled}
-                    disabled={contactDateRequired}
-                    onCheckedChange={(checked) =>
-                      setFilterByDate(checked === true)
-                    }
-                  />
-                  <div className="space-y-0.5">
+              {isDataformaCustomers ? (
+                <div className="border-border/60 space-y-2 rounded-xl border p-3">
+                  <Field
+                    data-invalid={!!errors.startingCustomerId}
+                    className="space-y-1"
+                  >
                     <FieldLabel
-                      htmlFor="limited-date-filter"
+                      htmlFor="limited-starting-customer-id"
                       className="text-xs"
                     >
-                      Filter by date range
+                      Starting Customer ID
                     </FieldLabel>
-                    {contactDateRequired && (
-                      <p className="text-muted-foreground text-[10px]">
-                        Required by ServiceTitan for Customer Contacts. Select a
-                        Start Date.
+                    <Input
+                      id="limited-starting-customer-id"
+                      type="number"
+                      min={0}
+                      step={1}
+                      value={startingCustomerIdInput}
+                      onChange={(e) =>
+                        setStartingCustomerIdInput(e.target.value)
+                      }
+                      placeholder="Leave empty to sync newest records"
+                      aria-invalid={!!errors.startingCustomerId}
+                      className="h-8 text-xs"
+                    />
+                    {errors.startingCustomerId && (
+                      <p className="text-destructive text-xs">
+                        {errors.startingCustomerId}
                       </p>
                     )}
-                  </div>
+                    <p className="text-muted-foreground text-[10px] leading-tight">
+                      High-water mark: only customers with ID greater than or
+                      equal to this value will be synced.
+                    </p>
+                  </Field>
                 </div>
-                {dateFilterEnabled && (
-                  <FieldGroup className="grid gap-2 sm:grid-cols-2">
-                    <Field
-                      data-invalid={!!errors.startDate}
-                      className="space-y-1"
-                    >
-                      <FieldLabel className="text-xs">Start Date</FieldLabel>
-                      <div className="flex gap-2">
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
-                            >
-                              <CalendarIcon className="size-3.5 shrink-0" />
-                              {startDate
-                                ? format(startDate, 'MMM d, yyyy')
-                                : 'Start date'}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0">
-                            <Calendar
-                              mode="single"
-                              selected={startDate}
-                              onSelect={setStartDate}
-                              disabled={(date) =>
-                                date > new Date() ||
-                                (!!endDate && date > endDate)
-                              }
-                            />
-                          </PopoverContent>
-                        </Popover>
-                        <Input
-                          type="time"
-                          aria-label="Start time"
-                          className="h-8 w-24 shrink-0 text-xs"
-                          value={startTime}
-                          onChange={(event) => setStartTime(event.target.value)}
-                          disabled={!startDate}
-                        />
-                      </div>
-                      {errors.startDate && (
-                        <p className="text-destructive text-xs">
-                          {errors.startDate}
+              ) : (
+                <div className="border-border/60 space-y-2 rounded-xl border p-3">
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      id="limited-date-filter"
+                      checked={dateFilterEnabled}
+                      disabled={contactDateRequired}
+                      onCheckedChange={(checked) =>
+                        setFilterByDate(checked === true)
+                      }
+                    />
+                    <div className="space-y-0.5">
+                      <FieldLabel
+                        htmlFor="limited-date-filter"
+                        className="text-xs"
+                      >
+                        Filter by date range
+                      </FieldLabel>
+                      {contactDateRequired && (
+                        <p className="text-muted-foreground text-[10px]">
+                          Required by ServiceTitan for Customer Contacts. Select a
+                          Start Date.
                         </p>
                       )}
-                    </Field>
-                    <Field
-                      data-invalid={!!errors.endDate}
-                      className="space-y-1"
-                    >
-                      <FieldLabel className="text-xs">End Date</FieldLabel>
-                      <div className="flex gap-2">
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <Button
-                              variant="outline"
-                              className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
-                            >
-                              <CalendarIcon className="size-3.5 shrink-0" />
-                              {endDate
-                                ? format(endDate, 'MMM d, yyyy')
-                                : 'End date'}
-                            </Button>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-auto p-0">
-                            <Calendar
-                              mode="single"
-                              selected={endDate}
-                              onSelect={setEndDate}
-                              disabled={(date) =>
-                                date > new Date() ||
-                                (!!startDate && date < startDate)
-                              }
-                            />
-                          </PopoverContent>
-                        </Popover>
-                        <Input
-                          type="time"
-                          aria-label="End time"
-                          className="h-8 w-24 shrink-0 text-xs"
-                          value={endTime}
-                          onChange={(event) => setEndTime(event.target.value)}
-                          disabled={!endDate}
-                        />
-                      </div>
-                      {errors.endDate && (
-                        <p className="text-destructive text-xs">
-                          {errors.endDate}
-                        </p>
-                      )}
-                    </Field>
-                  </FieldGroup>
-                )}
-              </div>
+                    </div>
+                  </div>
+                  {dateFilterEnabled && (
+                    <FieldGroup className="grid gap-2 sm:grid-cols-2">
+                      <Field
+                        data-invalid={!!errors.startDate}
+                        className="space-y-1"
+                      >
+                        <FieldLabel className="text-xs">Start Date</FieldLabel>
+                        <div className="flex gap-2">
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="outline"
+                                className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
+                              >
+                                <CalendarIcon className="size-3.5 shrink-0" />
+                                {startDate
+                                  ? format(startDate, 'MMM d, yyyy')
+                                  : 'Start date'}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                              <Calendar
+                                mode="single"
+                                selected={startDate}
+                                onSelect={setStartDate}
+                                disabled={(date) =>
+                                  date > new Date() ||
+                                  (!!endDate && date > endDate)
+                                }
+                              />
+                            </PopoverContent>
+                          </Popover>
+                          <Input
+                            type="time"
+                            aria-label="Start time"
+                            className="h-8 w-24 shrink-0 text-xs"
+                            value={startTime}
+                            onChange={(event) => setStartTime(event.target.value)}
+                            disabled={!startDate}
+                          />
+                        </div>
+                        {errors.startDate && (
+                          <p className="text-destructive text-xs">
+                            {errors.startDate}
+                          </p>
+                        )}
+                      </Field>
+                      <Field
+                        data-invalid={!!errors.endDate}
+                        className="space-y-1"
+                      >
+                        <FieldLabel className="text-xs">End Date</FieldLabel>
+                        <div className="flex gap-2">
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="outline"
+                                className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
+                              >
+                                <CalendarIcon className="size-3.5 shrink-0" />
+                                {endDate
+                                  ? format(endDate, 'MMM d, yyyy')
+                                  : 'End date'}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                              <Calendar
+                                mode="single"
+                                selected={endDate}
+                                onSelect={setEndDate}
+                                disabled={(date) =>
+                                  date > new Date() ||
+                                  (!!startDate && date < startDate)
+                                }
+                              />
+                            </PopoverContent>
+                          </Popover>
+                          <Input
+                            type="time"
+                            aria-label="End time"
+                            className="h-8 w-24 shrink-0 text-xs"
+                            value={endTime}
+                            onChange={(event) => setEndTime(event.target.value)}
+                            disabled={!endDate}
+                          />
+                        </div>
+                        {errors.endDate && (
+                          <p className="text-destructive text-xs">
+                            {errors.endDate}
+                          </p>
+                        )}
+                      </Field>
+                    </FieldGroup>
+                  )}
+                </div>
+              )}
 
               <Card className="bg-muted/30 border-muted py-0">
                 <CardContent className="space-y-1.5 p-3">
@@ -896,6 +1057,7 @@ export default function LimitSyncModal({
                   onClick={handleStart}
                   disabled={pipelineBlocked || disabled}
                   className="flex-1"
+                  data-guide="run-test-sync"
                 >
                   <Play /> {runButtonLabel}
                 </Button>
@@ -905,6 +1067,7 @@ export default function LimitSyncModal({
                 <Button
                   onClick={handleStart}
                   disabled={pipelineBlocked || disabled}
+                  data-guide="run-test-sync"
                 >
                   <Play /> {runButtonLabel}
                 </Button>
@@ -923,13 +1086,20 @@ export default function LimitSyncModal({
               status={runLog?.status ? runLog.status : 'running'}
               variant="compact"
               defaultOpen={false}
-              totalRecords={progress?.totalRecords ?? safeLimit}
+              totalRecords={
+                progress?.totalRecords ?? runLog?.recordLimit ?? safeLimit
+              }
               processedRecords={attempted}
               completedBatches={completedBatches}
               currentBatch={progress?.currentBatch}
               batchProcessed={progress?.batchProcessed}
               batchTotal={progress?.batchTotal}
-              totalBatches={progress?.totalBatches ?? estBatches}
+              totalBatches={
+                progress?.totalBatches ??
+                (runLog?.recordLimit
+                  ? Math.ceil(runLog.recordLimit / safeBatch)
+                  : estBatches)
+              }
               createdCount={created}
               updatedCount={updated}
               skippedCount={skipped}
@@ -976,7 +1146,7 @@ export default function LimitSyncModal({
                     Run another sync
                   </Button>
                 )}
-                <Button onClick={onClose} className="flex-1">
+                <Button onClick={handleExit} className="flex-1">
                   {exitLabel}
                 </Button>
               </DialogFooter>

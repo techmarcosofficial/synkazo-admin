@@ -23,7 +23,6 @@ import { toFieldMappingPayload } from './mappingPayload';
 import { connectionsApi } from '@/api/connections';
 import { jobsApi } from '@/api/jobs';
 import CustomFieldModal from '@/components/fieldmapping/CustomFieldModal';
-import CustomObjectModal from '@/components/fieldmapping/CustomObjectModal';
 import { isValidDefaultValue } from '@/components/fieldmapping/EmptyValuePolicy';
 import EmptyState from '@/components/shared/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -38,12 +37,16 @@ import {
   type PipelineStatusResponse,
   type SchedInterval,
 } from '@/features/jobs/types';
+import { conflictStrategyPayload } from '@/features/jobs/lib/conflictStrategy';
+import {
+  syncFromError,
+  syncFromPayload,
+} from '@/features/jobs/lib/syncFromCutoff';
 import { toCanvasField, type CanvasField } from '@/features/jobs/utils';
 import { supportsCustomObjects } from '@/lib/platformCapabilities';
 import { getRequiredFieldItems } from '@/lib/requiredFields';
 import { showToast } from '@/lib/toast';
 import {
-  useAddCustomObjectToCache,
   useObjectsByPlatformQuery,
   useProjectConnectionsQuery,
 } from '@/queries/useConnections';
@@ -132,6 +135,8 @@ export const CreateJobForm = forwardRef<
   // to match below.
   const projectSyncMode = (projectQuery.data?.syncMode ?? null) as
     'one_way' | 'two_way' | null;
+  const deletionAllowed =
+    projectQuery.data?.allowRecordDeletionAndDeactivation === true;
   const connectionsQuery = useProjectConnectionsQuery(projectId);
   // Creating custom fields on a connected platform is its own plan capability, on top of
   // whether the platform supports them at all.
@@ -151,10 +156,6 @@ export const CreateJobForm = forwardRef<
     projectPlatforms,
   );
   const objectsByPlatform = objectsByPlatformQuery.data ?? {};
-  const addCustomObjectToCache = useAddCustomObjectToCache(
-    projectId,
-    projectPlatforms,
-  );
   const projectJobsQuery = useProjectJobsQuery(projectId);
   const hasPreviousJobs = (projectJobsQuery.data?.length ?? 0) > 0;
   const [compactLayout, setCompactLayout] = useState(
@@ -175,6 +176,8 @@ export const CreateJobForm = forwardRef<
     syncDirection: 'one_way',
     sourceOfTruth: 'servicetitan',
     deleteHandling: 'ignore',
+    syncFromMode: '',
+    syncFromDate: '',
     // On by default: choosing two-way is choosing to hear about HubSpot
     // changes. The toggle below the direction picker turns it back off.
     hubspotWebhookEnabled: true,
@@ -202,8 +205,6 @@ export const CreateJobForm = forwardRef<
   // Turns a blank "Use a default value" input red once Next was actually
   // clicked and blocked on it, instead of leaving it unstyled indefinitely.
   const [showDefaultsValidation, setShowDefaultsValidation] = useState(false);
-  const [customSourceObjects, setCustomSourceObjects] = useState<string[]>([]);
-  const [customDestObjects, setCustomDestObjects] = useState<string[]>([]);
   const [customSourceFields, setCustomSourceFields] = useState<CanvasField[]>(
     [],
   );
@@ -211,9 +212,6 @@ export const CreateJobForm = forwardRef<
   const [showCustomFieldForm, setShowCustomFieldForm] = useState<string | null>(
     null,
   );
-  const [showCustomObjectModal, setShowCustomObjectModal] = useState<
-    string | null
-  >(null);
   const [schedMode, setSchedMode] = useState('daily_time');
   const [schedTimes, setSchedTimes] = useState<string[]>(['09:00']);
   const [schedDays, setSchedDays] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -301,6 +299,14 @@ export const CreateJobForm = forwardRef<
     if (!projectSyncMode || config.syncDirection === projectSyncMode) return;
     setConfig((prev) => ({ ...prev, syncDirection: projectSyncMode }));
   }, [projectSyncMode, config.syncDirection]);
+
+  // Deletes can only be propagated once the project allows it; a restored draft
+  // that chose otherwise falls back to "Don't propagate" (the API rejects it).
+  useEffect(() => {
+    if (!projectQuery.data || deletionAllowed) return;
+    if (config.deleteHandling === 'ignore') return;
+    setConfig((prev) => ({ ...prev, deleteHandling: 'ignore' }));
+  }, [projectQuery.data, deletionAllowed, config.deleteHandling]);
 
   const [configSeeded, setConfigSeeded] = useState(false);
   useEffect(() => {
@@ -511,6 +517,11 @@ export const CreateJobForm = forwardRef<
       errs.destObject =
         'Destination object must differ from the source object when both are on the same platform';
     }
+    const cutoffError = syncFromError({
+      ...config,
+      syncDirection: projectSyncMode ?? config.syncDirection,
+    });
+    if (cutoffError) errs.syncFromDate = cutoffError;
     return errs;
   };
 
@@ -532,9 +543,10 @@ export const CreateJobForm = forwardRef<
           destObject: config.destObject.toLowerCase(),
           syncDirection: config.syncDirection,
           ...(config.syncDirection === 'two_way' && {
-            sourceOfTruth: config.sourceOfTruth,
+            ...conflictStrategyPayload(config.sourceOfTruth),
             deleteHandling: config.deleteHandling,
             hubspotWebhookEnabled: config.hubspotWebhookEnabled,
+            ...syncFromPayload(config),
           }),
           syncTrigger: config.syncTrigger,
           idMappingSourceField: config.idMappingSourceField,
@@ -624,7 +636,7 @@ export const CreateJobForm = forwardRef<
       }
       if (!fieldMappings.some((m) => m.matchDestKey)) {
         toast.error(
-          'Please choose how to identify matching records (Match Field) before continuing.',
+          'Please choose how to identify matching records (Identifier) before continuing.',
         );
         return false;
       }
@@ -760,9 +772,10 @@ export const CreateJobForm = forwardRef<
         destObject: config.destObject.toLowerCase(),
         syncDirection,
         ...(syncDirection === 'two_way' && {
-          sourceOfTruth: config.sourceOfTruth,
+          ...conflictStrategyPayload(config.sourceOfTruth),
           deleteHandling: config.deleteHandling,
           hubspotWebhookEnabled: config.hubspotWebhookEnabled,
+          ...syncFromPayload(config),
         }),
         syncTrigger: config.syncTrigger,
         idMappingSourceField: config.idMappingSourceField,
@@ -894,9 +907,10 @@ export const CreateJobForm = forwardRef<
           destObject: config.destObject.toLowerCase(),
           syncDirection: config.syncDirection,
           ...(config.syncDirection === 'two_way' && {
-            sourceOfTruth: config.sourceOfTruth,
+            ...conflictStrategyPayload(config.sourceOfTruth),
             deleteHandling: config.deleteHandling,
             hubspotWebhookEnabled: config.hubspotWebhookEnabled,
+            ...syncFromPayload(config),
           }),
           syncTrigger: config.syncTrigger,
           idMappingSourceField: config.idMappingSourceField,
@@ -1077,17 +1091,13 @@ export const CreateJobForm = forwardRef<
           config={config}
           setConfig={setConfig}
           projectSyncMode={projectSyncMode}
+          deletionAllowed={deletionAllowed}
           errors={errors}
           setErrors={setErrors}
           availablePlatforms={availablePlatforms}
           objectsByPlatform={objectsByPlatform}
-          customSourceObjects={customSourceObjects}
-          customDestObjects={customDestObjects}
           sourceConnection={getConnectionForPlatform(config.sourcePlatform)}
           destConnection={getConnectionForPlatform(config.destPlatform)}
-          onAddCustomObject={(side) =>
-            setShowCustomObjectModal(side === 'source' ? 'source' : 'dest')
-          }
           projectId={projectId}
           compact={compactLayout || detailsOnly}
           existingJobs={projectJobsQuery.data ?? []}
@@ -1262,76 +1272,6 @@ export const CreateJobForm = forwardRef<
         />
       )}
 
-      {showCustomObjectModal === 'source' && (
-        <CustomObjectModal
-          side="Source"
-          platformId={config.sourcePlatform}
-          projectId={projectId}
-          connection={getConnectionForPlatform(config.sourcePlatform)}
-          onAdd={({ name, objectTypeId, fields }) => {
-            const id = objectTypeId || name.toLowerCase().replace(/\s+/g, '_');
-            if (objectTypeId) {
-              addCustomObjectToCache(config.sourcePlatform, {
-                id,
-                label: name,
-                isCustom: true,
-              });
-            } else {
-              setCustomSourceObjects((p) => [...p, name]);
-              setCustomSourceFields((p) => [
-                ...p,
-                ...fields
-                  .filter((f) => !p.find((x) => x.key === f.key))
-                  .map((f) => ({
-                    key: f.key,
-                    label: f.key,
-                    type: f.type,
-                    required: f.required,
-                    isCustom: true,
-                    readOnly: false,
-                  })),
-              ]);
-            }
-            setConfig((c) => ({ ...c, sourceObject: id }));
-          }}
-          onClose={() => setShowCustomObjectModal(null)}
-        />
-      )}
-      {showCustomObjectModal === 'dest' && (
-        <CustomObjectModal
-          side="Destination"
-          platformId={config.destPlatform}
-          projectId={projectId}
-          connection={getConnectionForPlatform(config.destPlatform)}
-          onAdd={({ name, objectTypeId, fields }) => {
-            const id = objectTypeId || name.toLowerCase().replace(/\s+/g, '_');
-            if (objectTypeId) {
-              addCustomObjectToCache(config.destPlatform, {
-                id,
-                label: name,
-                isCustom: true,
-              });
-            } else {
-              setCustomDestObjects((p) => [...p, name]);
-              setCustomDestFields((p) => [
-                ...p,
-                ...fields
-                  .filter((f) => !p.find((x) => x.key === f.key))
-                  .map((f) => ({
-                    key: f.key,
-                    label: f.key,
-                    type: f.type,
-                    required: f.required,
-                    isCustom: true,
-                    readOnly: false,
-                  })),
-              ]);
-            }
-            setConfig((c) => ({ ...c, destObject: id }));
-          }}
-          onClose={() => setShowCustomObjectModal(null)}
-        />
-      )}
     </div>
   );
 });

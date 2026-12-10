@@ -57,7 +57,7 @@ export default function PlatformCard({
 }: PlatformCardProps) {
   const access = useConnectionAccess();
   const meta = PLATFORM_META[conn.platformId] ?? { label: conn.platformId };
-  const envLabel = conn.environment === 'sandbox' ? 'Sandbox' : 'Production';
+  const envLabel = conn.environment === 'sandbox' ? 'Test' : 'Live';
   const { hasRole } = useSynkazoAuth();
   const canManage =
     access.audience === 'super_admin'
@@ -136,6 +136,7 @@ export default function PlatformCard({
                 variant={nextRequired ? 'default' : 'secondary'}
                 size="sm"
                 data-flow-next-action={nextRequired ? 'true' : undefined}
+                data-guide={nextRequired ? 'connect-next' : undefined}
                 className="w-full md:ml-auto md:w-auto"
                 onClick={() => canManage && onConnect(conn)}
                 disabled={!canManage || connectDisabled}
@@ -205,6 +206,7 @@ export default function PlatformCard({
                                     projectId={conn.projectId}
                                   />
                                 ),
+                                requireType: 'DELETE',
                                 confirmLabel: 'Yes, Remove',
                                 onConfirm: handleDisconnect,
                               }))
@@ -262,7 +264,7 @@ export default function PlatformCard({
                     >
                       <ShieldCheck className="size-3.5" />
                       {conn.platformId === 'hubspot'
-                        ? 'Permissions & Rescoping'
+                        ? 'Manage permissions'
                         : 'Permissions'}
                     </Button>
 
@@ -291,6 +293,7 @@ export default function PlatformCard({
                                     projectId={conn.projectId}
                                   />
                                 ),
+                                requireType: 'DELETE',
                                 confirmLabel: 'Yes, Disconnect',
                                 onConfirm: handleDisconnect,
                               }))

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_TAB_ID, TAB_DEFS } from './jobDetailTabs';
+import {
+  DEFAULT_TAB_ID,
+  LEGACY_SETTINGS_SECTION_TABS,
+  TAB_DEFS,
+} from './jobDetailTabs';
 
 describe('job detail tabs', () => {
   it('uses Overview as the first and default tab', () => {
@@ -11,13 +15,18 @@ describe('job detail tabs', () => {
     });
   });
 
-  it('includes schedule as a top-level tab', () => {
-    expect(TAB_DEFS.map((tab) => String(tab.id))).toContain('schedule');
+  it('sends old history, conflict, webhook and schedule tab links to Settings sections', () => {
+    expect(LEGACY_SETTINGS_SECTION_TABS).toEqual({
+      'run-history': 'sync-history',
+      'sync-history': 'sync-history',
+      conflicts: 'conflicts',
+      'webhook-events': 'webhook-events',
+      schedule: 'schedule',
+    });
   });
 
-  it('labels run-history as Sync History', () => {
-    const historyTab = TAB_DEFS.find((tab) => tab.id === 'run-history');
-    expect(historyTab?.label).toBe('Sync History');
+  it('maps the legacy schedule tab to the dedicated Scheduler settings section', () => {
+    expect(LEGACY_SETTINGS_SECTION_TABS.schedule).toBe('schedule');
   });
 
   it('maintains the expected tab sequence', () => {
@@ -25,12 +34,9 @@ describe('job detail tabs', () => {
     expect(tabIds).toEqual([
       'overview',
       'field-mapping',
-      'pipeline',
-      'schedule',
-      'run-history',
-      'conflicts',
-      'webhook-events',
+      'run-sync',
       'settings',
+      'pipeline',
     ]);
   });
 });

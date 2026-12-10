@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react';
 
+import InfoTip from '@/components/shared/InfoTip';
 import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
 import {
   headingSubtitleStyles,
@@ -17,6 +18,11 @@ interface HeadingPairProps {
   titleId?: string;
   tone?: 'default' | 'danger';
   className?: string;
+  /**
+   * Keeps the subtitle as a visible line under the title. The default is an
+   * `InfoTip` beside the title, so headers stay one line tall.
+   */
+  subtitleInline?: boolean;
 }
 
 /** The title and supporting line used by admin pages and sections. */
@@ -29,13 +35,20 @@ export default function HeadingPair({
   titleId,
   tone = 'default',
   className,
+  subtitleInline = false,
 }: HeadingPairProps) {
   const isTenantPage = useContext(TenantAdminVisualContext);
   const resolvedVisualLevel =
     visualLevel ?? (isTenantPage && Heading === 'h1' ? 'page' : 'section');
 
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
+    <div
+      className={cn(
+        'flex min-w-0 flex-col',
+        subtitleInline && 'gap-1',
+        className,
+      )}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Heading
           id={titleId}
@@ -47,9 +60,10 @@ export default function HeadingPair({
         >
           {title}
         </Heading>
+        {!subtitleInline && subtitle && <InfoTip>{subtitle}</InfoTip>}
         {trailing}
       </div>
-      {subtitle && (
+      {subtitleInline && subtitle && (
         <p
           className={cn(
             'text-muted-foreground',
