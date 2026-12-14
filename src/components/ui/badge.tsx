@@ -10,9 +10,15 @@ const BadgeAppearanceContext = React.createContext<'default' | 'tinted'>(
   'default',
 );
 
-function BadgeAppearanceProvider({ children }: { children: React.ReactNode }) {
+function BadgeAppearanceProvider({
+  value = 'tinted',
+  children,
+}: {
+  value?: 'default' | 'tinted';
+  children: React.ReactNode;
+}) {
   return (
-    <BadgeAppearanceContext.Provider value="tinted">
+    <BadgeAppearanceContext.Provider value={value}>
       {children}
     </BadgeAppearanceContext.Provider>
   );

@@ -22,8 +22,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import PageContextAlert from '@/components/shared/PageContextAlert';
-import StatusBadge from '@/components/shared/StatusBadge';
-import { Badge } from '@/components/ui/badge';
+import StatusBadge, { getStatusTone } from '@/components/shared/StatusBadge';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -213,7 +213,8 @@ export default function OrganisationDetailPage() {
   const recordOver = recordLimit !== null && recordsUsed > recordLimit;
 
   return (
-    <div className="flex flex-col gap-4">
+    <BadgeAppearanceProvider value="default">
+      <div className="flex flex-col gap-4">
       {/* ── Metadata Edit Dialog ────────────────────────────────────────── */}
       <EditOrganisationMetadataDialog
         open={editOpen}
@@ -372,10 +373,10 @@ export default function OrganisationDetailPage() {
 
       {/* ── 2. TWO-COLUMN EXECUTIVE COCKPIT (Symmetrical, Equal Height, Zero Custom Dividers) ─── */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-        {/* Left Column: Workspace Pulse */}
+        {/* Left Column: Workspace Summary */}
         <Card className="flex flex-col h-full">
           <CardHeader>
-            <CardTitle role="heading" aria-level={2}>Workspace Pulse</CardTitle>
+            <CardTitle role="heading" aria-level={2}>Workspace Summary</CardTitle>
             <CardDescription>
               Account identity, subscription &amp; quota limits
             </CardDescription>
@@ -403,19 +404,14 @@ export default function OrganisationDetailPage() {
                 {org.owner ? (
                   <Link
                     to={basePath + '/members'}
-                    className="flex items-baseline justify-between gap-2 hover:underline focus-visible:outline-none"
+                    className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium hover:underline focus-visible:outline-none"
                   >
-                    <span className="font-semibold text-sm truncate">
-                      {org.owner.fullName ?? org.owner.email}
-                      {!org.owner.isActive && (
-                        <span className="text-destructive font-normal ml-1.5 text-xs">
-                          (Inactive)
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-muted-foreground text-xs truncate">
-                      {org.owner.email}
-                    </span>
+                    <span className="truncate">{org.owner.email}</span>
+                    {!org.owner.isActive && (
+                      <span className="text-destructive shrink-0 text-xs font-normal">
+                        (Inactive)
+                      </span>
+                    )}
                   </Link>
                 ) : (
                   <span className="text-muted-foreground text-xs">
@@ -437,6 +433,7 @@ export default function OrganisationDetailPage() {
                 <div className="mt-1">
                   <StatusBadge
                     status={org.plan.subscriptionStatus}
+                    tone={getStatusTone(org.plan.subscriptionStatus)}
                     label={org.plan.subscriptionStatus.replace(/_/g, ' ')}
                     className="capitalize text-xs"
                   />
@@ -519,10 +516,10 @@ export default function OrganisationDetailPage() {
           </CardFooter>
         </Card>
 
-        {/* Right Column: Sync Engine Health Matrix */}
+        {/* Right Column: Sync Health */}
         <Card className="flex flex-col h-full">
           <CardHeader>
-            <CardTitle role="heading" aria-level={2}>Sync Engine Health</CardTitle>
+            <CardTitle role="heading" aria-level={2}>Sync Health</CardTitle>
             <CardDescription>
               Real-time pipeline metrics &amp; scheduling state
             </CardDescription>
@@ -690,13 +687,19 @@ export default function OrganisationDetailPage() {
                     Work Execution
                   </span>
                   {syncHealth?.isWorkHeld ? (
-                    <Badge variant="secondary" className="bg-warning/20 text-warning-foreground rounded-full text-[10px] px-2 py-0 border-0">
-                      Work Held ({syncHealth.heldJobs})
-                    </Badge>
+                    <StatusBadge
+                      status="held"
+                      tone="warning"
+                      label={`Work Held (${syncHealth.heldJobs})`}
+                      size="xs"
+                    />
                   ) : (
-                    <Badge variant="secondary" className="bg-success/15 text-success rounded-full text-[10px] px-2 py-0 border-0">
-                      Active
-                    </Badge>
+                    <StatusBadge
+                      status="active"
+                      tone="success"
+                      label="Active"
+                      size="xs"
+                    />
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -753,13 +756,19 @@ export default function OrganisationDetailPage() {
                     Commercial Hold
                   </span>
                   {org.paymentHoldActive ? (
-                    <Badge variant="destructive" className="rounded-full text-[10px] px-2 py-0">
-                      Hold Active
-                    </Badge>
+                    <StatusBadge
+                      status="danger"
+                      tone="danger"
+                      label="Hold Active"
+                      size="xs"
+                    />
                   ) : (
-                    <Badge variant="secondary" className="bg-success/15 text-success rounded-full text-[10px] px-2 py-0 border-0">
-                      Normal
-                    </Badge>
+                    <StatusBadge
+                      status="active"
+                      tone="success"
+                      label="Normal"
+                      size="xs"
+                    />
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -804,8 +813,13 @@ export default function OrganisationDetailPage() {
                   <StatusBadge
                     status={org.status}
                     label={org.status}
-                    tone={org.status === 'pending' ? 'info' : undefined}
-                    className="capitalize text-xs"
+                    tone={
+                      org.status === 'pending'
+                        ? 'info'
+                        : getStatusTone(org.status)
+                    }
+                    size="xs"
+                    className="capitalize"
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -1128,6 +1142,7 @@ export default function OrganisationDetailPage() {
           );
         }}
       />
-    </div>
+      </div>
+    </BadgeAppearanceProvider>
   );
 }

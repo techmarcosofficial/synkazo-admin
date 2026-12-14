@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -107,11 +106,6 @@ export default function EditOrganisationMetadataDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit organisation</DialogTitle>
-          <DialogDescription>
-            Update safe organisation metadata. Status changes, plan
-            assignment, and payment holds live under separate actions on
-            this page.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
@@ -160,9 +154,6 @@ export default function EditOrganisationMetadataDialog({
               placeholder="https://cdn.example.com/logo.png"
               aria-invalid={logoUrl.length > 0 && !logoUrlValid}
             />
-            <span className="text-muted-foreground text-xs">
-              Must start with https:// (or http:// for local testing).
-            </span>
           </div>
 
           <div className="flex flex-col gap-1.5">

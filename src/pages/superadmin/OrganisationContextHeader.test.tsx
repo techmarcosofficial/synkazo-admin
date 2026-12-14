@@ -186,13 +186,17 @@ describe('selected organisation context header', () => {
     expect(fixtures.updateProject).not.toHaveBeenCalled();
   });
 
-  it('shows one organisation heading and organisation sections', () => {
+  it('shows one organisation heading and organisation sections without verbose details', () => {
     renderAt('/super-admin/organisations/org-1/overview');
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(
       screen.getByRole('heading', { name: 'Northwind HVAC' }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/northwind · Pro/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('active').closest('[data-slot="badge"]'),
+    ).not.toHaveAttribute('data-appearance', 'tinted');
     const sections = screen.getByRole('navigation', {
       name: 'Organisation sections',
     });

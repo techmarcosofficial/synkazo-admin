@@ -1,8 +1,15 @@
 import {
+  Activity,
   ArrowLeftRight,
   ArrowRight,
   Building2,
   ChevronRight,
+  CreditCard,
+  FolderOpen,
+  LayoutDashboard,
+  LifeBuoy,
+  Users,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   Link,
@@ -13,7 +20,8 @@ import {
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
-import StatusBadge from '@/components/shared/StatusBadge';
+import StatusBadge, { getStatusTone } from '@/components/shared/StatusBadge';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PlatformIcon } from '@/components/platform';
 import JobStatusDropdown from '@/features/jobs/components/detail/JobStatusDropdown';
@@ -35,18 +43,19 @@ import type {
 } from '@/types/superAdmin';
 
 const ORGANISATION_SECTIONS = [
-  { label: 'Overview', path: 'overview' },
-  { label: 'Members', path: 'members' },
-  { label: 'Projects', path: 'projects' },
-  { label: 'Billing', path: 'billing' },
-  { label: 'Activity', path: 'activity' },
-  { label: 'Support', path: 'support' },
+  { label: 'Overview', path: 'overview', icon: LayoutDashboard },
+  { label: 'Members', path: 'members', icon: Users },
+  { label: 'Projects', path: 'projects', icon: FolderOpen },
+  { label: 'Billing', path: 'billing', icon: CreditCard },
+  { label: 'Activity', path: 'activity', icon: Activity },
+  { label: 'Support', path: 'support', icon: LifeBuoy },
 ] as const;
 
 interface SectionLink {
   label: string;
   to: string;
   active: boolean;
+  icon?: LucideIcon;
 }
 
 const PROJECT_STATUSES: readonly SuperAdminProjectStatus[] = [
@@ -213,9 +222,10 @@ export default function OrganisationContextHeader() {
 
   const sections: SectionLink[] =
     level === 'organisation'
-      ? ORGANISATION_SECTIONS.map(({ label, path }) => ({
+      ? ORGANISATION_SECTIONS.map(({ label, path, icon }) => ({
           label,
           to: `${organisationPath}/${path}`,
+          icon,
           active:
             location.pathname === `${organisationPath}/${path}` ||
             (path === 'overview' && location.pathname === organisationPath),
@@ -289,9 +299,7 @@ export default function OrganisationContextHeader() {
         ? project
           ? `${project.sourcePlatformId} → ${project.destPlatformId} · ${project.activeEnvironment} · ${project.lastSyncedAt ? 'Last synced' : 'Not synced yet'}`
           : 'Project in this organisation'
-        : org
-          ? `${org.slug} · ${org.plan.name} · ${org.plan.subscriptionStatus}${org.paymentHoldActive ? ' · Payment hold active' : ''}`
-          : 'Selected organisation workspace';
+        : null;
   const failedQuery =
     level === 'job' && jobQuery.isError
       ? jobQuery
@@ -316,91 +324,89 @@ export default function OrganisationContextHeader() {
       className="bg-card border-border/70 overflow-hidden rounded-3xl border"
       aria-label="Current workspace"
     >
-      <div className="px-4 pt-3 sm:px-5 sm:pt-4">
-        <nav
-          aria-label="Location"
-          className="text-muted-foreground text-xs sm:text-sm"
-        >
-          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <li>
-              <Link
-                className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                to="/super-admin/organisations"
-              >
-                Organisations
-              </Link>
-            </li>
-            <li aria-hidden="true">
-              <ChevronRight className="size-3.5" />
-            </li>
-            <li>
-              {level === 'organisation' ? (
-                <span
-                  className="text-foreground font-medium"
-                  aria-current="page"
+      <div className={level === 'organisation' ? 'px-4 py-4 sm:px-5' : 'px-4 pt-3 sm:px-5 sm:pt-4'}>
+        {level !== 'organisation' && (
+          <nav
+            aria-label="Location"
+            className="text-muted-foreground text-xs sm:text-sm"
+          >
+            <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <li>
+                <Link
+                  className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+                  to="/super-admin/organisations"
                 >
-                  {title}
-                </span>
-              ) : (
+                  Organisations
+                </Link>
+              </li>
+              <li aria-hidden="true">
+                <ChevronRight className="size-3.5" />
+              </li>
+              <li>
                 <Link
                   className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
                   to={`${organisationPath}/overview`}
                 >
                   {org?.name ?? 'Selected organisation'}
                 </Link>
+              </li>
+              {projectId && (
+                <>
+                  <li
+                    aria-hidden="true"
+                    className={
+                      level === 'project' ? 'hidden sm:block' : undefined
+                    }
+                  >
+                    <ChevronRight className="size-3.5" />
+                  </li>
+                  <li
+                    className={
+                      level === 'project' ? 'hidden sm:list-item' : undefined
+                    }
+                  >
+                    {level === 'project' ? (
+                      <span
+                        className="text-foreground font-medium"
+                        aria-current="page"
+                      >
+                        {title}
+                      </span>
+                    ) : (
+                      <Link
+                        className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+                        to={`${projectPath}?tab=sync-rules`}
+                      >
+                        {project?.name ?? 'Project'}
+                      </Link>
+                    )}
+                  </li>
+                </>
               )}
-            </li>
-            {projectId && (
-              <>
-                <li
-                  aria-hidden="true"
-                  className={
-                    level === 'project' ? 'hidden sm:block' : undefined
-                  }
-                >
-                  <ChevronRight className="size-3.5" />
-                </li>
-                <li
-                  className={
-                    level === 'project' ? 'hidden sm:list-item' : undefined
-                  }
-                >
-                  {level === 'project' ? (
-                    <span
-                      className="text-foreground font-medium"
-                      aria-current="page"
-                    >
-                      {title}
-                    </span>
-                  ) : (
-                    <Link
-                      className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                      to={`${projectPath}?tab=sync-rules`}
-                    >
-                      {project?.name ?? 'Project'}
-                    </Link>
-                  )}
-                </li>
-              </>
-            )}
-            {jobId && (
-              <>
-                <li aria-hidden="true" className="hidden sm:block">
-                  <ChevronRight className="size-3.5" />
-                </li>
-                <li
-                  className="text-foreground hidden font-medium sm:list-item"
-                  aria-current="page"
-                >
-                  {title}
-                </li>
-              </>
-            )}
-          </ol>
-        </nav>
+              {jobId && (
+                <>
+                  <li aria-hidden="true" className="hidden sm:block">
+                    <ChevronRight className="size-3.5" />
+                  </li>
+                  <li
+                    className="text-foreground hidden font-medium sm:list-item"
+                    aria-current="page"
+                  >
+                    {title}
+                  </li>
+                </>
+              )}
+            </ol>
+          </nav>
+        )}
 
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
+        <div
+          className={cn(
+            'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+            level !== 'organisation' && 'mt-3 sm:items-start',
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             {project ? (
               <div
                 className="flex shrink-0 items-center gap-1.5"
@@ -425,35 +431,22 @@ export default function OrganisationContextHeader() {
                 />
               </div>
             ) : (
-              <div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl sm:size-11">
-                <Building2 className="size-5" aria-hidden="true" />
+              <div className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-2xl sm:size-12">
+                <Building2 className="size-6" aria-hidden="true" />
               </div>
             )}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="min-w-0 text-lg leading-tight font-semibold tracking-tight wrap-break-word sm:text-xl">
+                <h1
+                  className={cn(
+                    'min-w-0 leading-tight tracking-tight wrap-break-word',
+                    level === 'organisation'
+                      ? 'font-heading text-xl font-bold sm:text-2xl'
+                      : 'text-lg font-semibold sm:text-xl',
+                  )}
+                >
                   {title}
                 </h1>
-                {level === 'organisation' && org && (
-                  <>
-                    <StatusBadge
-                      status={org.status}
-                      label={org.status}
-                      tone={org.status === 'pending' ? 'info' : undefined}
-                      className="capitalize"
-                    />
-                    {org.syncHealth?.isWorkHeld && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                        Work Held ({org.syncHealth.heldJobs})
-                      </span>
-                    )}
-                    {org.paymentHoldActive && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
-                        Payment Hold
-                      </span>
-                    )}
-                  </>
-                )}
                 {level === 'project' && project && projectId && (
                   <ProjectHeaderStatusControl
                     organisationId={organisationId}
@@ -470,13 +463,48 @@ export default function OrganisationContextHeader() {
                   />
                 )}
               </div>
-              <p className="text-muted-foreground mt-1 text-sm wrap-break-word">
-                {details}
-              </p>
+              {details && (
+                <p className="text-muted-foreground mt-1 text-sm wrap-break-word">
+                  {details}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
+            {level === 'organisation' && org && (
+              <BadgeAppearanceProvider value="default">
+                <StatusBadge
+                  status={org.status}
+                  label={org.status}
+                  tone={
+                    org.status === 'pending'
+                      ? 'info'
+                      : getStatusTone(org.status)
+                  }
+                  size="md"
+                  className="h-8 gap-2 px-3 text-sm font-medium capitalize"
+                />
+                {org.syncHealth?.isWorkHeld && (
+                  <StatusBadge
+                    status="held"
+                    tone="warning"
+                    label={`Work Held (${org.syncHealth.heldJobs})`}
+                    size="md"
+                    className="h-8 gap-2 px-3 text-sm font-medium"
+                  />
+                )}
+                {org.paymentHoldActive && (
+                  <StatusBadge
+                    status="danger"
+                    tone="danger"
+                    label="Payment Hold"
+                    size="md"
+                    className="h-8 gap-2 px-3 text-sm font-medium"
+                  />
+                )}
+              </BadgeAppearanceProvider>
+            )}
             {project && (
               <>
                 {(level === 'job' && job
@@ -525,23 +553,30 @@ export default function OrganisationContextHeader() {
       <nav
         ref={sectionsRef}
         aria-label={`${level === 'job' ? 'Sync flow' : level === 'project' ? 'Project' : 'Organisation'} sections`}
-        className="mt-2 [scrollbar-width:none] overflow-x-auto px-3 sm:px-4 [&::-webkit-scrollbar]:hidden"
+        className={cn(
+          '[scrollbar-width:none] overflow-x-auto px-3 sm:px-4 [&::-webkit-scrollbar]:hidden',
+          level !== 'organisation' && 'mt-2',
+        )}
       >
         <div className="flex min-w-max items-end gap-3 sm:gap-4">
-          {sections.map((section) => (
-            <Link
-              key={section.label}
-              to={section.to}
-              aria-current={section.active ? 'page' : undefined}
-              className={cn(
-                'text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-10 items-center justify-center border-b-[3px] border-transparent px-1.5 pt-2 pb-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
-                section.active &&
-                  'text-foreground border-[var(--brand-orange)] font-semibold',
-              )}
-            >
-              {section.label}
-            </Link>
-          ))}
+          {sections.map((section) => {
+            const Icon = section.icon;
+            return (
+              <Link
+                key={section.label}
+                to={section.to}
+                aria-current={section.active ? 'page' : undefined}
+                className={cn(
+                  'text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-10 items-center justify-center gap-1.5 border-b-[3px] border-transparent px-1.5 pt-2 pb-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none',
+                  section.active &&
+                    'text-foreground border-[var(--brand-orange)] font-semibold',
+                )}
+              >
+                {Icon && <Icon className="size-4" aria-hidden="true" />}
+                {section.label}
+              </Link>
+            );
+          })}
         </div>
       </nav>
     </section>

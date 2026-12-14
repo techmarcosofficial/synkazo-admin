@@ -183,17 +183,17 @@ afterEach(() => {
 });
 
 describe('OrganisationDetailPage', () => {
-  it('keeps overview context in Workspace Pulse and lifecycle actions in dedicated management card', async () => {
+  it('keeps overview context in Workspace Summary and lifecycle actions in dedicated management card', async () => {
     mocks.detail = detailFixture({ description: 'Regional HVAC workspace' });
     renderPage();
 
-    const pulseHeading = await screen.findByRole('heading', {
-      name: 'Workspace Pulse',
+    const summaryHeading = await screen.findByRole('heading', {
+      name: 'Workspace Summary',
     });
-    const pulseCard = pulseHeading.closest('[data-slot="card"]');
-    expect(pulseCard).not.toBeNull();
+    const summaryCard = summaryHeading.closest('[data-slot="card"]');
+    expect(summaryCard).not.toBeNull();
     expect(
-      within(pulseCard as HTMLElement).getByRole('button', {
+      within(summaryCard as HTMLElement).getByRole('button', {
         name: 'Edit metadata',
       }),
     ).toBeInTheDocument();
@@ -220,16 +220,25 @@ describe('OrganisationDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders name, plan, owner, and sync health metrics', async () => {
+  it('renders name, plan, owner email without full name, and sync health metrics', async () => {
     renderPage();
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' }),
     ).toBeInTheDocument();
     expect(screen.getByText('owner@northwind.example')).toBeInTheDocument();
+    expect(screen.queryByText('Owner Name')).not.toBeInTheDocument();
+    expect(screen.queryByText(/northwind · Pro/i)).not.toBeInTheDocument();
     expect(screen.getByText('Active & Scheduled')).toBeInTheDocument();
-    expect(screen.getByText('Sync Engine Health')).toBeInTheDocument();
+    expect(screen.getByText('Sync Health')).toBeInTheDocument();
     expect(screen.getByText('Monthly Record Quota')).toBeInTheDocument();
+
+    const summaryCard = screen
+      .getByRole('heading', { name: 'Workspace Summary' })
+      .closest('[data-slot="card"]') as HTMLElement;
+    expect(
+      within(summaryCard).getByText('active').closest('[data-slot="badge"]'),
+    ).not.toHaveAttribute('data-appearance', 'tinted');
   });
 
   it('shows a suspension banner when the organisation status is suspended', async () => {
@@ -288,7 +297,9 @@ describe('OrganisationDetailPage', () => {
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
 
-    const backLink = screen.getByRole('link', { name: 'Organisations' });
+    const backLink = screen.getByRole('link', {
+      name: 'Back to Organisations',
+    });
     expect(backLink).toHaveAttribute('href', '/super-admin/organisations');
   });
 
@@ -296,10 +307,8 @@ describe('OrganisationDetailPage', () => {
     mocks.billingError = true;
     renderPage();
 
-    expect(await screen.findByText('Workspace Pulse')).toBeInTheDocument();
-    expect(
-      await screen.findByText('Sync Engine Health'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Workspace Summary')).toBeInTheDocument();
+    expect(await screen.findByText('Sync Health')).toBeInTheDocument();
   });
 
   it('allows dismissing account warnings for the session', async () => {

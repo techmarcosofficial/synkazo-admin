@@ -35,7 +35,7 @@ export interface ListSuperAdminOrganisationsParams {
   search?: string;
   status?: string;
   subscriptionStatus?: string;
-  plan?: string;
+  planId?: string;
   sortBy?: 'name' | 'createdAt' | 'updatedAt';
   sortOrder?: 'asc' | 'desc';
 }
