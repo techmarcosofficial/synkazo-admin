@@ -339,7 +339,7 @@ export default function OrgMembersTab() {
                                 }
                               >
                                 {m.isActive === false
-                                  ? 'Restore'
+                                  ? 'Reactivate'
                                   : 'Delete'}
                               </Button>
                             )}

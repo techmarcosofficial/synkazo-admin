@@ -31,12 +31,17 @@ vi.mock('@/lib/synkazoAuth', () => ({
 
 const emptyProjects: any[] = [];
 const mockMutateAsync = vi.fn().mockResolvedValue({});
+const mockDeleteMutateAsync = vi.fn().mockResolvedValue({});
 const mockResetPasswordMutateAsync = vi.fn().mockResolvedValue({
   success: true,
   message: 'Success',
 });
 
 vi.mock('@/queries/useUsers', () => ({
+  useDeleteUserMutation: () => ({
+    mutateAsync: mockDeleteMutateAsync,
+    isPending: false,
+  }),
   useUpdateUserMutation: () => ({
     mutateAsync: mockMutateAsync,
     isPending: authState.updatePending,
@@ -119,6 +124,7 @@ describe('MemberDetailDrawer', () => {
     authState.updatePending = false;
     authState.refreshUser.mockReset().mockResolvedValue({});
     mockMutateAsync.mockReset().mockResolvedValue({});
+    mockDeleteMutateAsync.mockReset().mockResolvedValue({});
   });
 
   afterEach(() => {
@@ -155,7 +161,9 @@ describe('MemberDetailDrawer', () => {
     const email = screen.getByRole('textbox', { name: 'Email address' });
     expect(email).toHaveValue(mockMember.email);
     expect(email).toHaveAttribute('readonly');
-    expect(screen.getByRole('button', { name: 'Change email' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Change email' }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
     expect(email).not.toHaveAttribute('readonly');
     fireEvent.change(email, { target: { value: '  New.Email@Example.COM  ' } });
@@ -228,12 +236,16 @@ describe('MemberDetailDrawer', () => {
       isSuperAdmin: false,
       member: { ...mockMember, role: 'org_admin' },
     });
-    expect(screen.getByRole('textbox', { name: 'Email address' })).toHaveAttribute(
-      'readonly',
-    );
-    expect(screen.queryByRole('button', { name: 'Change email' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Change your own email from Profile, where it is verified.'),
+      screen.getByRole('textbox', { name: 'Email address' }),
+    ).toHaveAttribute('readonly');
+    expect(
+      screen.queryByRole('button', { name: 'Change email' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Change your own email from Profile, where it is verified.',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -282,7 +294,7 @@ describe('MemberDetailDrawer', () => {
     expect(screen.getByText('Run Jobs')).toBeInTheDocument();
   });
 
-  it('handles inline deletion with optional reason input', async () => {
+  it('requires an email confirmation and deletes through the user endpoint', async () => {
     renderDrawer();
 
     const deleteBtn = screen.getByRole('button', { name: /Delete/i });
@@ -296,6 +308,12 @@ describe('MemberDetailDrawer', () => {
     expect(reasonInput).toBeInTheDocument();
 
     await userEvent.type(reasonInput, 'Contract ended');
+    await userEvent.type(
+      screen.getByRole('textbox', {
+        name: /Type john.doe@example.com to confirm/i,
+      }),
+      'john.doe@example.com',
+    );
 
     expect(
       screen.getByRole('button', { name: /Confirm Delete/i }),
@@ -306,9 +324,9 @@ describe('MemberDetailDrawer', () => {
       screen.getByRole('button', { name: /Confirm Delete/i }),
     );
 
-    expect(mockMutateAsync).toHaveBeenCalledWith({
+    expect(mockDeleteMutateAsync).toHaveBeenCalledWith({
       id: 'user-123',
-      data: { isActive: false },
+      reason: 'Contract ended',
     });
   });
 

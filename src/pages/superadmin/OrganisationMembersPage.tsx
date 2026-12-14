@@ -57,6 +57,7 @@ import { cn } from '@/lib/utils';
 import {
   useChangeSuperAdminMemberRoleMutation,
   useDeactivateSuperAdminMemberMutation,
+  useDeleteSuperAdminMemberMutation,
   useReactivateSuperAdminMemberMutation,
   useResendSuperAdminInvitationMutation,
   useRevokeSuperAdminInvitationMutation,
@@ -104,7 +105,8 @@ export default function OrganisationMembersPage() {
     page: memberPage,
     limit: memberPageSize,
     search: !isViewingInvitations ? search.trim() || undefined : undefined,
-    role: !isViewingInvitations && roleFilter !== 'all' ? roleFilter : undefined,
+    role:
+      !isViewingInvitations && roleFilter !== 'all' ? roleFilter : undefined,
     isActive:
       statusFilter === 'active'
         ? true
@@ -127,6 +129,9 @@ export default function OrganisationMembersPage() {
   const deactivateMemberMutation = useDeactivateSuperAdminMemberMutation(
     organisationId ?? '',
   );
+  const deleteMemberMutation = useDeleteSuperAdminMemberMutation(
+    organisationId ?? '',
+  );
   const reactivateMemberMutation = useReactivateSuperAdminMemberMutation(
     organisationId ?? '',
   );
@@ -138,6 +143,8 @@ export default function OrganisationMembersPage() {
   );
 
   const [deactivateMember, setDeactivateMember] =
+    useState<SuperAdminMemberListItem | null>(null);
+  const [suspendMember, setSuspendMember] =
     useState<SuperAdminMemberListItem | null>(null);
   const [reactivateMember, setReactivateMember] =
     useState<SuperAdminMemberListItem | null>(null);
@@ -282,9 +289,9 @@ export default function OrganisationMembersPage() {
 
                 <Select
                   value={statusFilter}
-                  onValueChange={(v: 'all' | 'active' | 'inactive' | 'invitations') =>
-                    setStatusFilter(v)
-                  }
+                  onValueChange={(
+                    v: 'all' | 'active' | 'inactive' | 'invitations',
+                  ) => setStatusFilter(v)}
                 >
                   <SelectTrigger
                     size="sm"
@@ -298,7 +305,10 @@ export default function OrganisationMembersPage() {
                     <SelectItem value="active">Active</SelectItem>
                     <SelectItem value="inactive">Inactive</SelectItem>
                     <SelectItem value="invitations">
-                      Invitations {pendingInvitations.length > 0 ? `(${pendingInvitations.length})` : ''}
+                      Invitations{' '}
+                      {pendingInvitations.length > 0
+                        ? `(${pendingInvitations.length})`
+                        : ''}
                     </SelectItem>
                   </SelectContent>
                 </Select>
@@ -363,12 +373,18 @@ export default function OrganisationMembersPage() {
                   </TableHeader>
                   <TableBody>
                     {invitePageItems.map((invitation) => (
-                      <TableRow key={invitation.id} className="hover:bg-muted/40">
-                        <TableCell className="font-medium text-xs">
+                      <TableRow
+                        key={invitation.id}
+                        className="hover:bg-muted/40"
+                      >
+                        <TableCell className="text-xs font-medium">
                           {invitation.email}
                         </TableCell>
                         <TableCell>
-                          <Badge variant="secondary" className="text-xs font-normal">
+                          <Badge
+                            variant="secondary"
+                            className="text-xs font-normal"
+                          >
                             {roleLabel(invitation.role)}
                           </Badge>
                         </TableCell>
@@ -382,9 +398,12 @@ export default function OrganisationMembersPage() {
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">
                           {invitation.expiresAt
-                            ? formatDistanceToNow(new Date(invitation.expiresAt), {
-                                addSuffix: true,
-                              })
+                            ? formatDistanceToNow(
+                                new Date(invitation.expiresAt),
+                                {
+                                  addSuffix: true,
+                                },
+                              )
                             : '—'}
                         </TableCell>
                         <TableCell className="text-right">
@@ -469,7 +488,7 @@ export default function OrganisationMembersPage() {
                     return (
                       <TableRow
                         key={member.id}
-                        className="cursor-pointer hover:bg-muted/40 transition-colors"
+                        className="hover:bg-muted/40 cursor-pointer transition-colors"
                         onClick={() => setDetailMemberId(member.id)}
                       >
                         <TableCell>
@@ -480,8 +499,8 @@ export default function OrganisationMembersPage() {
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-medium text-foreground text-xs truncate">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-foreground truncate text-xs font-medium">
                                   {member.fullName || '—'}
                                 </span>
                                 {isCurrent && (
@@ -492,20 +511,23 @@ export default function OrganisationMembersPage() {
                                 {member.isOwner && (
                                   <Badge
                                     variant="secondary"
-                                    className="text-[10px] py-0 px-1.5 font-medium"
+                                    className="px-1.5 py-0 text-[10px] font-medium"
                                   >
                                     Owner
                                   </Badge>
                                 )}
                               </div>
-                              <span className="text-muted-foreground text-[11px] truncate block">
+                              <span className="text-muted-foreground block truncate text-[11px]">
                                 {member.email}
                               </span>
                             </div>
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="secondary" className="text-xs font-normal">
+                          <Badge
+                            variant="secondary"
+                            className="text-xs font-normal"
+                          >
                             {roleLabel(member.role)}
                           </Badge>
                         </TableCell>
@@ -517,9 +539,12 @@ export default function OrganisationMembersPage() {
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">
                           {member.lastLoginAt
-                            ? formatDistanceToNow(new Date(member.lastLoginAt), {
-                                addSuffix: true,
-                              })
+                            ? formatDistanceToNow(
+                                new Date(member.lastLoginAt),
+                                {
+                                  addSuffix: true,
+                                },
+                              )
                             : 'Never'}
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">
@@ -550,24 +575,25 @@ export default function OrganisationMembersPage() {
                                 <Eye className="size-4" />
                                 View details
                               </DropdownMenuItem>
-                              {member.role !== 'super_admin' && !member.isOwner && (
-                                <DropdownMenuItem
-                                  onClick={() =>
-                                    setRoleTarget({
-                                      member,
-                                      nextRole:
-                                        member.role === 'org_admin'
-                                          ? 'editor'
-                                          : 'org_admin',
-                                    })
-                                  }
-                                >
-                                  <Pencil className="size-4" />
-                                  {member.role === 'org_admin'
-                                    ? 'Demote to Editor'
-                                    : 'Promote to Org Admin'}
-                                </DropdownMenuItem>
-                              )}
+                              {member.role !== 'super_admin' &&
+                                !member.isOwner && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      setRoleTarget({
+                                        member,
+                                        nextRole:
+                                          member.role === 'org_admin'
+                                            ? 'editor'
+                                            : 'org_admin',
+                                      })
+                                    }
+                                  >
+                                    <Pencil className="size-4" />
+                                    {member.role === 'org_admin'
+                                      ? 'Demote to Editor'
+                                      : 'Promote to Org Admin'}
+                                  </DropdownMenuItem>
+                                )}
                               {!member.isOwner &&
                                 member.role === 'org_admin' &&
                                 member.isActive && (
@@ -578,32 +604,43 @@ export default function OrganisationMembersPage() {
                                     Make owner
                                   </DropdownMenuItem>
                                 )}
-                              {member.role !== 'super_admin' && !member.isOwner && (
-                                <DropdownMenuItem
-                                  onClick={() =>
-                                    member.isActive
-                                      ? setDeactivateMember(member)
-                                      : setReactivateMember(member)
-                                  }
-                                  className={
-                                    member.isActive
-                                      ? 'text-destructive'
-                                      : undefined
-                                  }
-                                >
-                                  {member.isActive ? (
-                                    <>
-                                      <UserX className="size-4" />
-                                      Delete member
-                                    </>
-                                  ) : (
-                                    <>
-                                      <UserCheck className="size-4" />
-                                      Restore member
-                                    </>
-                                  )}
-                                </DropdownMenuItem>
-                              )}
+                              {member.role !== 'super_admin' &&
+                                !member.isOwner && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      member.isActive
+                                        ? setSuspendMember(member)
+                                        : setReactivateMember(member)
+                                    }
+                                    className={
+                                      member.isActive
+                                        ? 'text-destructive'
+                                        : undefined
+                                    }
+                                  >
+                                    {member.isActive ? (
+                                      <>
+                                        <UserX className="size-4" />
+                                        Deactivate member
+                                      </>
+                                    ) : (
+                                      <>
+                                        <UserCheck className="size-4" />
+                                        Reactivate member
+                                      </>
+                                    )}
+                                  </DropdownMenuItem>
+                                )}
+                              {member.role !== 'super_admin' &&
+                                !member.isOwner && (
+                                  <DropdownMenuItem
+                                    onClick={() => setDeactivateMember(member)}
+                                    className="text-destructive"
+                                  >
+                                    <UserX className="size-4" />
+                                    Delete member
+                                  </DropdownMenuItem>
+                                )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
@@ -633,7 +670,10 @@ export default function OrganisationMembersPage() {
           : totalMembers > 0 && (
               <PaginationBar
                 page={memberPage}
-                totalPages={Math.max(1, Math.ceil(totalMembers / memberPageSize))}
+                totalPages={Math.max(
+                  1,
+                  Math.ceil(totalMembers / memberPageSize),
+                )}
                 total={totalMembers}
                 pageSize={memberPageSize}
                 onPageChange={setMemberPage}
@@ -699,15 +739,15 @@ export default function OrganisationMembersPage() {
         requiresNameConfirm={true}
         minReasonLength={10}
         reasonPlaceholder="Why is this member being deleted?"
-        isSubmitting={deactivateMemberMutation.isPending}
+        isSubmitting={deleteMemberMutation.isPending}
         errorMessage={
-          deactivateMemberMutation.isError
-            ? extractErrorMessage(deactivateMemberMutation.error)
+          deleteMemberMutation.isError
+            ? extractErrorMessage(deleteMemberMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
           if (!deactivateMember) return;
-          deactivateMemberMutation.mutate(
+          deleteMemberMutation.mutate(
             {
               userId: deactivateMember.id,
               dto: { reason, confirmEmail: deactivateMember.email },
@@ -717,6 +757,46 @@ export default function OrganisationMembersPage() {
               onSuccess: () => {
                 showToast.success('Member deleted.');
                 setDeactivateMember(null);
+              },
+            },
+          );
+        }}
+      />
+
+      <LifecycleConfirmDialog
+        open={suspendMember !== null}
+        onOpenChange={(open) => {
+          if (!open) setSuspendMember(null);
+        }}
+        title="Deactivate member"
+        description={
+          suspendMember
+            ? `Blocks ${suspendMember.email} from signing in while retaining the member record.`
+            : ''
+        }
+        actionLabel="Deactivate"
+        tone="danger"
+        organisationName={suspendMember?.email ?? ''}
+        requiresNameConfirm={true}
+        minReasonLength={10}
+        isSubmitting={deactivateMemberMutation.isPending}
+        errorMessage={
+          deactivateMemberMutation.isError
+            ? extractErrorMessage(deactivateMemberMutation.error)
+            : null
+        }
+        onSubmit={({ reason }) => {
+          if (!suspendMember) return;
+          deactivateMemberMutation.mutate(
+            {
+              userId: suspendMember.id,
+              dto: { reason, confirmEmail: suspendMember.email },
+              idempotencyKey: createIdempotencyKey(),
+            },
+            {
+              onSuccess: () => {
+                showToast.success('Member deactivated.');
+                setSuspendMember(null);
               },
             },
           );
@@ -876,7 +956,25 @@ export default function OrganisationMembersPage() {
             : null
         }
         isSuperAdmin={true}
-        onTransferOwnership={(m) => setOwnershipTarget(detailMember)}
+        onDeactivate={async (member, reason) => {
+          await deleteMemberMutation.mutateAsync({
+            userId: member.id,
+            dto: {
+              reason: reason ?? 'Deleted from member drawer',
+              confirmEmail: member.email,
+            },
+            idempotencyKey: createIdempotencyKey(),
+          });
+          setDetailMemberId(null);
+        }}
+        onReactivate={async (member) => {
+          await reactivateMemberMutation.mutateAsync({
+            userId: member.id,
+            dto: { reason: 'Reactivated from member drawer' },
+            idempotencyKey: createIdempotencyKey(),
+          });
+        }}
+        onTransferOwnership={() => setOwnershipTarget(detailMember)}
       />
     </div>
   );

@@ -1,10 +1,11 @@
 // Trash types for the platform (super-admin) trash surface. Organisation
 // admins have no trash of their own — their deletes are soft but invisible.
 
-export type TrashEntityType = 'organisation' | 'project' | 'job';
+export type TrashEntityType = 'organisation' | 'project' | 'job' | 'user';
 
 export interface TrashItem {
   id: string;
+  email?: string | null;
   type: TrashEntityType;
   name: string;
   organisationId: string | null;
@@ -22,6 +23,7 @@ export interface TrashDeleteImpact {
   organisationName: string;
   projects: number;
   jobs: number;
+  users?: number;
 }
 
 export interface ListTrashParams {
