@@ -16,7 +16,7 @@ export default function SchedulerDraftFooter({
 }) {
   if (!dirty) return null;
   return (
-    <div className="bg-background/95 fixed inset-x-0 bottom-0 z-40 border-t shadow-lg backdrop-blur md:left-(--sidebar-width) md:group-data-[collapsible=icon]:left-(--sidebar-width-icon)">
+    <div className="bg-background/95 fixed inset-x-0 bottom-0 z-40 border-t shadow-lg backdrop-blur transition-[left] duration-200 ease-linear md:left-(--sidebar-width) md:group-data-[state=collapsed]/sidebar-wrapper:left-(--sidebar-width-icon)">
       <div className="container mx-auto flex max-w-full flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
         <div>
           <p className="text-sm font-semibold">Unsaved scheduler changes</p>

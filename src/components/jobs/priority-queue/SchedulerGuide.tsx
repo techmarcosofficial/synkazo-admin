@@ -1,5 +1,13 @@
 import { useGuideSpot, useGuideStore, useIsGuideStep, type GuideSpot } from '@/features/guide';
 
+import type { QueueComposerGuideState } from './QueueJobInlineEditor';
+
+const DEFAULT_COMPOSER_GUIDE: QueueComposerGuideState = {
+  hasSelectedJob: false,
+  baselineTouched: false,
+  baselineValid: true,
+};
+
 /**
  * First-run guide on the project scheduler (the last setup step). It first
  * shows both ways to schedule side by side, then walks whichever one the
@@ -10,7 +18,9 @@ export default function SchedulerGuide({
   priority,
   queuedJobs,
   composerOpen,
+  composerGuide = DEFAULT_COMPOSER_GUIDE,
   hasChanges,
+  scheduleEdited = false,
 }: {
   projectId: string;
   /** Priority scheduler switched on (saved or drafted). */
@@ -18,12 +28,22 @@ export default function SchedulerGuide({
   /** Jobs in the queue, saved or staged. */
   queuedJobs: number;
   composerOpen: boolean;
+  composerGuide?: QueueComposerGuideState;
   hasChanges: boolean;
+  /** True once the user edits Cycle start settings and the schedule is valid. */
+  scheduleEdited?: boolean;
 }) {
   const guiding = useIsGuideStep(projectId, 'schedule');
-  const scheduleConfigured = useGuideStore(
+  const scheduleCollapsed = useGuideStore(
     (s) => s.collapsed['schedule-queue-configure'] === true,
   );
+  const baselineCollapsed = useGuideStore(
+    (s) => s.collapsed['schedule-queue-baseline'] === true,
+  );
+  const scheduleConfigured = scheduleEdited || scheduleCollapsed;
+  const baselineReady =
+    (composerGuide.baselineTouched || baselineCollapsed) &&
+    composerGuide.baselineValid;
 
   let spot: GuideSpot | null = null;
   if (guiding) {
@@ -50,13 +70,35 @@ export default function SchedulerGuide({
       };
     } else if (queuedJobs === 0) {
       spot = composerOpen
-        ? {
-            id: 'schedule-queue-apply',
-            target: ['[data-guide="scheduler-apply"]', '[data-guide="queue-composer"]'],
-            placement: 'bottom',
-            title: 'Pick your sync job, then apply',
-            body: 'Choose the job to add. Jobs in the queue run top to bottom each cycle.',
-          }
+        ? !composerGuide.hasSelectedJob
+          ? {
+              id: 'schedule-queue-job',
+              target: ['[data-guide="queue-job"]', '[data-guide="queue-composer"]'],
+              placement: 'bottom',
+              title: 'Pick your sync job',
+              body: 'Choose the job to add to the priority queue. Jobs in the queue run top to bottom each cycle.',
+            }
+          : !baselineReady
+            ? {
+                id: 'schedule-queue-baseline',
+                target: [
+                  '[data-guide="queue-baseline"]',
+                  '[data-guide="queue-composer"]',
+                ],
+                placement: 'bottom',
+                title: 'Set your record baseline',
+                body: 'Choose where syncing starts for this job, or keep the default last synced time.',
+              }
+            : {
+                id: 'schedule-queue-apply',
+                target: [
+                  '[data-guide="scheduler-apply"]',
+                  '[data-guide="queue-composer"]',
+                ],
+                placement: 'bottom',
+                title: 'Apply your queue job',
+                body: 'Click Apply to add this job to the priority queue.',
+              }
         : {
             id: 'schedule-queue-add',
             target: '[data-guide="scheduler-add-job"]',
