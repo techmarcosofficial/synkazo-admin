@@ -46,6 +46,8 @@ const HUBSPOT_ERROR_MESSAGES: Record<string, string> = {
     'The HubSpot login expired or was already used. Please try again.',
   invalid_hubspot_identity:
     'HubSpot did not return enough information to identify your account.',
+  required_scopes_missing:
+    'This HubSpot account did not grant the permissions needed to connect. Check your HubSpot access and try again.',
   account_blocked: 'Your Synkazo account is blocked. Contact an administrator.',
   organisation_suspended:
     'Your Synkazo organisation is suspended. Contact an administrator.',
