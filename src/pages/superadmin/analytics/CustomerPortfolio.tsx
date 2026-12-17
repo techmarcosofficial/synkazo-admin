@@ -8,6 +8,9 @@ import { fullNumber } from './analyticsDisplay';
 type Customers = NonNullable<
   PlatformAnalyticsResponse['sections']['customers']
 >;
+
+const FREE_PLAN_ID = '00000000-0000-0000-0000-000000000001';
+
 export default function CustomerPortfolio({
   customers,
   loading,
@@ -47,33 +50,33 @@ export default function CustomerPortfolio({
           <div className="max-h-48 space-y-2.5 overflow-y-auto pr-1">
             {customers.byPlan.map((plan) => {
               const width = `${(100 * plan.count) / customers.total}%`;
-              const contents = (
-                <>
+              const targetPlanId =
+                !plan.planId || plan.planId === FREE_PLAN_ID
+                  ? 'free'
+                  : plan.planId;
+              return (
+                <Link
+                  key={plan.planId ?? 'unassigned'}
+                  to={`/super-admin/organisations?planId=${encodeURIComponent(targetPlanId)}`}
+                  className="hover:bg-muted/60 focus-visible:ring-ring group flex items-center gap-3 rounded-2xl p-1 transition-colors outline-none focus-visible:ring-2"
+                  aria-label={`${plan.name}: ${plan.count} organisations`}
+                >
                   <span
-                    className="w-24 shrink-0 truncate text-xs"
+                    className="group-hover:text-primary w-24 shrink-0 truncate text-xs transition-colors"
                     title={plan.name}
                   >
                     {plan.name}
                   </span>
                   <span className="bg-muted/70 h-3.5 min-w-0 flex-1 overflow-hidden rounded-sm">
                     <span
-                      className="bg-primary block h-full rounded-sm"
+                      className="bg-primary block h-full rounded-sm transition-opacity group-hover:opacity-85"
                       style={{ width }}
                     />
                   </span>
                   <span className="w-7 shrink-0 text-right text-xs font-medium tabular-nums">
                     {fullNumber(plan.count)}
                   </span>
-                </>
-              );
-              return (
-                <div
-                  key={plan.planId ?? 'unassigned'}
-                  className="flex items-center gap-3 rounded-2xl p-1"
-                  aria-label={`${plan.name}: ${plan.count} organisations`}
-                >
-                  {contents}
-                </div>
+                </Link>
               );
             })}
           </div>

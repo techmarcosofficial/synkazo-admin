@@ -1,5 +1,8 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertTriangle, ShieldAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -11,8 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldLabel,
+} from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 // Reusable operator-confirmation dialog. Matches the lifecycle doc's
@@ -27,7 +35,7 @@ interface LifecycleConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description: string;
+  description?: string;
   bodyWarning?: string;
   actionLabel: string;
   tone: LifecycleTone;
@@ -36,9 +44,66 @@ interface LifecycleConfirmDialogProps {
   caseSensitiveNameConfirm?: boolean;
   minReasonLength: number;
   reasonPlaceholder?: string;
+  validateOnSubmit?: boolean;
   isSubmitting: boolean;
   errorMessage?: string | null;
   onSubmit: (values: { reason: string }) => void;
+}
+
+interface LifecycleFormValues {
+  nameConfirm: string;
+  reason: string;
+}
+
+function buildLifecycleSchema({
+  organisationName,
+  requiresNameConfirm,
+  caseSensitiveNameConfirm,
+  minReasonLength,
+}: {
+  organisationName: string;
+  requiresNameConfirm: boolean;
+  caseSensitiveNameConfirm: boolean;
+  minReasonLength: number;
+}) {
+  return z.object({
+    nameConfirm: z.string().superRefine((value, ctx) => {
+      if (!requiresNameConfirm) return;
+      if (value.trim().length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Please enter ${organisationName} to confirm.`,
+        });
+        return;
+      }
+      const matches = caseSensitiveNameConfirm
+        ? value === organisationName
+        : value.trim().toLowerCase() === organisationName.trim().toLowerCase();
+      if (!matches) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Must match "${organisationName}".`,
+        });
+      }
+    }),
+    reason: z.string().superRefine((value, ctx) => {
+      if (minReasonLength <= 0) return;
+      const trimmedLen = value.trim().length;
+      if (trimmedLen === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Reason is required.',
+        });
+        return;
+      }
+      if (trimmedLen < minReasonLength) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Enter at least ${minReasonLength} characters.`,
+        });
+      }
+    }),
+  });
 }
 
 export default function LifecycleConfirmDialog({
@@ -54,19 +119,41 @@ export default function LifecycleConfirmDialog({
   caseSensitiveNameConfirm = false,
   minReasonLength,
   reasonPlaceholder,
+  validateOnSubmit = false,
   isSubmitting,
   errorMessage,
   onSubmit,
 }: LifecycleConfirmDialogProps) {
-  const [nameInput, setNameInput] = useState('');
-  const [reasonInput, setReasonInput] = useState('');
+  const schema = useMemo(
+    () =>
+      buildLifecycleSchema({
+        organisationName,
+        requiresNameConfirm,
+        caseSensitiveNameConfirm,
+        minReasonLength,
+      }),
+    [
+      organisationName,
+      requiresNameConfirm,
+      caseSensitiveNameConfirm,
+      minReasonLength,
+    ],
+  );
+
+  const form = useForm<LifecycleFormValues>({
+    resolver: zodResolver(schema),
+    mode: 'onChange',
+    defaultValues: { nameConfirm: '', reason: '' },
+  });
 
   useEffect(() => {
     if (!open) {
-      setNameInput('');
-      setReasonInput('');
+      form.reset({ nameConfirm: '', reason: '' });
     }
-  }, [open]);
+  }, [open, form]);
+
+  const nameInput = form.watch('nameConfirm') ?? '';
+  const reasonInput = form.watch('reason') ?? '';
 
   const nameMatches =
     !requiresNameConfirm ||
@@ -75,12 +162,17 @@ export default function LifecycleConfirmDialog({
       : nameInput.trim().toLowerCase() ===
         organisationName.trim().toLowerCase());
   const reasonLongEnough = reasonInput.trim().length >= minReasonLength;
-  const canSubmit = nameMatches && reasonLongEnough && !isSubmitting;
+  const canSubmit = validateOnSubmit
+    ? !isSubmitting
+    : nameMatches && reasonLongEnough && !isSubmitting;
 
-  const submit = () => {
-    if (!canSubmit) return;
-    onSubmit({ reason: reasonInput.trim() });
-  };
+  const nameError = form.formState.errors.nameConfirm?.message;
+  const reasonError = form.formState.errors.reason?.message;
+
+  const handleValidSubmit = form.handleSubmit((values) => {
+    if (isSubmitting) return;
+    onSubmit({ reason: values.reason.trim() });
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -94,7 +186,9 @@ export default function LifecycleConfirmDialog({
             )}
             {title}
           </DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description ? (
+            <DialogDescription>{description}</DialogDescription>
+          ) : null}
         </DialogHeader>
 
         {bodyWarning ? (
@@ -106,67 +200,82 @@ export default function LifecycleConfirmDialog({
           </Alert>
         ) : null}
 
-        <div className="flex flex-col gap-4">
-          {requiresNameConfirm ? (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="lifecycle-name-confirm">
-                Type <span className="font-mono">{organisationName}</span> to
-                confirm
-              </Label>
-              <Input
-                id="lifecycle-name-confirm"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={nameInput.length > 0 && !nameMatches}
-              />
-            </div>
-          ) : null}
+        <form onSubmit={handleValidSubmit} noValidate className="space-y-4">
+          <div className="flex flex-col gap-4">
+            {requiresNameConfirm ? (
+              <Field data-invalid={Boolean(nameError)}>
+                <FieldLabel htmlFor="lifecycle-name-confirm">
+                  Type <span className="font-mono">{organisationName}</span> to
+                  confirm
+                </FieldLabel>
+                <FieldContent>
+                  <Input
+                    id="lifecycle-name-confirm"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={
+                      Boolean(nameError) ||
+                      (!validateOnSubmit && nameInput.length > 0 && !nameMatches)
+                    }
+                    {...form.register('nameConfirm')}
+                  />
+                </FieldContent>
+                <FieldError>{nameError}</FieldError>
+              </Field>
+            ) : null}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lifecycle-reason">
-              Reason
-              <span className="text-muted-foreground ml-1 text-xs">
-                (min {minReasonLength} characters)
-              </span>
-            </Label>
-            <Textarea
-              id="lifecycle-reason"
-              value={reasonInput}
-              onChange={(e) => setReasonInput(e.target.value)}
-              placeholder={reasonPlaceholder}
-              rows={3}
-              aria-invalid={reasonInput.length > 0 && !reasonLongEnough}
-            />
-            <div className="text-muted-foreground text-xs">
-              {reasonInput.trim().length}/{minReasonLength} characters
-            </div>
+            <Field data-invalid={Boolean(reasonError)}>
+              <FieldLabel htmlFor="lifecycle-reason">
+                Reason
+                <span className="text-muted-foreground ml-1 text-xs">
+                  (min {minReasonLength} characters)
+                </span>
+              </FieldLabel>
+              <FieldContent>
+                <Textarea
+                  id="lifecycle-reason"
+                  placeholder={reasonPlaceholder}
+                  rows={3}
+                  aria-invalid={
+                    Boolean(reasonError) ||
+                    (!validateOnSubmit &&
+                      reasonInput.length > 0 &&
+                      !reasonLongEnough)
+                  }
+                  {...form.register('reason')}
+                />
+              </FieldContent>
+              <div className="text-muted-foreground text-xs">
+                {reasonInput.trim().length}/{minReasonLength} characters
+              </div>
+              <FieldError>{reasonError}</FieldError>
+            </Field>
+
+            {errorMessage ? (
+              <Alert variant="destructive">
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            ) : null}
           </div>
 
-          {errorMessage ? (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-          ) : null}
-        </div>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant={tone === 'danger' ? 'destructive' : 'default'}
-            onClick={submit}
-            disabled={!canSubmit}
-          >
-            {isSubmitting ? 'Working…' : actionLabel}
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={isSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={tone === 'danger' ? 'destructive' : 'default'}
+              disabled={!canSubmit}
+            >
+              {isSubmitting ? 'Working…' : actionLabel}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

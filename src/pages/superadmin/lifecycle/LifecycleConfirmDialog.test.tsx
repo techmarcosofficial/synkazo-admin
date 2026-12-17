@@ -1,9 +1,17 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import LifecycleConfirmDialog from './LifecycleConfirmDialog';
 
-function renderDialog(overrides: Partial<Parameters<typeof LifecycleConfirmDialog>[0]> = {}) {
+function renderDialog(
+  overrides: Partial<Parameters<typeof LifecycleConfirmDialog>[0]> = {},
+) {
   const onSubmit = vi.fn();
   const onOpenChange = vi.fn();
   render(
@@ -30,7 +38,7 @@ afterEach(() => {
 });
 
 describe('LifecycleConfirmDialog', () => {
-  it('keeps the submit button disabled until name matches and reason is long enough', () => {
+  it('keeps the submit button disabled until name matches and reason is long enough by default', async () => {
     const { onSubmit } = renderDialog();
 
     const submit = screen.getByRole('button', { name: /suspend/i });
@@ -50,12 +58,55 @@ describe('LifecycleConfirmDialog', () => {
     expect(submit).toBeEnabled();
 
     fireEvent.click(submit);
-    expect(onSubmit).toHaveBeenCalledWith({
-      reason: 'compliance review this week',
-    });
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        reason: 'compliance review this week',
+      }),
+    );
   });
 
-  it('enforces the higher archive threshold of 20 characters', () => {
+  it('keeps submit clickable when validateOnSubmit is true, shows field errors on empty submit, and clears them as valid values are entered', async () => {
+    const { onSubmit } = renderDialog({
+      description: undefined,
+      validateOnSubmit: true,
+    });
+
+    const submit = screen.getByRole('button', { name: /suspend/i });
+    expect(submit).toBeEnabled();
+
+    fireEvent.click(submit);
+
+    expect(
+      await screen.findByText('Please enter Northwind HVAC to confirm.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Reason is required.')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Type Northwind HVAC/i), {
+      target: { value: 'northwind hvac' },
+    });
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Please enter Northwind HVAC to confirm.'),
+      ).not.toBeInTheDocument(),
+    );
+
+    fireEvent.change(screen.getByLabelText(/Reason/i), {
+      target: { value: 'compliance review this week' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Reason is required.')).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        reason: 'compliance review this week',
+      }),
+    );
+  });
+
+  it('enforces the higher archive threshold of 20 characters', async () => {
     const { onSubmit } = renderDialog({
       title: 'Archive organisation',
       actionLabel: 'Archive',
@@ -76,7 +127,7 @@ describe('LifecycleConfirmDialog', () => {
       target: { value: 'compliance-driven archive after full review' },
     });
     fireEvent.click(screen.getByRole('button', { name: /archive/i }));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
 
   it('skips the name-confirm field entirely for lower-risk actions', () => {

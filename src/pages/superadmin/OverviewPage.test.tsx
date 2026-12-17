@@ -209,7 +209,33 @@ describe('Platform overview', () => {
     expect(
       screen.getByRole('link', { name: /Active paid organisations/ }),
     ).toHaveAttribute('href', '/super-admin/overview#overview-customers');
-    expect(screen.getByText('Unassigned').closest('a')).toBeNull();
+    expect(screen.getByText('Unassigned').closest('a')).toHaveAttribute(
+      'href',
+      '/super-admin/organisations?planId=free',
+    );
+  });
+
+  it('links Customer portfolio plan bars to organisations filtered by each plan', async () => {
+    mocks.analytics!.sections.customers!.byPlan = [
+      { planId: null, name: 'Unassigned', count: 5 },
+      { planId: '00000000-0000-0000-0000-000000000001', name: 'Free', count: 2 },
+      { planId: 'plan-pro-1', name: 'Pro', count: 4 },
+    ];
+    renderPage('/super-admin/overview');
+    await screen.findByText('Pro');
+
+    expect(screen.getByText('Unassigned').closest('a')).toHaveAttribute(
+      'href',
+      '/super-admin/organisations?planId=free',
+    );
+    expect(screen.getByText('Free').closest('a')).toHaveAttribute(
+      'href',
+      '/super-admin/organisations?planId=free',
+    );
+    expect(screen.getByText('Pro').closest('a')).toHaveAttribute(
+      'href',
+      '/super-admin/organisations?planId=plan-pro-1',
+    );
   });
 
   it('keeps live operational data available when historical analytics sources fail', async () => {

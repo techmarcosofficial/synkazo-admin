@@ -826,7 +826,7 @@ export default function OrganisationDetailPage() {
                   {org.status === 'active'
                     ? 'Tenant users can log in, sync, and access APIs.'
                     : org.status === 'suspended'
-                      ? 'All user tokens rejected; background queues paused.'
+                      ? 'Tenant logins, API access, and scheduled syncs are paused.'
                       : 'Soft-deleted and within 30-day recovery window.'}
                 </p>
               </div>
@@ -908,12 +908,12 @@ export default function OrganisationDetailPage() {
         open={openAction === 'suspend'}
         onOpenChange={(o) => (o ? setOpenAction('suspend') : closeDialog())}
         title="Suspend organisation"
-        description="Reject every tenant token, cancel queued Bull runs, pause every scheduled job. Reactivating later does not automatically re-queue lost runs."
         bodyWarning="Active runs finish their current batch and stop with checkpoint preserved. Tenant users cannot sign in until the organisation is reactivated."
         actionLabel="Suspend"
         tone="warning"
         organisationName={org.name}
         requiresNameConfirm
+        validateOnSubmit
         minReasonLength={10}
         reasonPlaceholder="Why is this organisation being suspended?"
         isSubmitting={transitionMutation.isPending}
@@ -943,7 +943,6 @@ export default function OrganisationDetailPage() {
         open={openAction === 'reactivate'}
         onOpenChange={(o) => (o ? setOpenAction('reactivate') : closeDialog())}
         title="Reactivate organisation"
-        description="Clear suspension, unpause sync schedules, and permit tenant logins again. Active Bull queues will accept new sync runs immediately."
         actionLabel="Reactivate"
         tone="warning"
         organisationName={org.name}

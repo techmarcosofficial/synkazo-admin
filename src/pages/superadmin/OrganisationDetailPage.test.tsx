@@ -241,13 +241,53 @@ describe('OrganisationDetailPage', () => {
     ).not.toHaveAttribute('data-appearance', 'tinted');
   });
 
-  it('shows a suspension banner when the organisation status is suspended', async () => {
+  it('shows a suspension banner, improved status copy, and omits verbose reactivate description when suspended', async () => {
     mocks.detail = detailFixture({ status: 'suspended' });
     renderPage();
 
     expect(
       await screen.findByText('Organisation Suspended'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Tenant logins, API access, and scheduled syncs are paused.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Reactivate organisation' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Clear suspension, unpause sync schedules/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it('validates suspend modal fields on click using RHF + Zod and omits verbose description', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suspend organisation' }),
+    );
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Suspend organisation',
+    });
+    expect(
+      within(dialog).queryByText(/Reject every tenant token/i),
+    ).not.toBeInTheDocument();
+
+    const submit = within(dialog).getByRole('button', { name: 'Suspend' });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    expect(
+      await within(dialog).findByText(
+        'Please enter Northwind HVAC to confirm.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Reason is required.')).toBeInTheDocument();
   });
 
   it('shows the payment hold banner and its matching management action', async () => {
