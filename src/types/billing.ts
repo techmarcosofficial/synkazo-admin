@@ -182,6 +182,7 @@ export interface RazorpayCheckoutSession {
   keyId: string;
   name: string;
   email: string;
+  contact?: string;
   description: string;
   trialDays: number;
   /** Plan base price (smallest currency unit) passed to Custom Checkout's createPayment. */

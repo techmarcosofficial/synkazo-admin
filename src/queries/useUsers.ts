@@ -73,7 +73,7 @@ export function useUpdateMeMutation() {
 
 export function useChangePasswordMutation() {
   return useMutation({
-    mutationFn: (payload: { currentPassword: string; newPassword: string }) =>
+    mutationFn: (payload: { currentPassword?: string; newPassword: string }) =>
       authApi.changePassword(payload),
   });
 }
