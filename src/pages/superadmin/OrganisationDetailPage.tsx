@@ -70,6 +70,20 @@ function formatRelative(value: string | null | undefined): string {
     : formatDistanceToNow(date, { addSuffix: true });
 }
 
+function extractMutationError(error: unknown): string | null {
+  if (!error) return null;
+  const responseMessage = (
+    error as { response?: { data?: { message?: string | string[] } } }
+  )?.response?.data?.message;
+  if (Array.isArray(responseMessage) && responseMessage.length > 0) {
+    return responseMessage[0];
+  }
+  if (typeof responseMessage === 'string' && responseMessage.trim()) {
+    return responseMessage;
+  }
+  return error instanceof Error ? error.message : 'The request failed. Try again.';
+}
+
 export default function OrganisationDetailPage() {
   const { organisationId } = useParams<{ organisationId: string }>();
   const orgQuery = useSuperAdminOrganisationQuery(organisationId);
@@ -224,11 +238,6 @@ export default function OrganisationDetailPage() {
         initial={{
           name: org.name,
           description: org.description ?? null,
-          logoUrl: org.logoUrl ?? null,
-          defaultCurrency:
-            typeof org.settings?.defaultCurrency === 'string'
-              ? org.settings.defaultCurrency
-              : null,
         }}
         onSubmit={async (dto) => {
           setEditError(null);
@@ -523,15 +532,6 @@ export default function OrganisationDetailPage() {
             <CardDescription>
               Real-time pipeline metrics &amp; scheduling state
             </CardDescription>
-            <CardAction>
-              <Link
-                to={basePath + '/projects'}
-                className="text-primary text-xs font-medium hover:underline inline-flex items-center gap-1"
-              >
-                All projects
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </CardAction>
           </CardHeader>
 
           <CardContent className="flex-1 space-y-4">
@@ -655,13 +655,6 @@ export default function OrganisationDetailPage() {
               className="text-primary hover:underline font-medium inline-flex items-center gap-1"
             >
               Queue Board &amp; Workers
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </Link>
-            <Link
-              to={basePath + '/activity'}
-              className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-            >
-              View sync history
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
           </CardFooter>
@@ -919,7 +912,7 @@ export default function OrganisationDetailPage() {
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -951,7 +944,7 @@ export default function OrganisationDetailPage() {
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -981,12 +974,12 @@ export default function OrganisationDetailPage() {
         tone="danger"
         organisationName={org.name}
         requiresNameConfirm
-        minReasonLength={10}
+        minReasonLength={20}
         reasonPlaceholder="Why is this organisation being archived?"
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1019,7 +1012,7 @@ export default function OrganisationDetailPage() {
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1051,7 +1044,7 @@ export default function OrganisationDetailPage() {
         reasonPlaceholder="Why is work being held for this organisation?"
         isSubmitting={holdMutation.isPending}
         errorMessage={
-          holdMutation.isError ? (holdMutation.error as Error)?.message : null
+          holdMutation.isError ? extractMutationError(holdMutation.error) : null
         }
         onSubmit={({ reason }) => {
           holdMutation.mutate(
@@ -1074,20 +1067,25 @@ export default function OrganisationDetailPage() {
 
       <LifecycleConfirmDialog
         open={openAction === 'impose-payment-hold'}
-        onOpenChange={(o) =>
-          o ? setOpenAction('impose-payment-hold') : closeDialog()
-        }
+        onOpenChange={(o) => {
+          if (o) {
+            imposeHoldMutation.reset();
+            setOpenAction('impose-payment-hold');
+          } else {
+            closeDialog();
+          }
+        }}
         title="Impose manual payment hold"
         description="Halt sync scheduler execution due to failed or overdue subscription payments. Tenant logins remain permitted, but automatic syncs pause."
         actionLabel="Impose payment hold"
         tone="warning"
         organisationName={org.name}
-        minReasonLength={5}
+        minReasonLength={10}
         reasonPlaceholder="Why is payment hold being imposed?"
         isSubmitting={imposeHoldMutation.isPending}
         errorMessage={
           imposeHoldMutation.isError
-            ? (imposeHoldMutation.error as Error)?.message
+            ? extractMutationError(imposeHoldMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1109,20 +1107,25 @@ export default function OrganisationDetailPage() {
 
       <LifecycleConfirmDialog
         open={openAction === 'clear-payment-hold'}
-        onOpenChange={(o) =>
-          o ? setOpenAction('clear-payment-hold') : closeDialog()
-        }
+        onOpenChange={(o) => {
+          if (o) {
+            clearHoldMutation.reset();
+            setOpenAction('clear-payment-hold');
+          } else {
+            closeDialog();
+          }
+        }}
         title="Clear payment hold"
         description="Lift the commercial hold. Scheduled sync execution will resume automatically on their next cron tick."
         actionLabel="Clear payment hold"
         tone="warning"
         organisationName={org.name}
-        minReasonLength={5}
+        minReasonLength={10}
         reasonPlaceholder="Reason for lifting payment hold"
         isSubmitting={clearHoldMutation.isPending}
         errorMessage={
           clearHoldMutation.isError
-            ? (clearHoldMutation.error as Error)?.message
+            ? extractMutationError(clearHoldMutation.error)
             : null
         }
         onSubmit={({ reason }) => {

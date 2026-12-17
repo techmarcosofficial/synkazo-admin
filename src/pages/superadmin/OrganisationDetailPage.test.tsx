@@ -239,6 +239,33 @@ describe('OrganisationDetailPage', () => {
     expect(
       within(summaryCard).getByText('active').closest('[data-slot="badge"]'),
     ).not.toHaveAttribute('data-appearance', 'tinted');
+
+    expect(
+      screen.queryByRole('link', { name: 'All projects' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'View sync history' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Queue Board & Workers' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(summaryCard).getByRole('button', { name: 'Edit metadata' }),
+    );
+    const editDialog = await screen.findByRole('dialog', {
+      name: 'Edit organisation',
+    });
+    expect(within(editDialog).getByLabelText('Name')).toBeInTheDocument();
+    expect(
+      within(editDialog).getByLabelText(/Description/i),
+    ).toBeInTheDocument();
+    expect(
+      within(editDialog).queryByLabelText(/Logo URL/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(editDialog).queryByLabelText(/Default currency/i),
+    ).not.toBeInTheDocument();
   });
 
   it('shows a suspension banner, improved status copy, and omits verbose reactivate description when suspended', async () => {
@@ -290,7 +317,33 @@ describe('OrganisationDetailPage', () => {
     expect(within(dialog).getByText('Reason is required.')).toBeInTheDocument();
   });
 
-  it('shows the payment hold banner and its matching management action', async () => {
+  it('enforces the 10-character minimum reason on payment hold dialogs to match backend DTOs', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Impose payment hold' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Impose manual payment hold',
+    });
+    expect(within(dialog).getByText('(min 10 characters)')).toBeInTheDocument();
+
+    const submit = within(dialog).getByRole('button', {
+      name: 'Impose payment hold',
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/i), {
+      target: { value: 'vdfvdfv' },
+    });
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText(/Reason/i), {
+      target: { value: 'Overdue invoice hold' },
+    });
+    expect(submit).toBeEnabled();
+  });
+
+  it('shows the payment hold banner and its matching management action with 10-char minimum reason', async () => {
     mocks.detail = detailFixture({
       paymentHoldActive: true,
       paymentHoldSince: '2026-10-10T00:00:00.000Z',
@@ -308,9 +361,10 @@ describe('OrganisationDetailPage', () => {
       name: 'Clear payment hold',
     });
     fireEvent.click(clearHoldAction);
-    expect(
-      await screen.findByRole('dialog', { name: 'Clear payment hold' }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Clear payment hold',
+    });
+    expect(within(dialog).getByText('(min 10 characters)')).toBeInTheDocument();
   });
 
   it('surfaces an "over plan" hint for over-limit resources', async () => {
