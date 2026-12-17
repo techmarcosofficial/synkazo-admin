@@ -54,9 +54,11 @@ export function PermanentDeleteTrashDialog({
         <DialogHeader>
           <DialogTitle>Permanently delete {item?.name}</DialogTitle>
           <DialogDescription>
-            This cannot be undone. The {item?.type} and everything beneath it
-            will be erased from the database immediately — it will not wait for
-            the 90-day auto-purge.
+            This cannot be undone. The {item?.type} and its related live data
+            will be erased immediately.
+            {item?.type === 'user' || item?.type === 'organisation'
+              ? ' Related accounts and credentials will be removed; anonymized billing and audit history remains.'
+              : ''}
           </DialogDescription>
         </DialogHeader>
 

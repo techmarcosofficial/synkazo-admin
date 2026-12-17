@@ -28,6 +28,7 @@ const TYPE_LABEL: Record<TrashItem['type'], string> = {
   organisation: 'Organisation',
   project: 'Project',
   job: 'Job',
+  user: 'User',
 };
 
 function formatDate(iso: string): string {
@@ -58,7 +59,7 @@ export function TrashTable({
 }: TrashTableProps) {
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
+      <div className="text-muted-foreground flex items-center justify-center py-16">
         <Loader2 className="size-5 animate-spin" />
         <span className="ml-2">Loading trash…</span>
       </div>
@@ -108,8 +109,13 @@ export function TrashTable({
               <TableRow key={`${item.type}:${item.id}`}>
                 <TableCell className="font-medium">
                   {item.name}
+                  {item.type === 'user' && item.email ? (
+                    <span className="text-muted-foreground block text-xs">
+                      {item.email}
+                    </span>
+                  ) : null}
                   {item.deletionReason ? (
-                    <span className="block text-xs text-muted-foreground">
+                    <span className="text-muted-foreground block text-xs">
                       {item.deletionReason}
                     </span>
                   ) : null}

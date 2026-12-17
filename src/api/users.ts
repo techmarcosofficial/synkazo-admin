@@ -62,6 +62,8 @@ export const usersApi = {
     apiClient
       .post(`/users/${id}/reset-password`, { newPassword })
       .then((r) => r.data),
-  deleteUser: (id: string): Promise<void> =>
-    apiClient.delete(`/users/${id}`).then(d),
+  deleteUser: (id: string, reason?: string): Promise<void> =>
+    apiClient
+      .delete(`/users/${id}`, { data: reason ? { reason } : {} })
+      .then(d),
 };

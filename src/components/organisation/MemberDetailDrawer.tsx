@@ -43,6 +43,7 @@ import {
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import {
   useResetPasswordByAdminMutation,
+  useDeleteUserMutation,
   useUpdateUserMutation,
   useUserProjectAccessQuery,
 } from '@/queries/useUsers';
@@ -89,6 +90,7 @@ export default function MemberDetailDrawer({
 }: MemberDetailDrawerProps) {
   const { currentUser } = useSynkazoAuth();
   const updateUserMutation = useUpdateUserMutation(member?.organisationId);
+  const deleteUserMutation = useDeleteUserMutation();
   const resetPasswordMutation = useResetPasswordByAdminMutation();
 
   const [activeTab, setActiveTab] = useState<'details' | 'permissions'>('details');
@@ -107,6 +109,7 @@ export default function MemberDetailDrawer({
   // Inline lifecycle action state
   const [confirmAction, setConfirmAction] = useState<'deactivate' | 'reactivate' | null>(null);
   const [actionReason, setActionReason] = useState('');
+  const [actionConfirmEmail, setActionConfirmEmail] = useState('');
   const [isActionPending, setIsActionPending] = useState(false);
 
   // Password reset state
@@ -263,11 +266,8 @@ export default function MemberDetailDrawer({
         if (onDeactivate) {
           await onDeactivate(member, reasonText || undefined);
         } else {
-          await updateUserMutation.mutateAsync({
-            id: member.id,
-            data: { isActive: false },
-          });
-          toast.success('Member deleted.');
+          await deleteUserMutation.mutateAsync({ id: member.id, reason: reasonText || undefined });
+          toast.success('Member moved to Trash.');
         }
       } else {
         if (onReactivate) {
@@ -277,13 +277,14 @@ export default function MemberDetailDrawer({
             id: member.id,
             data: { isActive: true },
           });
-          toast.success('Member restored.');
+          toast.success('Member reactivated.');
         }
       }
 
       setIsActive(nextActive);
       setConfirmAction(null);
       setActionReason('');
+      setActionConfirmEmail('');
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
       toast.error(e?.response?.data?.message ?? 'Action failed.');
@@ -722,7 +723,7 @@ export default function MemberDetailDrawer({
                       <p className="text-xs font-semibold text-foreground">
                         {confirmAction === 'deactivate'
                           ? `Delete ${member.fullName || member.email}?`
-                          : `Restore ${member.fullName || member.email}?`}
+                          : `Reactivate ${member.fullName || member.email}?`}
                       </p>
                       <p className="text-[11px] text-muted-foreground leading-relaxed">
                         {confirmAction === 'deactivate'
@@ -746,6 +747,12 @@ export default function MemberDetailDrawer({
                         onChange={(e) => setActionReason(e.target.value)}
                         className="h-8 text-xs bg-background"
                       />
+                      {isSuperAdmin ? (
+                        <>
+                          <Label htmlFor="delete-confirm-email" className="text-xs">Type {member.email} to confirm</Label>
+                          <Input id="delete-confirm-email" value={actionConfirmEmail} onChange={(event) => setActionConfirmEmail(event.target.value)} />
+                        </>
+                      ) : null}
                     </div>
                   )}
                   <div className="flex items-center justify-end gap-2 pt-1">
@@ -756,6 +763,7 @@ export default function MemberDetailDrawer({
                       onClick={() => {
                         setConfirmAction(null);
                         setActionReason('');
+                        setActionConfirmEmail('');
                       }}
                       disabled={isActionPending}
                     >
@@ -770,11 +778,12 @@ export default function MemberDetailDrawer({
                       size="sm"
                       className="h-7 text-xs"
                       loading={isActionPending}
+                      disabled={confirmAction === 'deactivate' && isSuperAdmin && (actionConfirmEmail.trim().toLowerCase() !== member.email.toLowerCase() || actionReason.trim().length < 10)}
                       onClick={handleExecuteLifecycleAction}
                     >
                       {confirmAction === 'deactivate'
                         ? 'Confirm Delete'
-                        : 'Confirm Restore'}
+                        : 'Confirm Reactivate'}
                     </Button>
                   </div>
                 </div>
@@ -782,7 +791,7 @@ export default function MemberDetailDrawer({
                 <div className="flex items-center justify-between pt-1">
                   <div className="space-y-0.5">
                     <p className="text-xs font-medium text-foreground">
-                      {isActive ? 'Active Member' : 'Deleted Member'}
+                      {isActive ? 'Active Member' : 'Deactivated Member'}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
                       {isActive
@@ -815,7 +824,7 @@ export default function MemberDetailDrawer({
                         onClick={() => setConfirmAction('reactivate')}
                       >
                         <UserCheck className="size-3.5" />
-                        Restore
+                        Reactivate
                       </Button>
                     )}
                   </div>
