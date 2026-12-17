@@ -47,6 +47,7 @@ export default function BillingSectionShell({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const handledCheckoutReturn = useRef(false);
+  const postTourRedirect = useRef<string | null>(null);
   const initialTourActive =
     searchParams.get('checkout') === 'success' &&
     searchParams.get('first_checkout') === 'true' &&
@@ -93,6 +94,7 @@ export default function BillingSectionShell({
         userId &&
         !readFlag(tourDoneKey(userId))
       ) {
+        postTourRedirect.current = safeRedirect;
         // Pause synchronously before stripping search params so GuideController
         // never flashes "Start with your first project" during the transition.
         setGuidePaused(true);
@@ -109,7 +111,14 @@ export default function BillingSectionShell({
     searchParams.delete('first_checkout');
     searchParams.delete('redirect');
     setSearchParams(searchParams, { replace: true });
-  }, [searchParams, navigate, refreshPlan, setSearchParams, setGuidePaused, userId]);
+  }, [
+    searchParams,
+    navigate,
+    refreshPlan,
+    setSearchParams,
+    setGuidePaused,
+    userId,
+  ]);
 
   // The tour opens each billing section it describes (?section=...).
   const showSection = (section: BillingTourSection) => {
@@ -134,7 +143,12 @@ export default function BillingSectionShell({
         onDone={() => {
           setShowTour(false);
           if (userId) writeFlag(tourDoneKey(userId));
-          showSection('overview');
+          if (postTourRedirect.current) {
+            navigate(postTourRedirect.current, { replace: true });
+            postTourRedirect.current = null;
+          } else {
+            showSection('overview');
+          }
         }}
       />
     </>
