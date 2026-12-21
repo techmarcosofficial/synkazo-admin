@@ -140,7 +140,7 @@ describe('RazorpayCheckoutForm', () => {
         card: expect.objectContaining({ number: '4111111111111111' }),
       }),
     );
-    expect(state.verify).toHaveBeenCalledWith(response);
+    expect(state.verify).toHaveBeenCalledWith(response, '9123456780');
   });
 
   it('blocks submit when the card number is invalid', async () => {
@@ -241,11 +241,15 @@ describe('RazorpayCheckoutForm', () => {
       expect.objectContaining({
         key: 'rzp_test_k',
         subscription_id: 'sub_1',
-        prefill: { name: 'Acme', email: 'buyer@example.com' },
+        prefill: {
+          name: 'Acme',
+          email: 'buyer@example.com',
+          contact: undefined,
+        },
       }),
       expect.any(Function),
     );
-    expect(state.verify).toHaveBeenCalledWith(response);
+    expect(state.verify).toHaveBeenCalledWith(response, undefined);
   });
 
   it('uses Razorpay hosted window without an amount for free-trial subscriptions', async () => {
@@ -270,7 +274,9 @@ describe('RazorpayCheckoutForm', () => {
     const btn = await screen.findByRole('button', {
       name: 'Start 14-day free trial',
     });
-    expect(screen.queryByPlaceholderText('Name on card')).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText('Name on card'),
+    ).not.toBeInTheDocument();
     fireEvent.click(btn);
     await waitFor(() => expect(state.openModal).toHaveBeenCalled());
     const opts = state.openModal.mock.calls[0][0] as Record<string, unknown>;

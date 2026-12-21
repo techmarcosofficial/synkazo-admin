@@ -15,7 +15,9 @@ import type {
 } from '@/types';
 
 const withKey = (idempotencyKey?: string) =>
-  idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined;
+  idempotencyKey
+    ? { headers: { 'Idempotency-Key': idempotencyKey } }
+    : undefined;
 
 interface PaginatedEnvelope<T> {
   data: T[];
@@ -128,6 +130,20 @@ export const superAdminMembersApi = {
     apiClient
       .post<{ data: SuperAdminMemberListItem }>(
         `/super-admin/organisations/${organisationId}/members/${userId}/deactivate`,
+        dto,
+        withKey(idempotencyKey),
+      )
+      .then(d),
+
+  deleteMember: (
+    organisationId: string,
+    userId: string,
+    dto: SuperAdminDeactivateMemberDto,
+    idempotencyKey?: string,
+  ): Promise<{ id: string }> =>
+    apiClient
+      .post<{ data: { id: string } }>(
+        `/super-admin/organisations/${organisationId}/members/${userId}/delete`,
         dto,
         withKey(idempotencyKey),
       )

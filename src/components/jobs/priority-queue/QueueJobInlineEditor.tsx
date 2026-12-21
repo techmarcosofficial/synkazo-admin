@@ -38,6 +38,12 @@ export interface QueueJobDraft extends QueueJobInlineValues {
   draftId: string;
 }
 
+export interface QueueComposerGuideState {
+  hasSelectedJob: boolean;
+  baselineTouched: boolean;
+  baselineValid: boolean;
+}
+
 const BASELINES: Array<{
   value: QueueJobBaselineMode | 'default';
   label: string;
@@ -128,6 +134,7 @@ export default function QueueJobInlineEditor({
   onUpdate,
   busy,
   sourcePlatformId,
+  onGuideStateChange,
 }: {
   open: boolean;
   onClose: () => void;
@@ -142,8 +149,10 @@ export default function QueueJobInlineEditor({
   ) => void;
   busy: boolean;
   sourcePlatformId?: string;
+  onGuideStateChange?: (state: QueueComposerGuideState) => void;
 }) {
   const [drafts, setDrafts] = useState<QueueJobDraft[]>([]);
+  const [baselineTouched, setBaselineTouched] = useState(false);
   const [editValues, setEditValues] = useState<QueueJobInlineValues | null>(
     null,
   );
@@ -153,12 +162,25 @@ export default function QueueJobInlineEditor({
   useEffect(() => {
     if (!open) {
       setDrafts([]);
+      setBaselineTouched(false);
     } else if (editing) {
       setDrafts([]);
+      setBaselineTouched(false);
     } else {
       setDrafts((current) => (current.length > 0 ? current : [emptyDraft()]));
     }
   }, [open, editing]);
+
+  useEffect(() => {
+    onGuideStateChange?.({
+      hasSelectedJob: Boolean(drafts[0]?.jobId),
+      baselineTouched,
+      baselineValid: drafts.every(
+        (draft) =>
+          draft.baselineMode !== 'custom' || Boolean(draft.baselineCustomAt),
+      ),
+    });
+  }, [drafts, baselineTouched, onGuideStateChange]);
 
   useEffect(() => {
     if (!editing) {
@@ -229,7 +251,10 @@ export default function QueueJobInlineEditor({
         className="animate-in fade-in-0 slide-in-from-top-2 duration-200"
       >
         <div className={`grid ${GRID}`}>
-          <div className="min-w-0 space-y-1">
+          <div
+            className="min-w-0 space-y-1"
+            data-guide={isNew && index === 0 ? 'queue-job' : undefined}
+          >
             <span className="text-muted-foreground text-[11px] xl:hidden">
               Job
             </span>
@@ -240,6 +265,9 @@ export default function QueueJobInlineEditor({
               placeholder="Choose a job…"
               searchPlaceholder="Search jobs…"
               onChange={(jobId) => {
+                if (isNew && index === 0 && jobId !== values.jobId) {
+                  setBaselineTouched(false);
+                }
                 const job = jobs.find((candidate) => candidate.id === jobId);
                 const isDfCust =
                   sourcePlatformId === 'dataforma' &&
@@ -286,7 +314,10 @@ export default function QueueJobInlineEditor({
               }
             />
           </div>
-          <div className="min-w-0 space-y-1">
+          <div
+            className="min-w-0 space-y-1"
+            data-guide={isNew && index === 0 ? 'queue-baseline' : undefined}
+          >
             <span className="text-muted-foreground text-[11px] xl:hidden">
               Record baseline
             </span>
@@ -314,6 +345,7 @@ export default function QueueJobInlineEditor({
                     { value: 'custom', label: 'Custom customer ID' },
                   ]}
                   onChange={(mode) => {
+                    if (isNew && index === 0) setBaselineTouched(true);
                     if (mode === 'high_watermark') {
                       change({
                         customerBaselineMode: 'high_watermark',
@@ -340,15 +372,16 @@ export default function QueueJobInlineEditor({
                     aria-label={`Starting customer ID for row ${index + 1}`}
                     value={values.startingCustomerId ?? 0}
                     disabled={busy}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      if (isNew && index === 0) setBaselineTouched(true);
                       change({
                         customerBaselineMode: 'custom',
                         startingCustomerId: Math.max(
                           0,
                           Number(event.target.value),
                         ),
-                      })
-                    }
+                      });
+                    }}
                   />
                 )}
               </div>
@@ -364,14 +397,15 @@ export default function QueueJobInlineEditor({
                     value: option.value,
                     label: option.label,
                   }))}
-                  onChange={(value) =>
+                  onChange={(value) => {
+                    if (isNew && index === 0) setBaselineTouched(true);
                     change({
                       baselineMode:
                         value === 'default'
                           ? null
                           : (value as QueueJobBaselineMode),
-                    })
-                  }
+                    });
+                  }}
                 />
                 {values.baselineMode === 'custom' && (
                   <>
@@ -381,9 +415,10 @@ export default function QueueJobInlineEditor({
                       aria-label={`Custom baseline date for row ${index + 1}`}
                       value={values.baselineCustomAt}
                       disabled={busy}
-                      onChange={(event) =>
-                        change({ baselineCustomAt: event.target.value })
-                      }
+                      onChange={(event) => {
+                        if (isNew && index === 0) setBaselineTouched(true);
+                        change({ baselineCustomAt: event.target.value });
+                      }}
                     />
                     <QueueOptionPicker
                       ariaLabel={`Baseline timezone for row ${index + 1}`}
@@ -395,9 +430,10 @@ export default function QueueJobInlineEditor({
                         value: timezone,
                         label: timezone,
                       }))}
-                      onChange={(baselineTimezone) =>
-                        change({ baselineTimezone })
-                      }
+                      onChange={(baselineTimezone) => {
+                        if (isNew && index === 0) setBaselineTouched(true);
+                        change({ baselineTimezone });
+                      }}
                     />
                   </>
                 )}

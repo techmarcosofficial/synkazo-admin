@@ -48,6 +48,7 @@ import { showToast } from '@/lib/toast';
 import {
   useChangeSuperAdminMemberRoleMutation,
   useDeactivateSuperAdminMemberMutation,
+  useDeleteSuperAdminMemberMutation,
   useReactivateSuperAdminMemberMutation,
 } from '@/queries/useSuperAdmin';
 import { useUsersQuery } from '@/queries/useUsers';
@@ -57,7 +58,7 @@ type TenantRole = 'all' | 'editor' | 'org_admin';
 type Status = 'all' | 'active' | 'inactive';
 type MemberAction =
   | { kind: 'role'; user: User; nextRole: 'editor' | 'org_admin' }
-  | { kind: 'deactivate' | 'reactivate'; user: User };
+  | { kind: 'deactivate' | 'reactivate' | 'delete'; user: User };
 
 export function tenantUsersForDirectory(users: User[]): User[] {
   return users.filter((user) => user.role !== 'super_admin');
@@ -85,6 +86,14 @@ export default function TenantUsersPanel() {
     useChangeSuperAdminMemberRoleMutation(actionOrganisationId);
   const deactivateMutation =
     useDeactivateSuperAdminMemberMutation(actionOrganisationId);
+  const deleteMutation =
+    useDeleteSuperAdminMemberMutation(actionOrganisationId);
+  const drawerDeleteMutation = useDeleteSuperAdminMemberMutation(
+    detailUser?.organisationId ?? '',
+  );
+  const drawerReactivateMutation = useReactivateSuperAdminMemberMutation(
+    detailUser?.organisationId ?? '',
+  );
   const reactivateMutation =
     useReactivateSuperAdminMemberMutation(actionOrganisationId);
   const actionMutation =
@@ -92,10 +101,13 @@ export default function TenantUsersPanel() {
       ? roleMutation
       : memberAction?.kind === 'deactivate'
         ? deactivateMutation
-        : reactivateMutation;
+        : memberAction?.kind === 'delete'
+          ? deleteMutation
+          : reactivateMutation;
   const openAction = (action: MemberAction) => {
     roleMutation.reset();
     deactivateMutation.reset();
+    deleteMutation.reset();
     reactivateMutation.reset();
     setMemberAction(action);
   };
@@ -111,7 +123,8 @@ export default function TenantUsersPanel() {
     for (const u of tenantUsers) {
       if (u.organisationId) {
         const name =
-          u.organisation?.name || `Organisation ${u.organisationId.slice(0, 8)}`;
+          u.organisation?.name ||
+          `Organisation ${u.organisationId.slice(0, 8)}`;
         map.set(u.organisationId, name);
       }
     }
@@ -186,7 +199,8 @@ export default function TenantUsersPanel() {
                   openAction({
                     kind: 'role',
                     user,
-                    nextRole: user.role === 'org_admin' ? 'editor' : 'org_admin',
+                    nextRole:
+                      user.role === 'org_admin' ? 'editor' : 'org_admin',
                   })
                 }
               >
@@ -217,7 +231,16 @@ export default function TenantUsersPanel() {
                 ) : (
                   <UserX className="size-4" />
                 )}
-                {user.isActive === false ? 'Restore' : 'Delete'}
+                {user.isActive === false ? 'Reactivate' : 'Deactivate'}
+              </DropdownMenuItem>
+            )}
+            {organisationTo && (
+              <DropdownMenuItem
+                disabled={user.id === currentUser?.id}
+                onClick={() => openAction({ kind: 'delete', user })}
+              >
+                <UserX className="size-4" />
+                Delete
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
@@ -361,8 +384,10 @@ export default function TenantUsersPanel() {
           memberAction?.kind === 'role'
             ? 'Change member role'
             : memberAction?.kind === 'reactivate'
-              ? 'Restore member'
-              : 'Delete member'
+              ? 'Reactivate member'
+              : memberAction?.kind === 'delete'
+                ? 'Delete member'
+                : 'Deactivate member'
         }
         description={
           memberAction
@@ -373,12 +398,20 @@ export default function TenantUsersPanel() {
           memberAction?.kind === 'role'
             ? 'Change role'
             : memberAction?.kind === 'reactivate'
-              ? 'Restore'
-              : 'Delete'
+              ? 'Reactivate'
+              : memberAction?.kind === 'delete'
+                ? 'Delete'
+                : 'Deactivate'
         }
-        tone={memberAction?.kind === 'deactivate' ? 'danger' : 'warning'}
+        tone={
+          memberAction?.kind === 'deactivate' || memberAction?.kind === 'delete'
+            ? 'danger'
+            : 'warning'
+        }
         organisationName={memberAction?.user.email ?? ''}
-        requiresNameConfirm={memberAction?.kind === 'deactivate'}
+        requiresNameConfirm={
+          memberAction?.kind === 'deactivate' || memberAction?.kind === 'delete'
+        }
         minReasonLength={10}
         reasonPlaceholder="Why is this member action needed?"
         isSubmitting={actionMutation.isPending}
@@ -405,6 +438,14 @@ export default function TenantUsersPanel() {
             );
           } else if (memberAction.kind === 'deactivate') {
             deactivateMutation.mutate(
+              {
+                ...payload,
+                dto: { reason, confirmEmail: memberAction.user.email },
+              },
+              { onSuccess },
+            );
+          } else if (memberAction.kind === 'delete') {
+            deleteMutation.mutate(
               {
                 ...payload,
                 dto: { reason, confirmEmail: memberAction.user.email },
@@ -445,6 +486,25 @@ export default function TenantUsersPanel() {
             : null
         }
         isSuperAdmin={true}
+        onDeactivate={async (member, reason) => {
+          if (!member.organisationId) return;
+          await drawerDeleteMutation.mutateAsync({
+            userId: member.id,
+            dto: {
+              reason: reason ?? 'Deleted from user drawer',
+              confirmEmail: member.email,
+            },
+            idempotencyKey: createIdempotencyKey(),
+          });
+          setDetailUser(null);
+        }}
+        onReactivate={async (member) => {
+          await drawerReactivateMutation.mutateAsync({
+            userId: member.id,
+            dto: { reason: 'Reactivated from user drawer' },
+            idempotencyKey: createIdempotencyKey(),
+          });
+        }}
       />
     </div>
   );

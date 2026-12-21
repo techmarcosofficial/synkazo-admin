@@ -1,8 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import SourceSetupDialog from './SourceSetupDialog';
+import { useGuideStore } from '@/features/guide';
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -16,6 +23,8 @@ vi.stubGlobal(
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   mutate: vi.fn(),
+  pathname: '/dashboard',
+  search: '',
 }));
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -23,6 +32,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
   return {
     ...actual,
     useNavigate: () => mocks.navigate,
+    useLocation: () => ({ pathname: mocks.pathname, search: mocks.search }),
   };
 });
 
@@ -76,6 +86,9 @@ vi.mock('@/lib/toast', () => ({
 describe('SourceSetupDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.pathname = '/dashboard';
+    mocks.search = '';
+    useGuideStore.setState({ paused: false });
     mocks.mutate.mockImplementation((_payload, opts) => {
       opts?.onSuccess?.();
     });
@@ -85,7 +98,7 @@ describe('SourceSetupDialog', () => {
     cleanup();
   });
 
-  it('shows green border on pre-connected HubSpot card, selects sync direction on card click, and lands on ?tab=connections on Finish', () => {
+  it('shows green border on pre-connected HubSpot card, selects sync direction on card click, and lands on ?tab=connections on Continue', () => {
     render(
       <TooltipProvider>
         <SourceSetupDialog />
@@ -94,7 +107,9 @@ describe('SourceSetupDialog', () => {
 
     // Helper trigger '?' appears next to the heading instead of an inline description block.
     expect(
-      screen.getByRole('button', { name: 'About choosing your source platform' }),
+      screen.getByRole('button', {
+        name: 'About choosing your source platform',
+      }),
     ).toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="dialog-description"]'),
@@ -117,7 +132,7 @@ describe('SourceSetupDialog', () => {
     const oneWayRadio = document.getElementById('project-sync-mode-one_way');
     expect(oneWayRadio).toHaveAttribute('aria-checked', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(mocks.mutate).toHaveBeenCalledWith(
       {
@@ -129,7 +144,30 @@ describe('SourceSetupDialog', () => {
     expect(mocks.navigate).toHaveBeenCalledWith(
       '/projects/proj-123?tab=connections',
     );
-    // Dialog closes immediately after one Finish click without needing a second press.
+    // Dialog closes immediately after one Continue click without needing a second press.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('waits for the billing tour to release the guide pause', () => {
+    useGuideStore.setState({ paused: true });
+    render(
+      <TooltipProvider>
+        <SourceSetupDialog />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    act(() => useGuideStore.getState().setPaused(false));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('stays hidden on the first checkout return before the tour pause effect runs', () => {
+    mocks.pathname = '/organization/billing/overview';
+    mocks.search = '?checkout=success&first_checkout=true';
+    render(
+      <TooltipProvider>
+        <SourceSetupDialog />
+      </TooltipProvider>,
+    );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

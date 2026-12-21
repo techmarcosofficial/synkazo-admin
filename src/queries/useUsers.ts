@@ -73,7 +73,7 @@ export function useUpdateMeMutation() {
 
 export function useChangePasswordMutation() {
   return useMutation({
-    mutationFn: (payload: { currentPassword: string; newPassword: string }) =>
+    mutationFn: (payload: { currentPassword?: string; newPassword: string }) =>
       authApi.changePassword(payload),
   });
 }
@@ -106,9 +106,13 @@ export function useDeactivateMeMutation() {
 export function useDeleteUserMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => usersApi.deleteUser(id),
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
+      usersApi.deleteUser(id, reason),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.superAdmin.trash.all,
+      });
     },
   });
 }

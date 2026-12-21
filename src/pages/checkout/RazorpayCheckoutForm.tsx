@@ -26,7 +26,7 @@ import {
   useRefreshPlanMutation,
   useUpgradeMutation,
 } from '@/queries/useBilling';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/queries/queryKeys';
 import type { ApiPlan, ApiPrice, RazorpayCheckoutResponse } from '@/types';
 
@@ -87,6 +87,7 @@ export function RazorpayCheckoutForm({
   onCouponRejected?: () => void;
 }) {
   const refreshPlan = useRefreshPlanMutation();
+  const queryClient = useQueryClient();
   const [cardName, setCardName] = useState('');
   const [cardNumber, setCardNumber] = useState('');
   const [expiry, setExpiry] = useState('');
@@ -123,7 +124,13 @@ export function RazorpayCheckoutForm({
   const brand = detectBrand(digitsOnly(cardNumber));
 
   const finish = async (response: RazorpayCheckoutResponse) => {
-    await billingApi.razorpayVerify(response);
+    await billingApi.razorpayVerify(
+      response,
+      phoneValid(contact) ? digitsOnly(contact) : undefined,
+    );
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.billing.paymentMethods,
+    });
     const confirmed = await refreshPlan.mutateAsync();
     if (
       confirmed.paymentHoldActive ||
@@ -151,8 +158,7 @@ export function RazorpayCheckoutForm({
   };
 
   const requiresHostedCheckout =
-    !!session.data &&
-    (session.data.trialDays > 0 || session.data.amount <= 0);
+    !!session.data && (session.data.trialDays > 0 || session.data.amount <= 0);
 
   const pay = async () => {
     if (!session.data) {
@@ -213,7 +219,13 @@ export function RazorpayCheckoutForm({
           subscription_id: session.data.subscriptionId,
           name: 'Synkazo',
           description: session.data.description,
-          prefill: { name: session.data.name, email: session.data.email },
+          prefill: {
+            name: session.data.name,
+            email: session.data.email,
+            contact: phoneValid(contact)
+              ? digitsOnly(contact)
+              : session.data.contact,
+          },
         },
         (message) => showToast.error(message),
       );
@@ -294,7 +306,10 @@ export function RazorpayCheckoutForm({
         <Label required>Billing details</Label>
         <div className="border-border bg-card text-card-foreground relative isolate space-y-4 rounded-2xl border p-5 shadow-2xs">
           <div className="space-y-2">
-            <Label htmlFor="rzp-name" className="text-muted-foreground text-xs font-medium">
+            <Label
+              htmlFor="rzp-name"
+              className="text-muted-foreground text-xs font-medium"
+            >
               Cardholder name
             </Label>
             <Input

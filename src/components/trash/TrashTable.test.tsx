@@ -67,10 +67,25 @@ describe('TrashTable', () => {
 
   it('renders an error state with retry', () => {
     const onRetry = vi.fn();
-    render(
-      <TrashTable {...baseProps} items={[]} isError onRetry={onRetry} />,
-    );
+    render(<TrashTable {...baseProps} items={[]} isError onRetry={onRetry} />);
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('renders a deleted user with email and organisation', () => {
+    const user: TrashItem = {
+      ...item,
+      id: 'user-1',
+      type: 'user',
+      name: 'Ada Lovelace',
+      email: 'ada@example.test',
+    };
+    const onRestore = vi.fn();
+    render(<TrashTable {...baseProps} items={[user]} onRestore={onRestore} />);
+    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
+    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
+    expect(screen.getByText('Acme')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /restore/i }));
+    expect(onRestore).toHaveBeenCalledWith(user);
   });
 });

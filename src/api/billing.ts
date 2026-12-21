@@ -90,12 +90,14 @@ export const billingApi = {
 
   razorpayVerify: (
     res: RazorpayCheckoutResponse,
+    contact?: string,
   ): Promise<{ status: string }> =>
     apiClient
       .post('/billing/razorpay/verify', {
         razorpayPaymentId: res.razorpay_payment_id,
         razorpaySubscriptionId: res.razorpay_subscription_id,
         razorpaySignature: res.razorpay_signature,
+        contact,
       })
       .then(d),
 
@@ -104,6 +106,7 @@ export const billingApi = {
     keyId: string;
     name: string;
     email: string;
+    contact?: string;
   }> => apiClient.post('/billing/razorpay/card-change').then(d),
 
   razorpayCardChangeVerify: (
