@@ -1637,6 +1637,29 @@ export function useDeactivateSuperAdminMemberMutation(organisationId: string) {
   });
 }
 
+export function useDeleteSuperAdminMemberMutation(organisationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      userId: string;
+      dto: SuperAdminDeactivateMemberDto;
+      idempotencyKey: string;
+    }) =>
+      superAdminMembersApi.deleteMember(
+        organisationId,
+        payload.userId,
+        payload.dto,
+        payload.idempotencyKey,
+      ),
+    onSuccess: () => {
+      invalidateMembers(queryClient, organisationId);
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.superAdmin.trash.all,
+      });
+    },
+  });
+}
+
 export function useReactivateSuperAdminMemberMutation(organisationId: string) {
   const queryClient = useQueryClient();
   return useMutation({

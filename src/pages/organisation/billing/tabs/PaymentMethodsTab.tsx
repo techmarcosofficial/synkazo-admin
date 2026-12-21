@@ -80,7 +80,11 @@ function useRazorpayCardChange() {
           subscription_card_change: true,
           name: 'Synkazo',
           description: 'Update the card for your subscription',
-          prefill: { name: session.name, email: session.email },
+          prefill: {
+            name: session.name,
+            email: session.email,
+            contact: session.contact,
+          },
           theme: getCardChangeTheme(),
         },
         (message) => showToast.error(message),

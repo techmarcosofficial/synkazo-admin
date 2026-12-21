@@ -70,7 +70,7 @@ export default function TrashPage() {
         level="h1"
         visualLevel="page"
         title="Trash"
-        subtitle="Deleted organisations, projects, and jobs across every tenant. Restore them, or permanently delete them. Nothing is removed automatically — items stay here until you delete them."
+        subtitle="Deleted organisations, projects, jobs, and users across every tenant. Restore them, or permanently delete them. Items stay here until you delete them."
       />
 
       <div className="flex flex-wrap items-center gap-3">
@@ -86,12 +86,13 @@ export default function TrashPage() {
             <SelectItem value="organisation">Organisations</SelectItem>
             <SelectItem value="project">Projects</SelectItem>
             <SelectItem value="job">Jobs</SelectItem>
+            <SelectItem value="user">Users</SelectItem>
           </SelectContent>
         </Select>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by name…"
+          placeholder="Search by name or email…"
           className="max-w-xs"
         />
       </div>

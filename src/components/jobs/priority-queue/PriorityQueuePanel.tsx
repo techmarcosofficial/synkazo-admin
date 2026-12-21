@@ -37,6 +37,7 @@ import AssociationQueueCard from './AssociationQueueCard';
 import PrioritySchedulerOverviewCard from './PrioritySchedulerOverviewCard';
 import QueueJobInlineEditor, {
   queueJobValuesToPayload,
+  type QueueComposerGuideState,
   type QueueJobDraft,
   type QueueJobInlineValues,
 } from './QueueJobInlineEditor';
@@ -94,6 +95,12 @@ export default function PriorityQueuePanel({
   const [individualRefreshKey, setIndividualRefreshKey] = useState(0);
   const [editing, setEditing] = useState<QueueJob | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerGuideState, setComposerGuideState] =
+    useState<QueueComposerGuideState>({
+      hasSelectedJob: false,
+      baselineTouched: false,
+      baselineValid: true,
+    });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -429,6 +436,7 @@ export default function PriorityQueuePanel({
                 sourcePlatformId={
                   projectQuery.data?.sourcePlatformId ?? undefined
                 }
+                onGuideStateChange={setComposerGuideState}
               />
             }
           />
@@ -465,7 +473,9 @@ export default function PriorityQueuePanel({
         priority={priority}
         queuedJobs={localJobs.length + stagedJobs.length}
         composerOpen={composerOpen}
+        composerGuide={composerGuideState}
         hasChanges={hasChanges}
+        scheduleEdited={scheduleDraft !== null && queueScheduleValid(schedule)}
       />
       <SchedulerDraftFooter
         dirty={hasChanges}

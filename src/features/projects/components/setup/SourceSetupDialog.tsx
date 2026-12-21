@@ -1,6 +1,6 @@
 import { CheckCircle2, CircleHelp } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { PlatformIcon } from '@/components/platform';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import {
 } from '@/features/projects/components/create';
 import { usePlatforms } from '@/features/projects/hooks';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
+import { useGuideStore } from '@/features/guide';
 import { showToast } from '@/lib/toast';
 import {
   useProjectsQuery,
@@ -36,7 +37,7 @@ import type { ProjectSyncMode } from '@/types/project';
  * they land anywhere in the app with a project that has a HubSpot destination but
  * no source platform yet — i.e. a fresh HubSpot Marketplace install, after pricing
  * / checkout / login. The user MUST pick a source before doing anything else; on
- * Finish the choice is persisted (source is immutable thereafter) and they're
+ * Continue the choice is persisted (source is immutable thereafter) and they're
  * dropped onto that project's Connections tab to enter the source credentials.
  *
  * Mounted once in AppLayout.
@@ -44,7 +45,14 @@ import type { ProjectSyncMode } from '@/types/project';
 export default function SourceSetupDialog() {
   const { hasRole } = useSynkazoAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const canManage = hasRole('org_admin');
+  const guidePaused = useGuideStore((s) => s.paused);
+  const checkoutParams = new URLSearchParams(location.search);
+  const billingTourStarting =
+    location.pathname.startsWith('/organization/billing') &&
+    checkoutParams.get('checkout') === 'success' &&
+    checkoutParams.get('first_checkout') === 'true';
 
   const { data: projects = [] } = useProjectsQuery({ enabled: canManage });
   const { data: platforms = [], isLoading: platformsLoading } = usePlatforms();
@@ -79,7 +87,8 @@ export default function SourceSetupDialog() {
     return [hubspot ?? { platformId: 'hubspot' as const, label: 'HubSpot' }];
   }, [platformOptions]);
 
-  if (!canManage || !pendingProject) return null;
+  if (!canManage || !pendingProject || guidePaused || billingTourStarting)
+    return null;
 
   const handleFinish = () => {
     if (!source || !syncMode) return;
@@ -180,7 +189,7 @@ export default function SourceSetupDialog() {
             onClick={handleFinish}
             disabled={!source || !syncMode || updateProject.isPending}
           >
-            {updateProject.isPending ? 'Saving…' : 'Finish'}
+            {updateProject.isPending ? 'Saving…' : 'Continue'}
           </Button>
         </div>
       </DialogContent>

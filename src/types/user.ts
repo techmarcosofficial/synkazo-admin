@@ -33,6 +33,7 @@ export interface User {
   status?: 'active' | 'invited' | 'suspended';
   isActive?: boolean;
   isEmailVerified?: boolean;
+  hasPassword?: boolean;
   lastLoginAt?: string | null;
   avatarInitials?: string;
   department?: string;

@@ -89,11 +89,12 @@ export function DeleteOrganisationDialog({
             ) : impact ? (
               <span>
                 {impact.projects} project{impact.projects === 1 ? '' : 's'} and{' '}
-                {impact.jobs} job{impact.jobs === 1 ? '' : 's'} will be moved to
-                trash. All syncing stops immediately.
+                {impact.jobs} job{impact.jobs === 1 ? '' : 's'} and{' '}
+                {impact.users ?? 0} user{impact.users === 1 ? '' : 's'} will be
+                moved to trash. All syncing stops immediately.
               </span>
             ) : (
-              'All projects and jobs will be moved to trash and syncing stops.'
+              'All projects, jobs, and members will be moved to trash and syncing stops.'
             )}
           </AlertDescription>
         </Alert>

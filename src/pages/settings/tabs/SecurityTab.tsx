@@ -31,7 +31,8 @@ const errorMessage = (err: unknown, fallback: string) =>
  * Password and account-lifecycle sections composed into Profile & Account.
  */
 export default function SecurityTab() {
-  const { currentUser, logout } = useSynkazoAuth();
+  const { currentUser, logout, refreshUser } = useSynkazoAuth();
+  const hasPassword = currentUser?.hasPassword !== false;
   const changePasswordMutation = useChangePasswordMutation();
   const deactivateMeMutation = useDeactivateMeMutation();
   const { confirm } = useConfirmDialog();
@@ -39,7 +40,7 @@ export default function SecurityTab() {
   const [pwForm, setPwForm] = useState({ current: '', newPw: '', confirm: '' });
 
   const handleChangePassword = async () => {
-    if (!pwForm.current) {
+    if (hasPassword && !pwForm.current) {
       showToast.error('Enter your current password');
       return;
     }
@@ -54,10 +55,11 @@ export default function SecurityTab() {
     }
     try {
       await changePasswordMutation.mutateAsync({
-        currentPassword: pwForm.current,
+        ...(hasPassword ? { currentPassword: pwForm.current } : {}),
         newPassword: pwForm.newPw,
       });
-      showToast.success('Password changed.');
+      await refreshUser();
+      showToast.success(hasPassword ? 'Password changed.' : 'Password set.');
       setPwForm({ current: '', newPw: '', confirm: '' });
     } catch (err) {
       showToast.error(errorMessage(err, 'Failed to change password'));
@@ -92,31 +94,40 @@ export default function SecurityTab() {
             Security
           </CardTitle>
           <CardDescription>
-            Protect your account with a strong, unique password.
+            {hasPassword
+              ? 'Protect your account with a strong, unique password.'
+              : 'Set a password to also sign in with your email address.'}
           </CardDescription>
-          <Badge size="md" className="bg-success/10 text-success mt-2 gap-1.5">
-            <ShieldCheck className="size-3.5" /> Account protected
-          </Badge>
+          {hasPassword && (
+            <Badge
+              size="md"
+              className="bg-success/10 text-success mt-2 gap-1.5"
+            >
+              <ShieldCheck className="size-3.5" /> Account protected
+            </Badge>
+          )}
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="current-pw" required>
-                Current Password
-              </FieldLabel>
-              <PasswordInput
-                id="current-pw"
-                value={pwForm.current}
-                onChange={(e) =>
-                  setPwForm((f) => ({ ...f, current: e.target.value }))
-                }
-                placeholder="••••••••"
-                autoComplete="current-password"
-              />
-            </Field>
+            {hasPassword && (
+              <Field>
+                <FieldLabel htmlFor="current-pw" required>
+                  Current Password
+                </FieldLabel>
+                <PasswordInput
+                  id="current-pw"
+                  value={pwForm.current}
+                  onChange={(e) =>
+                    setPwForm((f) => ({ ...f, current: e.target.value }))
+                  }
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                />
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="new-pw" required>
-                New Password
+                {hasPassword ? 'New Password' : 'Password'}
               </FieldLabel>
               <PasswordInput
                 id="new-pw"
@@ -131,7 +142,7 @@ export default function SecurityTab() {
             </Field>
             <Field>
               <FieldLabel htmlFor="confirm-pw" required>
-                Confirm New Password
+                {hasPassword ? 'Confirm New Password' : 'Confirm Password'}
               </FieldLabel>
               <PasswordInput
                 id="confirm-pw"
@@ -148,7 +159,7 @@ export default function SecurityTab() {
               onClick={handleChangePassword}
               loading={changePasswordMutation.isPending}
             >
-              Change Password
+              {hasPassword ? 'Change Password' : 'Set Password'}
             </Button>
           </FieldGroup>
         </CardContent>
