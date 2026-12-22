@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -59,8 +60,8 @@ vi.mock('@/queries/useUsers', () => ({
 vi.mock('@/queries/useProjects', () => ({
   useProjectsQuery: () => ({
     data: [
-      { id: 'proj-1', name: 'Project Alpha' },
-      { id: 'proj-2', name: 'Project Beta' },
+      { id: 'proj-1', name: 'Project Alpha', organisationId: 'org-456' },
+      { id: 'proj-2', name: 'Project Beta', organisationId: 'org-456' },
     ],
     isLoading: false,
   }),
@@ -118,6 +119,7 @@ function renderDrawer(
 
 describe('MemberDetailDrawer', () => {
   beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
     authState.currentUser.id = 'current-admin-id';
     authState.currentUser.role = 'super_admin';
     authState.currentUser.organisationId = 'org-456';
@@ -294,7 +296,7 @@ describe('MemberDetailDrawer', () => {
     expect(screen.getByText('Run Jobs')).toBeInTheDocument();
   });
 
-  it('requires an email confirmation and deletes through the user endpoint', async () => {
+  it('requires an email confirmation in a delete modal and deletes through the user endpoint for super admin', async () => {
     renderDrawer();
 
     const deleteBtn = screen.getByRole('button', { name: /Delete/i });
@@ -302,32 +304,52 @@ describe('MemberDetailDrawer', () => {
 
     await userEvent.click(deleteBtn);
 
-    // Shows inline confirmation banner with reason field
-    expect(screen.getByText(/Delete John Doe\?/i)).toBeInTheDocument();
-    const reasonInput = screen.getByPlaceholderText(/Employee offboarding/i);
-    expect(reasonInput).toBeInTheDocument();
-
-    await userEvent.type(reasonInput, 'Contract ended');
+    // Keeps Account Status row intact and opens the standard Super Admin Delete member modal
+    expect(screen.getByText('Active Member')).toBeInTheDocument();
+    const deleteDialog = screen.getByRole('dialog', {
+      name: /Delete member/i,
+    });
+    expect(
+      within(deleteDialog).getByText(
+        /Removes john.doe@example.com from the organisation\./i,
+      ),
+    ).toBeInTheDocument();
     await userEvent.type(
-      screen.getByRole('textbox', {
+      within(deleteDialog).getByRole('textbox', {
         name: /Type john.doe@example.com to confirm/i,
       }),
       'john.doe@example.com',
     );
-
-    expect(
-      screen.getByRole('button', { name: /Confirm Delete/i }),
-    ).toBeInTheDocument();
-
-    // Confirm inline deletion
-    await userEvent.click(
-      screen.getByRole('button', { name: /Confirm Delete/i }),
+    const reasonInput = within(deleteDialog).getByPlaceholderText(
+      /Why is this member being deleted\?/i,
     );
+    await userEvent.type(reasonInput, 'Contract ended');
 
-    expect(mockDeleteMutateAsync).toHaveBeenCalledWith({
-      id: 'user-123',
-      reason: 'Contract ended',
+    const confirmBtn = within(deleteDialog).getByRole('button', {
+      name: /^Delete$/i,
     });
+    expect(confirmBtn).toBeEnabled();
+
+    await userEvent.click(confirmBtn);
+
+    await waitFor(() =>
+      expect(mockDeleteMutateAsync).toHaveBeenCalledWith({
+        id: 'user-123',
+        reason: 'Contract ended',
+      }),
+    );
+  });
+
+  it('keeps inline delete confirmation for org admin', async () => {
+    authState.currentUser.role = 'org_admin';
+    renderDrawer({ isSuperAdmin: false });
+
+    await userEvent.click(screen.getByRole('button', { name: /Delete/i }));
+
+    expect(screen.getByText(/Delete John Doe\?/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: /Delete John Doe\?/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('supports sending password reset email', async () => {
@@ -345,8 +367,100 @@ describe('MemberDetailDrawer', () => {
     });
   });
 
-  it('supports setting password manually with validation', async () => {
-    renderDrawer();
+  it('hides manual password, change email, and verbose copy in super admin Profile & Details while placing Transfer ownership in Account Status', async () => {
+    const onTransferOwnership = vi.fn();
+    renderDrawer({
+      member: { ...mockMember, role: 'org_admin', isOwner: true },
+      onTransferOwnership,
+    });
+
+    expect(
+      screen.queryByRole('button', { name: /Change email/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Select Change email to edit this member/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Set password manually/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Send a secure password reset link to/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Has active access to assigned projects/i),
+    ).not.toBeInTheDocument();
+
+    const transferBtn = screen.getByRole('button', {
+      name: /Transfer ownership/i,
+    });
+    expect(transferBtn).toBeInTheDocument();
+    await userEvent.click(transferBtn);
+    expect(onTransferOwnership).toHaveBeenCalledOnce();
+  });
+
+  it('supports Manage Connections, Select all projects, and clean capability labels for super admin', async () => {
+    const onOpenChange = vi.fn();
+    renderDrawer({ onOpenChange });
+
+    await userEvent.click(
+      screen.getByRole('tab', { name: /Role & Permissions/i }),
+    );
+
+    expect(
+      screen.queryByText(/Only the selected projects will be accessible/i),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('project.view')).not.toBeInTheDocument();
+    expect(screen.queryByText('connection.manage')).not.toBeInTheDocument();
+
+    const manageConnections = screen.getByLabelText('Manage Connections');
+    expect(manageConnections).not.toBeChecked();
+    await userEvent.click(manageConnections);
+    expect(manageConnections).toBeChecked();
+
+    await userEvent.click(
+      screen.getByRole('combobox'),
+    );
+    const selectAllOption = await screen.findByText('Select all projects');
+    await userEvent.click(selectAllOption);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledOnce());
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(mockMutateAsync.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({
+        permissions: expect.arrayContaining(['connection.manage']),
+        projectAccess: [
+          { projectId: 'proj-1', permissions: ['read', 'write'] },
+          { projectId: 'proj-2', permissions: ['read', 'write'] },
+        ],
+      }),
+    );
+  });
+
+  it('keeps org admin Role & Permissions copy and raw keys unchanged', async () => {
+    authState.currentUser.role = 'org_admin';
+    renderDrawer({ isSuperAdmin: false });
+
+    await userEvent.click(
+      screen.getByRole('tab', { name: /Role & Permissions/i }),
+    );
+
+    expect(
+      screen.getByText(/Only the selected projects will be accessible/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('project.view')).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Manage Connections'),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('combobox'));
+    expect(screen.queryByText('Select all projects')).not.toBeInTheDocument();
+  });
+
+  it('supports setting password manually with validation for org admin', async () => {
+    authState.currentUser.role = 'org_admin';
+    renderDrawer({ isSuperAdmin: false });
 
     const setManualBtn = screen.getByRole('button', {
       name: /Set password manually/i,

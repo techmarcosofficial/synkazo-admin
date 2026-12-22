@@ -1,6 +1,11 @@
 import {
+  Activity,
   Archive,
-  CalendarClock,
+  BriefcaseBusiness,
+  Building2,
+  Clock3,
+  Database,
+  ExternalLink,
   Layers3,
   Link2,
   Settings2,
@@ -13,8 +18,11 @@ import LifecycleConfirmDialog from './lifecycle/LifecycleConfirmDialog';
 
 import type { ProjectArchiveImpact } from '@/api/projects';
 import { superAdminOperationsApi } from '@/api/superAdminOperations';
+import { PlatformIcon } from '@/components/platform';
+import HeadingPair from '@/components/shared/HeadingPair';
 import StatusBadge from '@/components/shared/StatusBadge';
-import { Badge } from '@/components/ui/badge';
+import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
+import { Badge, BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -46,38 +54,43 @@ const Migration = lazy(() =>
     default: module.OrganisationProjectMigrationPanel,
   })),
 );
-const Scheduler = lazy(() => import('./OrganisationProjectScheduler'));
+const ProjectActivity = lazy(
+  () => import('./projects/OrganisationProjectActivitySection'),
+);
 
-type Section = 'general' | 'schedule' | 'associations' | 'environments';
+type Section = 'general' | 'associations' | 'environments' | 'activity';
 const SECTIONS: {
   id: Section;
   label: string;
   description: string;
   icon: typeof Settings2;
+  group?: 'activity';
 }[] = [
   {
     id: 'general',
     label: 'General',
-    description: 'Project identity and support operations.',
+    description: 'Project identity, fixed integration context, and support controls.',
     icon: Settings2,
-  },
-  {
-    id: 'schedule',
-    label: 'Bulk Scheduler',
-    description: 'Manage schedules of all sync flows.',
-    icon: CalendarClock,
   },
   {
     id: 'associations',
     label: 'Associations',
-    description: 'Rules and pending relationships between synced records.',
+    description: 'Create and monitor relationships between synced records.',
     icon: Link2,
   },
   {
     id: 'environments',
     label: 'Environments',
-    description: 'Compare and transfer configuration between environments.',
+    description: 'Choose where syncs run and transfer configuration safely.',
     icon: Layers3,
+  },
+  {
+    id: 'activity',
+    label: 'Sync Activity',
+    description:
+      'Complete history of sync executions, record outcomes, and timings across this project.',
+    icon: Activity,
+    group: 'activity',
   },
 ];
 
@@ -86,9 +99,9 @@ function getActiveSection(params: URLSearchParams): Section {
   if (!requested) return 'general';
   const first = requested.split(',')[0];
   if (
-    first === 'schedule' ||
     first === 'associations' ||
     first === 'environments' ||
+    first === 'activity' ||
     first === 'general'
   ) {
     return first;
@@ -98,6 +111,8 @@ function getActiveSection(params: URLSearchParams): Section {
 
 function GeneralSettings({
   organisationId,
+  organisationName,
+  environmentsHref,
   project,
   jobs = [],
   onHold,
@@ -105,6 +120,8 @@ function GeneralSettings({
   operationPending,
 }: {
   organisationId: string;
+  organisationName: string;
+  environmentsHref: string;
   project: SuperAdminProjectDetail;
   jobs?: SuperAdminJobListItem[];
   onHold: () => void;
@@ -202,227 +219,337 @@ function GeneralSettings({
   };
 
   return (
-    <div className="space-y-4">
-      <Card className="gap-0 py-0">
-        <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 py-3">
-          <div>
+    <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-12">
+      <div className="min-w-0 xl:col-span-7">
+        <Card className="h-full gap-0 border py-0">
+          <CardHeader className="gap-0 px-4 py-3">
             <CardTitle>Project information</CardTitle>
-            <p className="text-muted-foreground mt-1 text-xs">
-              Update the display name and description for this project.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {project.syncMode && (
-              <StatusBadge status={project.syncMode} size="sm" />
-            )}
-            {project.activeEnvironment && (
-              <StatusBadge
-                status={project.activeEnvironment}
-                label={
-                  project.activeEnvironment === 'sandbox'
-                    ? 'Sandbox'
-                    : 'Production'
-                }
-                title={
-                  project.activeEnvironment === 'sandbox'
-                    ? 'Operating in Sandbox — Live customer data is not affected'
-                    : 'Production Sync active'
-                }
-                size="sm"
-              />
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="px-4 pb-4">
-          <form onSubmit={save} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="sa-project-name">Project name</Label>
-              <Input
-                id="sa-project-name"
-                value={name}
-                maxLength={100}
-                onChange={(event) => setName(event.target.value)}
-              />
-              {!validName && (
-                <p className="text-destructive text-xs" role="alert">
-                  Project name must be between 2 and 100 characters.
+          </CardHeader>
+          <CardContent className="space-y-4 px-4 pb-4">
+            <form onSubmit={save} className="space-y-4">
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sa-project-name">
+                    Project Name <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="sa-project-name"
+                    value={name}
+                    maxLength={100}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                  {!validName && (
+                    <p className="text-destructive text-xs" role="alert">
+                      Project name must be between 2 and 100 characters.
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sa-project-description">Description</Label>
+                  <Textarea
+                    id="sa-project-description"
+                    rows={2}
+                    placeholder="Optional notes about this integration."
+                    value={description}
+                    maxLength={500}
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </div>
+              </div>
+              {update.isError && (
+                <p role="alert" className="text-destructive text-sm">
+                  The project could not be saved. Check its details and try
+                  again.
                 </p>
               )}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="sa-project-description">Description</Label>
-              <Textarea
-                id="sa-project-description"
-                rows={2}
-                value={description}
-                maxLength={500}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </div>
-            {update.isError && (
-              <p role="alert" className="text-destructive text-sm">
-                The project could not be saved. Check its details and try again.
-              </p>
-            )}
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                type="submit"
-                disabled={
-                  !changed ||
-                  !validName ||
-                  !validDescription ||
-                  update.isPending
-                }
-              >
-                {update.isPending ? 'Saving…' : 'Save changes'}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>Support operations</CardTitle>
-              <CardDescription>
-                Hold active flows or resume flows held by a platform operator.
-                Customer-paused flows remain paused.
-              </CardDescription>
-            </div>
-
-            {/* Status indicator badge */}
-            {heldCount > 0 ? (
-              <Badge
-                variant="secondary"
-                className="bg-warning/15 text-warning dark:bg-warning/20 border-warning/30 font-semibold text-xs px-2.5 py-1 gap-1.5"
-              >
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-warning"
-                  aria-hidden="true"
-                />
-                {heldCount} {heldCount === 1 ? 'Flow' : 'Flows'} Held by Admin
-              </Badge>
-            ) : activeCount > 0 ? (
-              <Badge
-                variant="secondary"
-                className="bg-success/15 text-success dark:bg-success/20 border-success/30 font-semibold text-xs px-2.5 py-1 gap-1.5"
-              >
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-success"
-                  aria-hidden="true"
-                />
-                All Flows Active
-              </Badge>
-            ) : (
-              <Badge
-                variant="secondary"
-                className="bg-muted text-muted-foreground font-medium text-xs px-2.5 py-1 gap-1.5"
-              >
-                <span
-                  className="size-1.5 shrink-0 rounded-full bg-muted-foreground"
-                  aria-hidden="true"
-                />
-                {jobs.length === 0 ? 'No Flows Configured' : 'All Flows Paused'}
-              </Badge>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onHold}
-              disabled={operationPending || activeCount === 0}
-            >
-              Hold active flows
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onResume}
-              disabled={operationPending || heldCount === 0}
-            >
-              Resume held flows
-            </Button>
-          </div>
-
-          <p className="text-muted-foreground text-xs">
-            {heldCount > 0
-              ? `${heldCount} of ${jobs.length} flow${jobs.length === 1 ? '' : 's'} suspended by platform hold. ${activeCount} active${pausedCount > 0 ? `, ${pausedCount} customer-paused` : ''}.`
-              : activeCount > 0
-                ? `${activeCount} active flow${activeCount === 1 ? '' : 's'} scheduled.${pausedCount > 0 ? ` ${pausedCount} customer-paused.` : ''}`
-                : jobs.length === 0
-                  ? 'No flows currently configured in this project.'
-                  : `All ${jobs.length} flows are currently paused by the customer.`}
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="border-destructive/30 gap-0 py-0">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-4 py-3">
-          <div>
-            <CardTitle className="text-destructive">Archive project</CardTitle>
-            <p className="text-muted-foreground mt-1 text-xs">
-              Review active work and affected records before archiving.
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void reviewArchive()}
-            disabled={archiveLoading}
-          >
-            {archiveLoading
-              ? 'Checking…'
-              : archiveImpact
-                ? 'Refresh impact'
-                : 'Review impact'}
-          </Button>
-        </CardHeader>
-        {(archiveImpact || archiveError) && (
-          <CardContent className="space-y-3 px-4 pb-4 text-sm">
-            {archiveError && (
-              <p role="alert" className="text-destructive">
-                {archiveError}
-              </p>
-            )}
-            {archiveImpact && (
-              <>
-                <p className="text-muted-foreground">
-                  {archiveImpact.affected.jobs} jobs ·{' '}
-                  {archiveImpact.affected.scheduledJobs} scheduled ·{' '}
-                  {archiveImpact.affected.connections} connections ·{' '}
-                  {archiveImpact.affected.runHistory} prior runs
-                </p>
-                <p
-                  className={
-                    archiveImpact.canArchive
-                      ? 'text-muted-foreground'
-                      : 'text-destructive'
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  disabled={
+                    !changed ||
+                    !validName ||
+                    !validDescription ||
+                    update.isPending
                   }
                 >
-                  {archiveImpact.canArchive
-                    ? 'No active work blocks archive. Jobs, schedules, and inbound webhooks will be disabled; configuration and history remain stored.'
-                    : `Archive blocked: ${archiveImpact.blockers.queuedSyncs} queued syncs, ${archiveImpact.blockers.runningSyncs} running syncs, ${archiveImpact.blockers.activePriorityCycles} active priority cycles.`}
-                </p>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={!archiveImpact.canArchive}
-                  onClick={() => setArchiveOpen(true)}
-                >
-                  <Archive className="size-4" aria-hidden /> Archive project
+                  {update.isPending ? 'Saving…' : 'Save changes'}
                 </Button>
-              </>
-            )}
+              </div>
+            </form>
           </CardContent>
-        )}
-      </Card>
+        </Card>
+      </div>
+
+      <div className="min-w-0 xl:col-span-5">
+        <Card className="h-full gap-0 border py-0">
+          <CardHeader className="gap-0 px-4 py-3">
+            <CardTitle>Project context</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 px-4 pb-4">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0 space-y-1">
+                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  Organization
+                </dt>
+                <dd>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Building2
+                      className="text-muted-foreground size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate font-medium">
+                      {organisationName}
+                    </span>
+                  </div>
+                </dd>
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  Sync direction
+                </dt>
+                <dd>
+                  <StatusBadge
+                    status={project.syncMode ?? 'unrestricted'}
+                    size="sm"
+                  />
+                </dd>
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                  Active environment
+                </dt>
+                <dd className="flex flex-wrap items-center justify-between gap-2">
+                  {project.activeEnvironment ? (
+                    <StatusBadge status={project.activeEnvironment} size="sm" />
+                  ) : (
+                    <span className="text-muted-foreground text-sm">
+                      Not activated
+                    </span>
+                  )}
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to={environmentsHref}>
+                      View environments
+                      <ExternalLink aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </dd>
+              </div>
+            </dl>
+
+            <div className="space-y-1.5">
+              <p className="text-sm font-semibold">Integration platforms</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="bg-muted/50 min-w-0 space-y-1.5 rounded-2xl p-2.5">
+                  <p className="text-muted-foreground text-xs">Source</p>
+                  {project.sourcePlatformId ? (
+                    <div className="flex flex-col items-start gap-2">
+                      <PlatformIcon
+                        platformId={project.sourcePlatformId}
+                        variant="avatar"
+                        size="lg"
+                      />
+                      <PlatformIcon
+                        platformId={project.sourcePlatformId}
+                        variant="text"
+                        size="md"
+                        className="text-sm font-medium"
+                      />
+                    </div>
+                  ) : (
+                    <p className="text-sm font-medium">Not selected yet</p>
+                  )}
+                </div>
+                <div className="bg-muted/50 min-w-0 space-y-1.5 rounded-2xl p-2.5">
+                  <p className="text-muted-foreground text-xs">Destination</p>
+                  <div className="flex flex-col items-start gap-2">
+                    <PlatformIcon
+                      platformId={project.destPlatformId}
+                      variant="avatar"
+                      size="lg"
+                    />
+                    <PlatformIcon
+                      platformId={project.destPlatformId}
+                      variant="text"
+                      size="md"
+                      className="text-sm font-medium"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="min-w-0 xl:col-span-12">
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Support operations</CardTitle>
+                <CardDescription>
+                  Hold active flows or resume flows held by a platform operator.
+                  Customer-paused flows remain paused.
+                </CardDescription>
+              </div>
+
+              {heldCount > 0 ? (
+                <StatusBadge
+                  status="held"
+                  tone="warning"
+                  label={`${heldCount} ${heldCount === 1 ? 'Flow' : 'Flows'} Held by Admin`}
+                  size="sm"
+                />
+              ) : activeCount > 0 ? (
+                <StatusBadge
+                  status="active"
+                  tone="success"
+                  label="All Flows Active"
+                  size="sm"
+                />
+              ) : (
+                <Badge variant="secondary" size="sm">
+                  {jobs.length === 0
+                    ? 'No Flows Configured'
+                    : 'All Flows Paused'}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onHold}
+                disabled={operationPending || activeCount === 0}
+              >
+                Hold active flows
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onResume}
+                disabled={operationPending || heldCount === 0}
+              >
+                Resume held flows
+              </Button>
+            </div>
+
+            <p className="text-muted-foreground text-xs">
+              {heldCount > 0
+                ? `${heldCount} of ${jobs.length} flow${jobs.length === 1 ? '' : 's'} suspended by platform hold. ${activeCount} active${pausedCount > 0 ? `, ${pausedCount} customer-paused` : ''}.`
+                : activeCount > 0
+                  ? `${activeCount} active flow${activeCount === 1 ? '' : 's'} scheduled.${pausedCount > 0 ? ` ${pausedCount} customer-paused.` : ''}`
+                  : jobs.length === 0
+                    ? 'No flows currently configured in this project.'
+                    : `All ${jobs.length} flows are currently paused by the customer.`}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="min-w-0 xl:col-span-12">
+        <Card className="border-destructive/30">
+          <CardHeader className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+            <div>
+              <CardTitle className="text-destructive">Archive project</CardTitle>
+              <CardDescription>
+                Review active work and affected records before archiving.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void reviewArchive()}
+                disabled={archiveLoading}
+              >
+                {archiveLoading
+                  ? 'Checking…'
+                  : archiveImpact
+                    ? 'Refresh impact'
+                    : 'Review impact'}
+              </Button>
+            </div>
+          </CardHeader>
+          {(archiveImpact || archiveError) && (
+            <CardContent className="space-y-4 text-sm">
+              {archiveError && (
+                <p role="alert" className="text-destructive">
+                  {archiveError}
+                </p>
+              )}
+              {archiveImpact && (
+                <>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className="bg-muted/50 rounded-2xl px-3 py-2.5">
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <BriefcaseBusiness className="size-3.5" /> Jobs
+                      </div>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">
+                        {archiveImpact.affected.jobs}
+                      </p>
+                    </div>
+                    <div className="bg-muted/50 rounded-2xl px-3 py-2.5">
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <Clock3 className="size-3.5" /> Scheduled
+                      </div>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">
+                        {archiveImpact.affected.scheduledJobs}
+                      </p>
+                    </div>
+                    <div className="bg-muted/50 rounded-2xl px-3 py-2.5">
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <Link2 className="size-3.5" /> Connections
+                      </div>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">
+                        {archiveImpact.affected.connections}
+                      </p>
+                    </div>
+                    <div className="bg-muted/50 rounded-2xl px-3 py-2.5">
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <Database className="size-3.5" /> Prior runs
+                      </div>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">
+                        {archiveImpact.affected.runHistory}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-muted-foreground text-xs">
+                    {archiveImpact.affected.jobs} jobs ·{' '}
+                    {archiveImpact.affected.scheduledJobs} scheduled ·{' '}
+                    {archiveImpact.affected.connections} connections ·{' '}
+                    {archiveImpact.affected.runHistory} prior runs
+                  </p>
+                  <p
+                    className={
+                      archiveImpact.canArchive
+                        ? 'text-muted-foreground'
+                        : 'text-destructive'
+                    }
+                  >
+                    {archiveImpact.canArchive
+                      ? 'No active work blocks archive. Jobs, schedules, and inbound webhooks will be disabled; configuration and history remain stored.'
+                      : `Archive blocked: ${archiveImpact.blockers.queuedSyncs} queued syncs, ${archiveImpact.blockers.runningSyncs} running syncs, ${archiveImpact.blockers.activePriorityCycles} active priority cycles.`}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={!archiveImpact.canArchive}
+                    onClick={() => setArchiveOpen(true)}
+                  >
+                    <Archive className="size-4" aria-hidden /> Archive project
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      </div>
 
       <LifecycleConfirmDialog
         open={archiveOpen}
@@ -467,19 +594,7 @@ export default function OrganisationProjectSettings({
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSection = getActiveSection(searchParams);
 
-  const [scheduleVisited, setScheduleVisited] = useState(
-    activeSection === 'schedule',
-  );
-  useEffect(() => {
-    if (activeSection === 'schedule') {
-      setScheduleVisited(true);
-    }
-  }, [activeSection]);
-
   const handleSectionChange = (sectionId: Section) => {
-    if (sectionId === 'schedule') {
-      setScheduleVisited(true);
-    }
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
       next.set('tab', 'settings');
@@ -495,75 +610,102 @@ export default function OrganisationProjectSettings({
     return `?${next.toString()}`;
   };
 
-  const scheduleMounted = activeSection === 'schedule' || scheduleVisited;
+  const activeSectionDef =
+    SECTIONS.find((section) => section.id === activeSection) ?? SECTIONS[0];
+
+  const sectionContent = (
+    <Suspense fallback={<Skeleton className="h-48 w-full" />}>
+      {activeSection === 'general' && (
+        <GeneralSettings
+          organisationId={organisationId}
+          organisationName={organisationName}
+          environmentsHref={sectionHref('environments')}
+          project={project}
+          jobs={jobs}
+          onHold={onHold}
+          onResume={onResume}
+          operationPending={operationPending}
+        />
+      )}
+
+      {activeSection === 'associations' && (
+        <Associations organisationId={organisationId} projectId={project.id} />
+      )}
+
+      {activeSection === 'environments' && (
+        <Migration
+          organisationId={organisationId}
+          projectId={project.id}
+          organisationName={organisationName}
+        />
+      )}
+
+      {activeSection === 'activity' && (
+        <ProjectActivity
+          organisationId={organisationId}
+          project={project}
+          jobs={jobs}
+        />
+      )}
+    </Suspense>
+  );
 
   return (
-    <div
-      className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"
-      role="region"
-      aria-label="Project settings"
-    >
-      <ProjectSettingsNavigation
-        activeId={activeSection}
-        items={SECTIONS.map((section) => ({
-          id: section.id,
-          label: section.label,
-          icon: section.icon,
-        }))}
-        onSelect={(id) => handleSectionChange(id as Section)}
-        renderLink={(item, children) => (
-          <Link
-            to={sectionHref(item.id as Section)}
-            aria-current={item.id === activeSection ? 'page' : undefined}
-          >
-            {children}
-          </Link>
-        )}
-      />
+    <TenantAdminVisualContext.Provider value={true}>
+      <BadgeAppearanceProvider value="default">
+        <div
+          className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"
+          role="region"
+          aria-label="Project settings"
+        >
+          <ProjectSettingsNavigation
+            activeId={activeSection}
+            items={SECTIONS.map((section) => ({
+              id: section.id,
+              label: section.label,
+              icon: section.icon,
+              groupLabel: section.group === 'activity' ? 'Activity' : undefined,
+            }))}
+            onSelect={(id) => handleSectionChange(id as Section)}
+            renderLink={(item, children) => (
+              <Link
+                to={sectionHref(item.id as Section)}
+                aria-current={item.id === activeSection ? 'page' : undefined}
+              >
+                {children}
+              </Link>
+            )}
+          />
 
-      <div className="min-w-0" aria-label="Project settings content">
-        <Suspense fallback={<Skeleton className="h-48 w-full" />}>
-          {activeSection === 'general' && (
-            <GeneralSettings
-              organisationId={organisationId}
-              project={project}
-              jobs={jobs}
-              onHold={onHold}
-              onResume={onResume}
-              operationPending={operationPending}
-            />
-          )}
+          <div className="min-w-0" aria-label="Project settings content">
+            {activeSection === 'associations' ||
+            activeSection === 'environments' ||
+            activeSection === 'activity' ? (
+              <section
+                className="min-w-0"
+                aria-label={`${activeSectionDef.label} settings`}
+              >
+                {sectionContent}
+              </section>
+            ) : (
+              <div
+                className="min-w-0 space-y-4"
+                aria-labelledby="project-settings-section-title"
+              >
+                <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
+                  <HeadingPair
+                    titleId="project-settings-section-title"
+                    title={activeSectionDef.label}
+                    subtitle={activeSectionDef.description}
+                  />
+                </div>
 
-          {scheduleMounted && (
-            <div
-              className={activeSection === 'schedule' ? undefined : 'hidden'}
-            >
-              <Scheduler
-                key={`${organisationId}:${project.id}`}
-                organisationId={organisationId}
-                projectId={project.id}
-                organisationName={organisationName}
-                sourcePlatformId={project.sourcePlatformId}
-              />
-            </div>
-          )}
-
-          {activeSection === 'associations' && (
-            <Associations
-              organisationId={organisationId}
-              projectId={project.id}
-            />
-          )}
-
-          {activeSection === 'environments' && (
-            <Migration
-              organisationId={organisationId}
-              projectId={project.id}
-              organisationName={organisationName}
-            />
-          )}
-        </Suspense>
-      </div>
-    </div>
+                <div>{sectionContent}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </BadgeAppearanceProvider>
+    </TenantAdminVisualContext.Provider>
   );
 }

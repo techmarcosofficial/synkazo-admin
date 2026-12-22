@@ -18,6 +18,7 @@ import SyncFlowMetrics, { syncFlowMetricCellClass } from '../SyncFlowMetrics';
 import SyncFlowPanel from '../SyncFlowPanel';
 
 import EmptyState from '@/components/shared/EmptyState';
+import ErrorState from '@/components/shared/ErrorState';
 import { usePlanUpgradePrompt } from '@/components/shared/PlanGate';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -389,6 +390,7 @@ export default function SyncRulesTab() {
     useProjectDetailContext();
   const priorityQueueQuery = usePriorityQueueQuery(project.id);
   const { hasPermission } = useSynkazoAuth();
+  const canViewJobs = hasPermission('job.view');
   const canCreateJob = hasPermission('job.create');
   const { canAddJob } = useEntitlements();
   const { prompt, dialog: upgradeDialog } = usePlanUpgradePrompt();
@@ -458,7 +460,12 @@ export default function SyncRulesTab() {
           </ActionTooltip>
         }
       >
-        {jobs.length === 0 ? (
+        {!canViewJobs ? (
+          <ErrorState
+            error={{ response: { status: 403 } }}
+            description="You don't have permission to view sync flows. Contact your account admin."
+          />
+        ) : jobs.length === 0 ? (
           <EmptyState
             icon={ArrowLeftRight}
             title="No sync flows configured yet"

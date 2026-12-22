@@ -21,6 +21,7 @@ import {
 
 interface PermanentDeleteTrashDialogProps {
   item: TrashItem | null;
+  emptyCount?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (reason: string) => Promise<void>;
@@ -31,6 +32,7 @@ interface PermanentDeleteTrashDialogProps {
 // by a stray click, plus a reason for the audit trail.
 export function PermanentDeleteTrashDialog({
   item,
+  emptyCount,
   open,
   onOpenChange,
   onConfirm,
@@ -38,13 +40,14 @@ export function PermanentDeleteTrashDialog({
 }: PermanentDeleteTrashDialogProps) {
   const [confirmText, setConfirmText] = useState('');
   const [reason, setReason] = useState('');
+  const isEmptyAll = !item && emptyCount !== undefined;
 
   useEffect(() => {
     if (open) {
       setConfirmText('');
       setReason('');
     }
-  }, [open, item?.id]);
+  }, [open, item?.id, emptyCount]);
 
   const confirmed = isConfirmWordMatched(confirmText);
 
@@ -52,13 +55,19 @@ export function PermanentDeleteTrashDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Permanently delete {item?.name}</DialogTitle>
+          <DialogTitle>
+            {isEmptyAll
+              ? `Empty trash (${emptyCount} item${emptyCount === 1 ? '' : 's'})`
+              : `Permanently delete ${item?.name}`}
+          </DialogTitle>
           <DialogDescription>
-            This cannot be undone. The {item?.type} and its related live data
-            will be erased immediately.
-            {item?.type === 'user' || item?.type === 'organisation'
-              ? ' Related accounts and credentials will be removed; anonymized billing and audit history remains.'
-              : ''}
+            {isEmptyAll
+              ? 'This cannot be undone. Every trashed organisation, project, job, and user across all tenants will be permanently deleted in safe dependency order. Anonymized billing and audit history remains.'
+              : `This cannot be undone. The ${item?.type} and its related live data will be erased immediately.${
+                  item?.type === 'user' || item?.type === 'organisation'
+                    ? ' Related accounts and credentials will be removed; anonymized billing and audit history remains.'
+                    : ''
+                }`}
           </DialogDescription>
         </DialogHeader>
 
@@ -80,7 +89,11 @@ export function PermanentDeleteTrashDialog({
               id="trash-permanent-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Why is this being permanently deleted?"
+              placeholder={
+                isEmptyAll
+                  ? 'Why is trash being emptied?'
+                  : 'Why is this being permanently deleted?'
+              }
             />
           </div>
         </div>
@@ -99,7 +112,7 @@ export function PermanentDeleteTrashDialog({
             onClick={() => onConfirm(reason.trim())}
           >
             {isDeleting ? <Loader2 className="size-4 animate-spin" /> : null}
-            Permanently delete
+            {isEmptyAll ? 'Empty trash' : 'Permanently delete'}
           </Button>
         </DialogFooter>
       </DialogContent>

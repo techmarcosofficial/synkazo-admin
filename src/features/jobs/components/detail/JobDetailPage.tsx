@@ -16,6 +16,7 @@ import StickyDetailHeader from '@/components/shared/StickyDetailHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import {
   useJobDetailCacheHelpers,
   useJobDetailQuery,
@@ -71,6 +72,8 @@ export default function JobDetailPage() {
       : navigationState?.fromLabel ||
         (isFromDashboard ? 'Back to Dashboard' : 'Back to Sync Flows');
 
+  const { hasPermission } = useSynkazoAuth();
+  const canViewJob = hasPermission('job.view');
   const detailQuery = useJobDetailQuery(projectId, jobId);
   const { patchJob } = useJobDetailCacheHelpers(projectId, jobId);
   const loading = detailQuery.isLoading;
@@ -161,11 +164,26 @@ export default function JobDetailPage() {
     );
   }
 
+  if (!canViewJob) {
+    return (
+      <div className="space-y-4">
+        <BackLink label={backLabel} to={backTo} />
+        <ErrorState
+          error={{ response: { status: 403 } }}
+          description="You don't have permission to view this job. Contact your account admin."
+        />
+      </div>
+    );
+  }
+
   if (!job) {
     return (
       <div className="space-y-4">
         <BackLink label={backLabel} to={backTo} />
-        <ErrorState onRetry={() => detailQuery.refetch()} />
+        <ErrorState
+          error={detailQuery.error}
+          onRetry={() => detailQuery.refetch()}
+        />
       </div>
     );
   }

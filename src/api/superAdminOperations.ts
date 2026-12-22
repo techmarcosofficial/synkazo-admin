@@ -7,6 +7,8 @@ import type {
   CrossObjectProperty,
   CrossObjectPropertyOption,
 } from '@/api/jobs';
+import type { RunLogFilters, SyncPageLog } from '@/api/syncLogs';
+import type { PaginatedResponse, SyncLogRecord, SyncRun } from '@/types';
 
 import type {
   SuperAdminPage,
@@ -37,6 +39,7 @@ interface PaginatedEnvelope<T> {
 
 interface RunJobResponse {
   success: boolean;
+  alreadyRunning?: boolean;
   bullJobId?: string;
   message?: string;
 }
@@ -357,13 +360,128 @@ export const superAdminOperationsApi = {
     jobId: string,
     page = 1,
     limit = 20,
+    filters: RunLogFilters = {},
   ): Promise<SuperAdminPage<SuperAdminJobRunListItem>> =>
     apiClient
       .get<PaginatedEnvelope<SuperAdminJobRunListItem>>(
         `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs`,
-        { params: { page, limit } },
+        {
+          params: {
+            page,
+            limit,
+            ...(filters.triggeredBy && { triggeredBy: filters.triggeredBy }),
+            ...(filters.status && { status: filters.status }),
+            ...(filters.since && { since: filters.since }),
+            ...(filters.search && { search: filters.search }),
+          },
+        },
       )
       .then(paginated<SuperAdminJobRunListItem>),
+
+  getJobRunLog: (
+    organisationId: string,
+    projectId: string,
+    jobId: string,
+    runLogId: string,
+  ): Promise<SyncRun> =>
+    apiClient
+      .get<{ data: SyncRun }>(
+        `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs/${runLogId}`,
+      )
+      .then(d),
+
+  listJobRunPages: (
+    organisationId: string,
+    projectId: string,
+    jobId: string,
+    runLogId: string,
+  ): Promise<SyncPageLog[]> =>
+    apiClient
+      .get<{ data: SyncPageLog[] }>(
+        `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs/${runLogId}/pages`,
+      )
+      .then(d),
+
+  listJobRunRecords: (
+    organisationId: string,
+    projectId: string,
+    jobId: string,
+    runLogId: string,
+    params: {
+      page?: number;
+      limit?: number;
+      action?: string;
+      skipReason?: string;
+      failReason?: string;
+      search?: string;
+      pageNumber?: number;
+      unresolvedOnly?: boolean;
+    } = {},
+  ): Promise<PaginatedResponse<SyncLogRecord> & { remainingFailed?: number }> =>
+    apiClient
+      .get<PaginatedResponse<SyncLogRecord> & { remainingFailed?: number }>(
+        `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs/${runLogId}/records`,
+        {
+          params: {
+            page: params.page ?? 1,
+            limit: params.limit ?? 50,
+            ...(params.action && { action: params.action }),
+            ...(params.skipReason && { skipReason: params.skipReason }),
+            ...(params.failReason && { failReason: params.failReason }),
+            ...(params.search && { search: params.search }),
+            ...(params.pageNumber !== undefined && {
+              pageNumber: params.pageNumber,
+            }),
+            ...(params.unresolvedOnly && { unresolvedOnly: true }),
+          },
+        },
+      )
+      .then((r) => r.data),
+
+  retryFailedJobRun: (
+    organisationId: string,
+    projectId: string,
+    jobId: string,
+    runLogId: string,
+  ): Promise<{ bullJobId?: string; failedCount: number }> =>
+    apiClient
+      .post<{ data: { bullJobId?: string; failedCount: number } }>(
+        `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs/${runLogId}/retry-failed`,
+      )
+      .then(d),
+
+  getRetryFailedStatus: (
+    organisationId: string,
+    projectId: string,
+    jobId: string,
+    runLogId: string,
+    bullJobId: string,
+  ): Promise<{
+    state: string;
+    error: string | null;
+    runStatus: string | null;
+    runError: string | null;
+    createdCount: number;
+    updatedCount: number;
+    failedCount: number;
+    remainingFailed: number;
+  }> =>
+    apiClient
+      .get<{
+        data: {
+          state: string;
+          error: string | null;
+          runStatus: string | null;
+          runError: string | null;
+          createdCount: number;
+          updatedCount: number;
+          failedCount: number;
+          remainingFailed: number;
+        };
+      }>(
+        `/super-admin/organisations/${organisationId}/projects/${projectId}/jobs/${jobId}/sync-logs/${runLogId}/retry-failed/${bullJobId}`,
+      )
+      .then(d),
 
   // Manual run. Never carries a bypass boolean — the API derives
   // enforcementMode from the caller's identity. See SA-BIZ-005.

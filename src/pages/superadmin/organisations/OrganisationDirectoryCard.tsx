@@ -2,11 +2,8 @@ import { formatDistanceToNow } from 'date-fns';
 import { ArrowRight, Building2, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import {
-  headingSubtitleStyles,
-  headingTitleStyles,
-} from '@/components/shared/headingStyles';
-import StatusBadge from '@/components/shared/StatusBadge';
+import { headingTitleStyles } from '@/components/shared/headingStyles';
+import StatusBadge, { getStatusTone } from '@/components/shared/StatusBadge';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type {
@@ -38,7 +35,11 @@ export const SUBSCRIPTION_LABELS: Record<SubscriptionStatus | 'all', string> = {
 
 export function OrganisationStatusBadge({ status }: { status: OrgStatus }) {
   return (
-    <StatusBadge status={status} label={ORG_STATUS_LABELS[status]} tone={status === 'pending' ? 'info' : undefined} />
+    <StatusBadge
+      status={status}
+      label={ORG_STATUS_LABELS[status]}
+      tone={status === 'pending' ? 'info' : getStatusTone(status)}
+    />
   );
 }
 
@@ -50,9 +51,15 @@ export function SubscriptionStatusBadge({
   showContext?: boolean;
 }) {
   return (
-    <StatusBadge status={status} label={showContext
-        ? `Billing: ${SUBSCRIPTION_LABELS[status]}`
-        : SUBSCRIPTION_LABELS[status]} />
+    <StatusBadge
+      status={status}
+      tone={getStatusTone(status)}
+      label={
+        showContext
+          ? `Billing: ${SUBSCRIPTION_LABELS[status]}`
+          : SUBSCRIPTION_LABELS[status]
+      }
+    />
   );
 }
 
@@ -63,11 +70,15 @@ export default function OrganisationDirectoryCard({
   organisation: SuperAdminOrganisationListItem;
 }) {
   const to = `/super-admin/organisations/${organisation.id}/overview`;
+  const metrics = [
+    { label: 'Members', value: organisation.memberCount },
+    { label: 'Projects', value: organisation.projectCount },
+  ] as const;
 
   return (
     <Card
       size="sm"
-      className="hover:border-foreground/20 focus-within:border-foreground/20 h-full transition-all duration-200 ease-out focus-within:-translate-y-1 hover:-translate-y-1"
+      className="hover:border-foreground/20 focus-within:border-foreground/20 relative h-full transition-all duration-200 ease-out focus-within:-translate-y-1 hover:-translate-y-1"
     >
       <CardContent className="flex flex-1 flex-col gap-5">
         <div className="flex items-start justify-between gap-3">
@@ -87,20 +98,12 @@ export default function OrganisationDirectoryCard({
           <Link
             to={to}
             className={cn(
-              'hover:text-primary focus-visible:ring-ring block truncate rounded-sm transition-colors outline-none focus-visible:ring-2',
+              'group-hover/card:text-primary focus-visible:after:ring-ring block truncate rounded-sm transition-colors outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2',
               headingTitleStyles.section,
             )}
           >
             {organisation.name}
           </Link>
-          <p
-            className={cn(
-              'text-muted-foreground truncate',
-              headingSubtitleStyles.card,
-            )}
-          >
-            {organisation.slug}
-          </p>
           <p className="text-muted-foreground truncate text-xs">
             Owner: {organisation.owner?.email ?? 'Not assigned'}
           </p>
@@ -109,43 +112,37 @@ export default function OrganisationDirectoryCard({
           </p>
         </div>
 
-        <dl className="bg-secondary/40 border-border/60 mt-auto grid grid-cols-2 gap-3 rounded-2xl border p-3.5">
-          <div>
-            <dt className="text-muted-foreground text-xs font-medium">
-              Members
-            </dt>
-            <dd className="text-foreground mt-1 text-lg font-bold tracking-tight tabular-nums">
-              {organisation.memberCount}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground text-xs font-medium">
-              Projects
-            </dt>
-            <dd className="text-foreground mt-1 text-lg font-bold tracking-tight tabular-nums">
-              {organisation.projectCount}
-            </dd>
-          </div>
+        <dl className="divide-border/60 mt-auto grid grid-cols-2 divide-x">
+          {metrics.map((metric) => (
+            <div key={metric.label} className="space-y-1.5 px-4 first:pl-0">
+              <dt className="text-muted-foreground text-[11px] leading-4 font-semibold tracking-wider uppercase">
+                {metric.label}
+              </dt>
+              <dd className="text-foreground text-2xl leading-7 font-semibold tracking-tight tabular-nums">
+                {metric.value}
+              </dd>
+            </div>
+          ))}
         </dl>
       </CardContent>
 
-      <CardFooter className="justify-between gap-3">
-        <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
-          <Clock className="size-3 shrink-0" aria-hidden />
+      <CardFooter className="border-border/60 justify-between gap-3 border-t">
+        <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+          <Clock className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">
             Created{' '}
             {formatDistanceToNow(new Date(organisation.createdAt), {
               addSuffix: true,
-            })}
+            }).replace('about ', '')}
           </span>
         </span>
-        <Link
-          to={to}
-          className="text-primary focus-visible:ring-ring inline-flex shrink-0 items-center gap-1 rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2"
+        <span
+          aria-hidden="true"
+          className="text-primary inline-flex shrink-0 items-center gap-1 text-sm font-medium group-hover/card:underline"
         >
-          View organisation
-          <ArrowRight className="size-3.5" aria-hidden />
-        </Link>
+          View
+          <ArrowRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
+        </span>
       </CardFooter>
     </Card>
   );

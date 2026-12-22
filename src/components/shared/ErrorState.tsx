@@ -1,27 +1,43 @@
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Lock, RefreshCw } from 'lucide-react';
 
 import EmptyState from '@/components/shared/EmptyState';
+import { getUserFriendlyError, isForbiddenError } from '@/lib/errorMessages';
 
 interface ErrorStateProps {
   title?: string;
   description?: string;
+  error?: unknown;
   onRetry?: () => void;
 }
 
 // Shared "something went wrong" state for failed queries — wraps EmptyState
 // so error UI shares the same shell as the empty-state UI.
 export default function ErrorState({
-  title = 'Something went wrong',
-  description = "We couldn't load this data. Please try again.",
+  title,
+  description,
+  error,
   onRetry,
 }: ErrorStateProps) {
+  const forbidden = isForbiddenError(error);
+  const resolvedTitle =
+    title ?? (forbidden ? 'Permission required' : 'Something went wrong');
+  const resolvedDescription =
+    description ??
+    (forbidden
+      ? getUserFriendlyError(
+          error as Parameters<typeof getUserFriendlyError>[0],
+        )
+      : "We couldn't load this data. Please try again.");
+
   return (
     <EmptyState
-      icon={AlertTriangle}
-      title={title}
-      description={description}
+      icon={forbidden ? Lock : AlertTriangle}
+      title={resolvedTitle}
+      description={resolvedDescription}
       action={
-        onRetry ? { label: 'Retry', icon: RefreshCw, onClick: onRetry } : null
+        onRetry && !forbidden
+          ? { label: 'Retry', icon: RefreshCw, onClick: onRetry }
+          : null
       }
     />
   );

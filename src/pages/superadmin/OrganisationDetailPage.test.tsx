@@ -183,17 +183,17 @@ afterEach(() => {
 });
 
 describe('OrganisationDetailPage', () => {
-  it('keeps overview context in Workspace Pulse and lifecycle actions in dedicated management card', async () => {
+  it('keeps overview context in Workspace Summary and lifecycle actions in dedicated management card', async () => {
     mocks.detail = detailFixture({ description: 'Regional HVAC workspace' });
     renderPage();
 
-    const pulseHeading = await screen.findByRole('heading', {
-      name: 'Workspace Pulse',
+    const summaryHeading = await screen.findByRole('heading', {
+      name: 'Workspace Summary',
     });
-    const pulseCard = pulseHeading.closest('[data-slot="card"]');
-    expect(pulseCard).not.toBeNull();
+    const summaryCard = summaryHeading.closest('[data-slot="card"]');
+    expect(summaryCard).not.toBeNull();
     expect(
-      within(pulseCard as HTMLElement).getByRole('button', {
+      within(summaryCard as HTMLElement).getByRole('button', {
         name: 'Edit metadata',
       }),
     ).toBeInTheDocument();
@@ -220,28 +220,130 @@ describe('OrganisationDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders name, plan, owner, and sync health metrics', async () => {
+  it('renders name, plan, owner email without full name, and sync health metrics', async () => {
     renderPage();
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' }),
     ).toBeInTheDocument();
     expect(screen.getByText('owner@northwind.example')).toBeInTheDocument();
+    expect(screen.queryByText('Owner Name')).not.toBeInTheDocument();
+    expect(screen.queryByText(/northwind · Pro/i)).not.toBeInTheDocument();
     expect(screen.getByText('Active & Scheduled')).toBeInTheDocument();
-    expect(screen.getByText('Sync Engine Health')).toBeInTheDocument();
+    expect(screen.getByText('Sync Health')).toBeInTheDocument();
     expect(screen.getByText('Monthly Record Quota')).toBeInTheDocument();
+
+    const summaryCard = screen
+      .getByRole('heading', { name: 'Workspace Summary' })
+      .closest('[data-slot="card"]') as HTMLElement;
+    expect(
+      within(summaryCard).getByText('active').closest('[data-slot="badge"]'),
+    ).not.toHaveAttribute('data-appearance', 'tinted');
+
+    expect(
+      screen.queryByRole('link', { name: 'All projects' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'View sync history' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Queue Board & Workers' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(summaryCard).getByRole('button', { name: 'Edit metadata' }),
+    );
+    const editDialog = await screen.findByRole('dialog', {
+      name: 'Edit organisation',
+    });
+    expect(within(editDialog).getByLabelText('Name')).toBeInTheDocument();
+    expect(
+      within(editDialog).getByLabelText(/Description/i),
+    ).toBeInTheDocument();
+    expect(
+      within(editDialog).queryByLabelText(/Logo URL/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(editDialog).queryByLabelText(/Default currency/i),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows a suspension banner when the organisation status is suspended', async () => {
+  it('shows a suspension banner, improved status copy, and omits verbose reactivate description when suspended', async () => {
     mocks.detail = detailFixture({ status: 'suspended' });
     renderPage();
 
     expect(
       await screen.findByText('Organisation Suspended'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Tenant logins, API access, and scheduled syncs are paused.',
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    expect(
+      await screen.findByRole('dialog', { name: 'Reactivate organisation' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Clear suspension, unpause sync schedules/i),
+    ).not.toBeInTheDocument();
   });
 
-  it('shows the payment hold banner and its matching management action', async () => {
+  it('validates suspend modal fields on click using RHF + Zod and omits verbose description', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Suspend organisation' }),
+    );
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Suspend organisation',
+    });
+    expect(
+      within(dialog).queryByText(/Reject every tenant token/i),
+    ).not.toBeInTheDocument();
+
+    const submit = within(dialog).getByRole('button', { name: 'Suspend' });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    expect(
+      await within(dialog).findByText(
+        'Please enter Northwind HVAC to confirm.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Reason is required.')).toBeInTheDocument();
+  });
+
+  it('enforces the 10-character minimum reason on payment hold dialogs to match backend DTOs', async () => {
+    renderPage();
+    await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Impose payment hold' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Impose manual payment hold',
+    });
+    expect(within(dialog).getByText('(min 10 characters)')).toBeInTheDocument();
+
+    const submit = within(dialog).getByRole('button', {
+      name: 'Impose payment hold',
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/i), {
+      target: { value: 'vdfvdfv' },
+    });
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(within(dialog).getByLabelText(/Reason/i), {
+      target: { value: 'Overdue invoice hold' },
+    });
+    expect(submit).toBeEnabled();
+  });
+
+  it('shows the payment hold banner and its matching management action with 10-char minimum reason', async () => {
     mocks.detail = detailFixture({
       paymentHoldActive: true,
       paymentHoldSince: '2026-10-10T00:00:00.000Z',
@@ -259,9 +361,10 @@ describe('OrganisationDetailPage', () => {
       name: 'Clear payment hold',
     });
     fireEvent.click(clearHoldAction);
-    expect(
-      await screen.findByRole('dialog', { name: 'Clear payment hold' }),
-    ).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Clear payment hold',
+    });
+    expect(within(dialog).getByText('(min 10 characters)')).toBeInTheDocument();
   });
 
   it('surfaces an "over plan" hint for over-limit resources', async () => {
@@ -288,7 +391,9 @@ describe('OrganisationDetailPage', () => {
     renderPage();
     await screen.findByRole('heading', { level: 1, name: 'Northwind HVAC' });
 
-    const backLink = screen.getByRole('link', { name: 'Organisations' });
+    const backLink = screen.getByRole('link', {
+      name: 'Back to Organisations',
+    });
     expect(backLink).toHaveAttribute('href', '/super-admin/organisations');
   });
 
@@ -296,10 +401,8 @@ describe('OrganisationDetailPage', () => {
     mocks.billingError = true;
     renderPage();
 
-    expect(await screen.findByText('Workspace Pulse')).toBeInTheDocument();
-    expect(
-      await screen.findByText('Sync Engine Health'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Workspace Summary')).toBeInTheDocument();
+    expect(await screen.findByText('Sync Health')).toBeInTheDocument();
   });
 
   it('allows dismissing account warnings for the session', async () => {

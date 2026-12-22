@@ -22,8 +22,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import PageContextAlert from '@/components/shared/PageContextAlert';
-import StatusBadge from '@/components/shared/StatusBadge';
-import { Badge } from '@/components/ui/badge';
+import StatusBadge, { getStatusTone } from '@/components/shared/StatusBadge';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -68,6 +68,20 @@ function formatRelative(value: string | null | undefined): string {
   return Number.isNaN(date.getTime())
     ? 'Date unavailable'
     : formatDistanceToNow(date, { addSuffix: true });
+}
+
+function extractMutationError(error: unknown): string | null {
+  if (!error) return null;
+  const responseMessage = (
+    error as { response?: { data?: { message?: string | string[] } } }
+  )?.response?.data?.message;
+  if (Array.isArray(responseMessage) && responseMessage.length > 0) {
+    return responseMessage[0];
+  }
+  if (typeof responseMessage === 'string' && responseMessage.trim()) {
+    return responseMessage;
+  }
+  return error instanceof Error ? error.message : 'The request failed. Try again.';
 }
 
 export default function OrganisationDetailPage() {
@@ -213,7 +227,8 @@ export default function OrganisationDetailPage() {
   const recordOver = recordLimit !== null && recordsUsed > recordLimit;
 
   return (
-    <div className="flex flex-col gap-4">
+    <BadgeAppearanceProvider value="default">
+      <div className="flex flex-col gap-4">
       {/* ── Metadata Edit Dialog ────────────────────────────────────────── */}
       <EditOrganisationMetadataDialog
         open={editOpen}
@@ -223,11 +238,6 @@ export default function OrganisationDetailPage() {
         initial={{
           name: org.name,
           description: org.description ?? null,
-          logoUrl: org.logoUrl ?? null,
-          defaultCurrency:
-            typeof org.settings?.defaultCurrency === 'string'
-              ? org.settings.defaultCurrency
-              : null,
         }}
         onSubmit={async (dto) => {
           setEditError(null);
@@ -372,10 +382,10 @@ export default function OrganisationDetailPage() {
 
       {/* ── 2. TWO-COLUMN EXECUTIVE COCKPIT (Symmetrical, Equal Height, Zero Custom Dividers) ─── */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
-        {/* Left Column: Workspace Pulse */}
+        {/* Left Column: Workspace Summary */}
         <Card className="flex flex-col h-full">
           <CardHeader>
-            <CardTitle role="heading" aria-level={2}>Workspace Pulse</CardTitle>
+            <CardTitle role="heading" aria-level={2}>Workspace Summary</CardTitle>
             <CardDescription>
               Account identity, subscription &amp; quota limits
             </CardDescription>
@@ -403,19 +413,14 @@ export default function OrganisationDetailPage() {
                 {org.owner ? (
                   <Link
                     to={basePath + '/members'}
-                    className="flex items-baseline justify-between gap-2 hover:underline focus-visible:outline-none"
+                    className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium hover:underline focus-visible:outline-none"
                   >
-                    <span className="font-semibold text-sm truncate">
-                      {org.owner.fullName ?? org.owner.email}
-                      {!org.owner.isActive && (
-                        <span className="text-destructive font-normal ml-1.5 text-xs">
-                          (Inactive)
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-muted-foreground text-xs truncate">
-                      {org.owner.email}
-                    </span>
+                    <span className="truncate">{org.owner.email}</span>
+                    {!org.owner.isActive && (
+                      <span className="text-destructive shrink-0 text-xs font-normal">
+                        (Inactive)
+                      </span>
+                    )}
                   </Link>
                 ) : (
                   <span className="text-muted-foreground text-xs">
@@ -437,6 +442,7 @@ export default function OrganisationDetailPage() {
                 <div className="mt-1">
                   <StatusBadge
                     status={org.plan.subscriptionStatus}
+                    tone={getStatusTone(org.plan.subscriptionStatus)}
                     label={org.plan.subscriptionStatus.replace(/_/g, ' ')}
                     className="capitalize text-xs"
                   />
@@ -519,22 +525,13 @@ export default function OrganisationDetailPage() {
           </CardFooter>
         </Card>
 
-        {/* Right Column: Sync Engine Health Matrix */}
+        {/* Right Column: Sync Health */}
         <Card className="flex flex-col h-full">
           <CardHeader>
-            <CardTitle role="heading" aria-level={2}>Sync Engine Health</CardTitle>
+            <CardTitle role="heading" aria-level={2}>Sync Health</CardTitle>
             <CardDescription>
               Real-time pipeline metrics &amp; scheduling state
             </CardDescription>
-            <CardAction>
-              <Link
-                to={basePath + '/projects'}
-                className="text-primary text-xs font-medium hover:underline inline-flex items-center gap-1"
-              >
-                All projects
-                <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </Link>
-            </CardAction>
           </CardHeader>
 
           <CardContent className="flex-1 space-y-4">
@@ -651,23 +648,6 @@ export default function OrganisationDetailPage() {
               </div>
             </div>
           </CardContent>
-
-          <CardFooter className="flex items-center justify-between text-xs">
-            <Link
-              to="/super-admin/sync-operations"
-              className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-            >
-              Queue Board &amp; Workers
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </Link>
-            <Link
-              to={basePath + '/activity'}
-              className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-            >
-              View sync history
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </CardFooter>
         </Card>
       </div>
 
@@ -690,13 +670,19 @@ export default function OrganisationDetailPage() {
                     Work Execution
                   </span>
                   {syncHealth?.isWorkHeld ? (
-                    <Badge variant="secondary" className="bg-warning/20 text-warning-foreground rounded-full text-[10px] px-2 py-0 border-0">
-                      Work Held ({syncHealth.heldJobs})
-                    </Badge>
+                    <StatusBadge
+                      status="held"
+                      tone="warning"
+                      label={`Work Held (${syncHealth.heldJobs})`}
+                      size="xs"
+                    />
                   ) : (
-                    <Badge variant="secondary" className="bg-success/15 text-success rounded-full text-[10px] px-2 py-0 border-0">
-                      Active
-                    </Badge>
+                    <StatusBadge
+                      status="active"
+                      tone="success"
+                      label="Active"
+                      size="xs"
+                    />
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -753,13 +739,19 @@ export default function OrganisationDetailPage() {
                     Commercial Hold
                   </span>
                   {org.paymentHoldActive ? (
-                    <Badge variant="destructive" className="rounded-full text-[10px] px-2 py-0">
-                      Hold Active
-                    </Badge>
+                    <StatusBadge
+                      status="danger"
+                      tone="danger"
+                      label="Hold Active"
+                      size="xs"
+                    />
                   ) : (
-                    <Badge variant="secondary" className="bg-success/15 text-success rounded-full text-[10px] px-2 py-0 border-0">
-                      Normal
-                    </Badge>
+                    <StatusBadge
+                      status="active"
+                      tone="success"
+                      label="Normal"
+                      size="xs"
+                    />
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -804,15 +796,20 @@ export default function OrganisationDetailPage() {
                   <StatusBadge
                     status={org.status}
                     label={org.status}
-                    tone={org.status === 'pending' ? 'info' : undefined}
-                    className="capitalize text-xs"
+                    tone={
+                      org.status === 'pending'
+                        ? 'info'
+                        : getStatusTone(org.status)
+                    }
+                    size="xs"
+                    className="capitalize"
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {org.status === 'active'
                     ? 'Tenant users can log in, sync, and access APIs.'
                     : org.status === 'suspended'
-                      ? 'All user tokens rejected; background queues paused.'
+                      ? 'Tenant logins, API access, and scheduled syncs are paused.'
                       : 'Soft-deleted and within 30-day recovery window.'}
                 </p>
               </div>
@@ -894,18 +891,18 @@ export default function OrganisationDetailPage() {
         open={openAction === 'suspend'}
         onOpenChange={(o) => (o ? setOpenAction('suspend') : closeDialog())}
         title="Suspend organisation"
-        description="Reject every tenant token, cancel queued Bull runs, pause every scheduled job. Reactivating later does not automatically re-queue lost runs."
         bodyWarning="Active runs finish their current batch and stop with checkpoint preserved. Tenant users cannot sign in until the organisation is reactivated."
         actionLabel="Suspend"
         tone="warning"
         organisationName={org.name}
         requiresNameConfirm
+        validateOnSubmit
         minReasonLength={10}
         reasonPlaceholder="Why is this organisation being suspended?"
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -929,7 +926,6 @@ export default function OrganisationDetailPage() {
         open={openAction === 'reactivate'}
         onOpenChange={(o) => (o ? setOpenAction('reactivate') : closeDialog())}
         title="Reactivate organisation"
-        description="Clear suspension, unpause sync schedules, and permit tenant logins again. Active Bull queues will accept new sync runs immediately."
         actionLabel="Reactivate"
         tone="warning"
         organisationName={org.name}
@@ -938,7 +934,7 @@ export default function OrganisationDetailPage() {
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -968,12 +964,12 @@ export default function OrganisationDetailPage() {
         tone="danger"
         organisationName={org.name}
         requiresNameConfirm
-        minReasonLength={10}
+        minReasonLength={20}
         reasonPlaceholder="Why is this organisation being archived?"
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1006,7 +1002,7 @@ export default function OrganisationDetailPage() {
         isSubmitting={transitionMutation.isPending}
         errorMessage={
           transitionMutation.isError
-            ? (transitionMutation.error as Error)?.message
+            ? extractMutationError(transitionMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1038,7 +1034,7 @@ export default function OrganisationDetailPage() {
         reasonPlaceholder="Why is work being held for this organisation?"
         isSubmitting={holdMutation.isPending}
         errorMessage={
-          holdMutation.isError ? (holdMutation.error as Error)?.message : null
+          holdMutation.isError ? extractMutationError(holdMutation.error) : null
         }
         onSubmit={({ reason }) => {
           holdMutation.mutate(
@@ -1061,20 +1057,25 @@ export default function OrganisationDetailPage() {
 
       <LifecycleConfirmDialog
         open={openAction === 'impose-payment-hold'}
-        onOpenChange={(o) =>
-          o ? setOpenAction('impose-payment-hold') : closeDialog()
-        }
+        onOpenChange={(o) => {
+          if (o) {
+            imposeHoldMutation.reset();
+            setOpenAction('impose-payment-hold');
+          } else {
+            closeDialog();
+          }
+        }}
         title="Impose manual payment hold"
         description="Halt sync scheduler execution due to failed or overdue subscription payments. Tenant logins remain permitted, but automatic syncs pause."
         actionLabel="Impose payment hold"
         tone="warning"
         organisationName={org.name}
-        minReasonLength={5}
+        minReasonLength={10}
         reasonPlaceholder="Why is payment hold being imposed?"
         isSubmitting={imposeHoldMutation.isPending}
         errorMessage={
           imposeHoldMutation.isError
-            ? (imposeHoldMutation.error as Error)?.message
+            ? extractMutationError(imposeHoldMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1096,20 +1097,25 @@ export default function OrganisationDetailPage() {
 
       <LifecycleConfirmDialog
         open={openAction === 'clear-payment-hold'}
-        onOpenChange={(o) =>
-          o ? setOpenAction('clear-payment-hold') : closeDialog()
-        }
+        onOpenChange={(o) => {
+          if (o) {
+            clearHoldMutation.reset();
+            setOpenAction('clear-payment-hold');
+          } else {
+            closeDialog();
+          }
+        }}
         title="Clear payment hold"
         description="Lift the commercial hold. Scheduled sync execution will resume automatically on their next cron tick."
         actionLabel="Clear payment hold"
         tone="warning"
         organisationName={org.name}
-        minReasonLength={5}
+        minReasonLength={10}
         reasonPlaceholder="Reason for lifting payment hold"
         isSubmitting={clearHoldMutation.isPending}
         errorMessage={
           clearHoldMutation.isError
-            ? (clearHoldMutation.error as Error)?.message
+            ? extractMutationError(clearHoldMutation.error)
             : null
         }
         onSubmit={({ reason }) => {
@@ -1128,6 +1134,7 @@ export default function OrganisationDetailPage() {
           );
         }}
       />
-    </div>
+      </div>
+    </BadgeAppearanceProvider>
   );
 }

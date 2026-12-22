@@ -49,7 +49,7 @@ export default function ProjectSummaryCard({
   return (
     <Card
       size="sm"
-      className="hover:border-foreground/20 focus-within:border-foreground/20 relative h-full transition-all duration-200 ease-out focus-within:-translate-y-1 hover:-translate-y-1"
+      className="group/project-card hover:border-foreground/20 focus-within:border-foreground/20 relative h-full transition-all duration-200 ease-out focus-within:-translate-y-1 hover:-translate-y-1"
     >
       <CardContent className="flex flex-1 flex-col gap-5">
         <div className="flex items-start justify-between gap-3">
@@ -71,7 +71,7 @@ export default function ProjectSummaryCard({
               to={to}
               className={cn(
                 // Stretched link: its ::after covers the whole card so any click opens the project.
-                'group-hover/card:text-primary focus-visible:after:ring-ring block truncate rounded-sm transition-colors outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2',
+                'text-foreground group-hover/project-card:text-primary focus-visible:after:ring-ring block truncate rounded-sm transition-colors outline-none after:absolute after:inset-0 after:rounded-[inherit] after:content-[""] focus-visible:after:ring-2',
                 headingTitleStyles.section,
               )}
             >
@@ -118,10 +118,10 @@ export default function ProjectSummaryCard({
         ) : to ? (
           <span
             aria-hidden="true"
-            className="text-primary inline-flex shrink-0 items-center gap-1 text-sm font-medium group-hover/card:underline"
+            className="text-primary inline-flex shrink-0 items-center gap-1 text-sm font-medium group-hover/project-card:underline"
           >
             View project
-            <ArrowRight className="size-3.5 transition-transform group-hover/card:translate-x-0.5" />
+            <ArrowRight className="size-3.5 transition-transform group-hover/project-card:translate-x-0.5" />
           </span>
         ) : null}
       </CardFooter>

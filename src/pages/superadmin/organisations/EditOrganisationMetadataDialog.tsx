@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -25,8 +24,6 @@ import type { SuperAdminUpdateOrganisationDto } from '@/types';
 export interface EditOrganisationMetadataInitial {
   name: string;
   description: string | null;
-  logoUrl: string | null;
-  defaultCurrency: string | null;
 }
 
 interface EditOrganisationMetadataDialogProps {
@@ -36,13 +33,6 @@ interface EditOrganisationMetadataDialogProps {
   isSubmitting: boolean;
   errorMessage?: string | null;
   onSubmit: (dto: SuperAdminUpdateOrganisationDto) => void;
-}
-
-const URL_PATTERN =
-  /^https?:\/\/[^\s]+$/i;
-
-function normaliseCurrency(value: string): string {
-  return value.trim().toUpperCase();
 }
 
 export default function EditOrganisationMetadataDialog({
@@ -55,31 +45,17 @@ export default function EditOrganisationMetadataDialog({
 }: EditOrganisationMetadataDialogProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [logoUrl, setLogoUrl] = useState('');
-  const [defaultCurrency, setDefaultCurrency] = useState('');
 
   useEffect(() => {
     if (open) {
       setName(initial.name);
       setDescription(initial.description ?? '');
-      setLogoUrl(initial.logoUrl ?? '');
-      setDefaultCurrency(initial.defaultCurrency ?? '');
     }
   }, [open, initial]);
 
   const nameValid = name.trim().length > 0 && name.trim().length <= 255;
   const descriptionValid = description.length <= 2000;
-  const logoUrlValid =
-    logoUrl.trim().length === 0 || URL_PATTERN.test(logoUrl.trim());
-  const currencyValid =
-    defaultCurrency.trim().length === 0 ||
-    /^[A-Za-z]{3}$/.test(defaultCurrency.trim());
-  const canSubmit =
-    nameValid &&
-    descriptionValid &&
-    logoUrlValid &&
-    currencyValid &&
-    !isSubmitting;
+  const canSubmit = nameValid && descriptionValid && !isSubmitting;
 
   const submit = () => {
     if (!canSubmit) return;
@@ -91,14 +67,6 @@ export default function EditOrganisationMetadataDialog({
     if (description !== (initial.description ?? '')) {
       dto.description = description;
     }
-    if (logoUrl.trim() !== (initial.logoUrl ?? '')) {
-      dto.logoUrl = logoUrl.trim();
-    }
-    const normalisedCurrency = normaliseCurrency(defaultCurrency);
-    if (normalisedCurrency !== (initial.defaultCurrency ?? '')) {
-      // Merge into settings so we never clobber other keys.
-      dto.settings = { defaultCurrency: normalisedCurrency || null };
-    }
     onSubmit(dto);
   };
 
@@ -107,11 +75,6 @@ export default function EditOrganisationMetadataDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Edit organisation</DialogTitle>
-          <DialogDescription>
-            Update safe organisation metadata. Status changes, plan
-            assignment, and payment holds live under separate actions on
-            this page.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
@@ -144,42 +107,6 @@ export default function EditOrganisationMetadataDialog({
             <div className="text-muted-foreground text-xs">
               {description.length}/2000
             </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="edit-org-logo">
-              Logo URL
-              <span className="text-muted-foreground ml-1 text-xs">
-                (optional)
-              </span>
-            </Label>
-            <Input
-              id="edit-org-logo"
-              value={logoUrl}
-              onChange={(e) => setLogoUrl(e.target.value)}
-              placeholder="https://cdn.example.com/logo.png"
-              aria-invalid={logoUrl.length > 0 && !logoUrlValid}
-            />
-            <span className="text-muted-foreground text-xs">
-              Must start with https:// (or http:// for local testing).
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="edit-org-currency">
-              Default currency
-              <span className="text-muted-foreground ml-1 text-xs">
-                (ISO 4217, e.g. USD, GBP)
-              </span>
-            </Label>
-            <Input
-              id="edit-org-currency"
-              value={defaultCurrency}
-              onChange={(e) => setDefaultCurrency(e.target.value)}
-              maxLength={3}
-              placeholder="USD"
-              aria-invalid={defaultCurrency.length > 0 && !currencyValid}
-            />
           </div>
 
           {errorMessage ? (

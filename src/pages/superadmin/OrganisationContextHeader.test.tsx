@@ -139,7 +139,7 @@ describe('selected organisation context header', () => {
     renderAt('/super-admin/organisations/org-1/projects/proj-1?tab=sync-rules');
     expect(
       screen.getByRole('button', { name: 'Change project status: active' }),
-    ).toHaveClass('border-0', 'bg-success/10', 'text-foreground');
+    ).not.toHaveAttribute('data-badge-control', 'tinted');
     await user.click(
       screen.getByRole('button', { name: 'Change project status: active' }),
     );
@@ -186,13 +186,17 @@ describe('selected organisation context header', () => {
     expect(fixtures.updateProject).not.toHaveBeenCalled();
   });
 
-  it('shows one organisation heading and organisation sections', () => {
+  it('shows one organisation heading and organisation sections without verbose details', () => {
     renderAt('/super-admin/organisations/org-1/overview');
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(
       screen.getByRole('heading', { name: 'Northwind HVAC' }),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/northwind · Pro/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('active').closest('[data-slot="badge"]'),
+    ).not.toHaveAttribute('data-appearance', 'tinted');
     const sections = screen.getByRole('navigation', {
       name: 'Organisation sections',
     });
@@ -201,7 +205,7 @@ describe('selected organisation context header', () => {
     ).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows the organisation hierarchy and switches project tabs through the URL', () => {
+  it('renders project identity header and switches project tabs through the URL', () => {
     renderAt('/super-admin/organisations/org-1/projects/proj-1?tab=sync-rules');
 
     expect(
@@ -212,8 +216,8 @@ describe('selected organisation context header', () => {
       screen.getByRole('heading', { name: 'CRM Sync' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Northwind HVAC' }),
-    ).toHaveAttribute('href', '/super-admin/organisations/org-1/overview');
+      screen.queryByRole('navigation', { name: 'Location' }),
+    ).not.toBeInTheDocument();
     const sections = screen.getByRole('navigation', {
       name: 'Project sections',
     });
@@ -226,13 +230,19 @@ describe('selected organisation context header', () => {
     expect(
       within(sections).getByRole('link', { name: 'Connections' }),
     ).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(
+      within(sections).getByRole('link', { name: 'Scheduler' }),
+    );
+    expect(
+      within(sections).getByRole('link', { name: 'Scheduler' }),
+    ).toHaveAttribute('aria-current', 'page');
     fireEvent.click(within(sections).getByRole('link', { name: 'Settings' }));
     expect(
       within(sections).getByRole('link', { name: 'Settings' }),
     ).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows job hierarchy and the current job tab on a direct link', () => {
+  it('renders job identity header and job tabs on a direct link', () => {
     renderAt(
       '/super-admin/organisations/org-1/projects/proj-1/jobs/job-1?tab=field-mapping',
     );
@@ -247,10 +257,9 @@ describe('selected organisation context header', () => {
     expect(
       screen.getByRole('heading', { name: 'Contacts flow' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CRM Sync' })).toHaveAttribute(
-      'href',
-      '/super-admin/organisations/org-1/projects/proj-1?tab=sync-rules',
-    );
+    expect(
+      screen.queryByRole('navigation', { name: 'Location' }),
+    ).not.toBeInTheDocument();
     const sections = screen.getByRole('navigation', {
       name: 'Sync flow sections',
     });
@@ -258,15 +267,23 @@ describe('selected organisation context header', () => {
       within(sections).getByRole('link', { name: 'Field Mapping' }),
     ).toHaveAttribute('aria-current', 'page');
     expect(
+      within(sections).getByRole('link', { name: 'Run Sync' }),
+    ).toBeInTheDocument();
+    expect(
+      within(sections).queryByRole('link', { name: 'Sync History' }),
+    ).not.toBeInTheDocument();
+    expect(
       within(sections).queryByRole('link', { name: 'Pipeline' }),
     ).not.toBeInTheDocument();
   });
 
-  it('shows sync mode and active environment badges for projects', () => {
+  it('shows default Test environment badge and sync status for projects', () => {
     fixtures.project.syncMode = 'two_way';
     fixtures.project.activeEnvironment = 'sandbox';
     renderAt('/super-admin/organisations/org-1/projects/proj-1?tab=sync-rules');
-    expect(screen.getByText('Two-way')).toBeInTheDocument();
-    expect(screen.getByText('Sandbox')).toBeInTheDocument();
+    const testBadge = screen.getByText('Test').closest('[data-slot="badge"]');
+    expect(testBadge).toBeInTheDocument();
+    expect(testBadge).not.toHaveAttribute('data-appearance', 'tinted');
+    expect(screen.getByText('Not synced yet')).toBeInTheDocument();
   });
 });

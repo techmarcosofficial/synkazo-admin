@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import PageHeader from '@/components/shared/PageHeader';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -23,12 +22,8 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="animate-fade-in-up space-y-6">
-      <PageHeader
-        title="Users"
-        description="Find tenant users and manage platform administrators."
-      />
-      <Tabs value={tab} onValueChange={setTab} className="space-y-5">
+    <div className="animate-fade-in-up space-y-4">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList aria-label="People directory">
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="super-admins">Super Admins</TabsTrigger>

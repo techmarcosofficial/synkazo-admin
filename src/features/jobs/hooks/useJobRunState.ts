@@ -8,6 +8,7 @@ import { notificationsApi } from '@/api/notificationsApi';
 import { syncLogsApi } from '@/api/syncLogs';
 import { sseClient } from '@/lib/sseClient';
 import { mergeSyncProgress } from '@/lib/mergeSyncProgress';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { showToast } from '@/lib/toast';
 import type { Job, SyncProgressEvent } from '@/types';
 
@@ -33,6 +34,8 @@ export function useJobRunState({
   patchJob,
   refetch,
 }: UseJobRunStateInput) {
+  const { hasPermission } = useSynkazoAuth();
+  const canViewLogs = hasPermission('logs.view');
   const [activeRunLog, setActiveRunLog] = useState<Partial<ExtSyncRun> | null>(
     null,
   );
@@ -104,6 +107,10 @@ export function useJobRunState({
   }, []);
 
   const startPollingLatestRun = useCallback(async () => {
+    if (!canViewLogs) {
+      await refetch();
+      return;
+    }
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 600));
@@ -121,7 +128,7 @@ export function useJobRunState({
       }
     }
     await refetch();
-  }, [projectId, jobId, pollActiveRun, refetch]);
+  }, [canViewLogs, projectId, jobId, pollActiveRun, refetch]);
 
   // Shared "a run was just triggered elsewhere" step — used after Run Now /
   // Full Resync trigger the API call, and by LimitSyncModal's onDone (which

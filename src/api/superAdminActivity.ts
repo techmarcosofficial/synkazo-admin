@@ -23,8 +23,10 @@ const paginated = <T>({
 export interface ListActivityParams {
   page?: number;
   limit?: number;
+  search?: string;
   action?: string;
-  severity?: 'INFO' | 'WARNING' | 'ERROR';
+  resource?: string;
+  severity?: 'info' | 'warning' | 'critical';
   userId?: string;
   dateFrom?: string;
   dateTo?: string;

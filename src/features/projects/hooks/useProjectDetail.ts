@@ -77,6 +77,7 @@ export function projectDetailQueryKey(projectId: string) {
 // `enabled` keeps the query dormant until an id is available.
 export function useProjectDetailQuery(projectId: string | null | undefined) {
   const { hasPermission } = useSynkazoAuth();
+  const canViewProject = hasPermission('project.view');
   const canViewJobs = hasPermission('job.view');
   const canViewLogs = hasPermission('logs.view');
   return useQuery({
@@ -116,7 +117,7 @@ export function useProjectDetailQuery(projectId: string | null | undefined) {
         ),
       };
     },
-    enabled: !!projectId,
+    enabled: !!projectId && canViewProject,
   });
 }
 

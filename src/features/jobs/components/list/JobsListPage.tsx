@@ -53,6 +53,7 @@ import {
 } from '@/components/ui/table';
 import { usePagination } from '@/hooks/usePagination';
 import { useSort } from '@/hooks/useSort';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { cn } from '@/lib/utils';
 import { queryKeys } from '@/queries/queryKeys';
 import { useJobsQuery } from '@/queries/useJobs';
@@ -87,6 +88,8 @@ function compareJobs(a: JobWithMeta, b: JobWithMeta, key: SortKey) {
 export default function JobsListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { hasPermission } = useSynkazoAuth();
+  const canViewJobs = hasPermission('job.view');
   const jobsQuery = useJobsQuery();
   const projectsQuery = useProjectsQuery();
 
@@ -109,9 +112,7 @@ export default function JobsListPage() {
   const jobs = jobsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
   const isLoading = jobsQuery.isLoading || projectsQuery.isLoading;
-  const hasNoData =
-    (jobsQuery.isError && jobsQuery.data === undefined) ||
-    (projectsQuery.isError && projectsQuery.data === undefined);
+  const hasNoData = jobsQuery.isError && jobsQuery.data === undefined;
 
   useEffect(() => {
     if (jobs.length === 0) {
@@ -275,11 +276,24 @@ export default function JobsListPage() {
     );
   }
 
+  if (!canViewJobs) {
+    return (
+      <div className="animate-fade-in-up space-y-6">
+        {header}
+        <ErrorState
+          error={{ response: { status: 403 } }}
+          description="You don't have permission to view jobs. Contact your account admin."
+        />
+      </div>
+    );
+  }
+
   if (hasNoData) {
     return (
       <div className="animate-fade-in-up space-y-6">
         {header}
         <ErrorState
+          error={jobsQuery.error}
           onRetry={() => {
             jobsQuery.refetch();
             projectsQuery.refetch();

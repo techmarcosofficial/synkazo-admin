@@ -1,7 +1,7 @@
 import { format, parseISO } from 'date-fns';
 import { useMemo, useState } from 'react';
 
-import type { DashboardMetricsPeriod } from '@/api/dashboard';
+import type { DashboardMetricsPeriod, DashboardSummary } from '@/api/dashboard';
 import AccountContextAlert from '@/components/shared/AccountContextAlert';
 import DateRangePicker from '@/components/shared/DateRangePicker';
 import type { DateRangeValue } from '@/components/shared/DateRangePicker';
@@ -91,7 +91,10 @@ function formatSelectedRange(range: DateRangeValue): string | null {
 }
 
 export default function Dashboard() {
-  const { currentUser, hasRole } = useSynkazoAuth();
+  const { currentUser, hasPermission, hasRole } = useSynkazoAuth();
+  const canViewProjects = hasPermission('project.view');
+  const canViewSummary = hasRole('org_admin') && hasPermission('job.view');
+  const canViewSyncMetrics = hasRole('org_admin') && hasPermission('logs.view');
   const [metricsPeriod, setMetricsPeriod] =
     useState<DashboardMetricsPeriod>('weekly');
   const [customRange, setCustomRange] = useState<DateRangeValue>({});
@@ -137,10 +140,17 @@ export default function Dashboard() {
     connectionsQuery.isLoading ||
     activityQuery.isLoading;
   const isError =
-    summaryQuery.isError ||
+    (canViewSummary && summaryQuery.isError) ||
     jobsQuery.isError ||
+    projectsQuery.isError ||
     connectionsQuery.isError ||
     activityQuery.isError;
+  const pageError =
+    (canViewSummary ? summaryQuery.error : null) ||
+    jobsQuery.error ||
+    projectsQuery.error ||
+    connectionsQuery.error ||
+    activityQuery.error;
 
   const projects = projectsQuery.data ?? [];
   const targetProject = useMemo(() => {
@@ -226,17 +236,35 @@ export default function Dashboard() {
     );
   }
 
-  if (isError || !summaryQuery.data) {
+  if (isError || (canViewSummary && !summaryQuery.data)) {
     return (
       <div className={pageClassName}>
         {header}
-        <ErrorState onRetry={refetchAll} />
+        <ErrorState error={pageError} onRetry={refetchAll} />
       </div>
     );
   }
 
+  const effectiveSummary: DashboardSummary = summaryQuery.data ?? {
+    totalProjects: projects.length,
+    activeProjects: projects.filter((p) => p.status === 'active').length,
+    totalJobs: jobs.length,
+    enabledJobs: jobs.filter((j) => j.isEnabled === true).length,
+    totalConnections: connections.length,
+    connectedConnections: connections.filter((c) => c.status === 'connected')
+      .length,
+    totalRecordsSynced: jobs.reduce(
+      (sum, j) => sum + ((j as { recordsSynced?: number }).recordsSynced ?? 0),
+      0,
+    ),
+    totalErrors: 0,
+    totalRecordsCreated: 0,
+    totalRecordsUpdated: 0,
+    totalRecordsFailed: 0,
+  };
+
   const stats = computeDashboardStats({
-    summary: summaryQuery.data,
+    summary: effectiveSummary,
     projects: projectsQuery.data,
     jobs,
   });
@@ -247,25 +275,35 @@ export default function Dashboard() {
       <AccountContextAlert />
       <DraftResumptionBanner />
 
-      {/* State 1: Zero Projects -> Primary Action Hero Banner & Visual Blueprint */}
-      {projects.length === 0 && (
-        <>
-          <JourneyStorylineBanner
-            nextAction={journey.nextAction}
-            onTriggerModal={(key) => {
-              if (key === 'create_project') {
-                openCreateProjectDialog();
-              }
-            }}
-            stepNumber={1}
-            totalSteps={4}
-          />
-          <ZeroStateIntegrationValueCard className="flex-1" />
-        </>
+      {/* State 1: Zero Projects -> Permission required OR Primary Action Hero Banner */}
+      {!canViewProjects ? (
+        <ErrorState
+          error={{ response: { status: 403 } }}
+          description="You don't have permission to view projects. Contact your account admin."
+        />
+      ) : (
+        projects.length === 0 && (
+          <>
+            <JourneyStorylineBanner
+              nextAction={journey.nextAction}
+              onTriggerModal={(key) => {
+                if (key === 'create_project') {
+                  openCreateProjectDialog();
+                }
+              }}
+              stepNumber={1}
+              totalSteps={4}
+            />
+            <ZeroStateIntegrationValueCard className="flex-1" />
+          </>
+        )
       )}
 
       {/* State 2: Projects exist, but account not graduated -> Show Active Setup Pipeline Tracker & Storyline */}
-      {projects.length > 0 && !journey.isGraduated && targetProject && (
+      {canViewProjects &&
+        projects.length > 0 &&
+        !journey.isGraduated &&
+        targetProject && (
         <>
           <JourneyStorylineBanner
             nextAction={journey.nextAction}
@@ -309,120 +347,126 @@ export default function Dashboard() {
             </div>
           </section>
 
-          <section aria-label="Sync metrics">
-            <Card>
-              <CardHeader
-                visualLevel="section"
-                className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
-              >
-                <div className="space-y-1">
-                  <CardTitle>Sync Metrics</CardTitle>
-                  <CardDescription>
-                    Records synced across your organization · {metricsRangeLabel}
-                  </CardDescription>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Select
-                    value={metricsPeriod === 'custom' ? '' : metricsPeriod}
-                    onValueChange={(value) =>
-                      handlePresetChange(value as DashboardPresetPeriod)
-                    }
-                  >
-                    <SelectTrigger
-                      aria-label="Metrics preset period"
-                      className="w-full sm:w-32"
+          {canViewSyncMetrics && (
+            <section aria-label="Sync metrics">
+              <Card>
+                <CardHeader
+                  visualLevel="section"
+                  className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+                >
+                  <div className="space-y-1">
+                    <CardTitle>Sync Metrics</CardTitle>
+                    <CardDescription>
+                      Records synced across your organization ·{' '}
+                      {metricsRangeLabel}
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select
+                      value={metricsPeriod === 'custom' ? '' : metricsPeriod}
+                      onValueChange={(value) =>
+                        handlePresetChange(value as DashboardPresetPeriod)
+                      }
                     >
-                      <SelectValue placeholder="Preset range" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DASHBOARD_PRESET_PERIODS.map((period) => (
-                        <SelectItem key={period} value={period}>
-                          {period === 'daily'
-                            ? 'Daily'
-                            : period === 'weekly'
-                              ? 'Weekly'
-                              : period === 'monthly'
-                                ? 'Monthly'
-                                : 'Yearly'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <DateRangePicker
-                    value={customRange}
-                    onChange={handleCustomRangeChange}
-                    placeholder="Date range"
-                    closeOnComplete
-                    className={
-                      metricsPeriod === 'custom'
-                        ? 'border-primary bg-primary/5 text-primary w-full sm:w-auto'
-                        : 'w-full sm:w-auto'
-                    }
-                    disabled={[
-                      { after: new Date() },
-                      ...(metricsQuery.data?.retention.availableFrom
-                        ? [
-                            {
-                              before: new Date(
-                                metricsQuery.data.retention.availableFrom,
-                              ),
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </div>
-              </CardHeader>
-              <CardContent>
-                {metricsQuery.data?.retention.limited &&
-                  metricsQuery.data.retention.availableFrom && (
-                    <p className="text-muted-foreground mb-4 text-xs">
-                      Showing available history since{' '}
-                      {new Date(
-                        metricsQuery.data.retention.availableFrom,
-                      ).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                      .
-                    </p>
-                  )}
-                <div className="grid gap-6 lg:grid-cols-2">
-                  {metricsQuery.isLoading || metricsQuery.isPlaceholderData ? (
-                    <>
-                      {[0, 1].map((item) => (
-                        <Card key={item} size="sm" className="border">
-                          <CardHeader className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                            <div className="space-y-2">
-                              <Skeleton className="h-5 w-48 max-w-full" />
-                              <Skeleton className="h-4 w-64 max-w-full" />
-                            </div>
-                            <div className="space-y-2 sm:text-right">
-                              <Skeleton className="h-9 w-24 sm:ml-auto" />
-                              <Skeleton className="h-4 w-40" />
-                            </div>
-                          </CardHeader>
-                          <CardContent>
-                            <Skeleton className="h-[260px] w-full" />
-                          </CardContent>
-                        </Card>
-                      ))}
-                    </>
-                  ) : metricsQuery.isError || !metricsQuery.data ? (
-                    <div className="lg:col-span-2">
-                      <ErrorState onRetry={() => metricsQuery.refetch()} />
-                    </div>
-                  ) : (
-                    <>
-                      <RecordsProcessedMetric metrics={metricsQuery.data} />
-                      <SyncRunHealthMetric metrics={metricsQuery.data} />
-                    </>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </section>
+                      <SelectTrigger
+                        aria-label="Metrics preset period"
+                        className="w-full sm:w-32"
+                      >
+                        <SelectValue placeholder="Preset range" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DASHBOARD_PRESET_PERIODS.map((period) => (
+                          <SelectItem key={period} value={period}>
+                            {period === 'daily'
+                              ? 'Daily'
+                              : period === 'weekly'
+                                ? 'Weekly'
+                                : period === 'monthly'
+                                  ? 'Monthly'
+                                  : 'Yearly'}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <DateRangePicker
+                      value={customRange}
+                      onChange={handleCustomRangeChange}
+                      placeholder="Date range"
+                      closeOnComplete
+                      className={
+                        metricsPeriod === 'custom'
+                          ? 'border-primary bg-primary/5 text-primary w-full sm:w-auto'
+                          : 'w-full sm:w-auto'
+                      }
+                      disabled={[
+                        { after: new Date() },
+                        ...(metricsQuery.data?.retention.availableFrom
+                          ? [
+                              {
+                                before: new Date(
+                                  metricsQuery.data.retention.availableFrom,
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  {metricsQuery.data?.retention.limited &&
+                    metricsQuery.data.retention.availableFrom && (
+                      <p className="text-muted-foreground mb-4 text-xs">
+                        Showing available history since{' '}
+                        {new Date(
+                          metricsQuery.data.retention.availableFrom,
+                        ).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })}
+                        .
+                      </p>
+                    )}
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    {metricsQuery.isLoading || metricsQuery.isPlaceholderData ? (
+                      <>
+                        {[0, 1].map((item) => (
+                          <Card key={item} size="sm" className="border">
+                            <CardHeader className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                              <div className="space-y-2">
+                                <Skeleton className="h-5 w-48 max-w-full" />
+                                <Skeleton className="h-4 w-64 max-w-full" />
+                              </div>
+                              <div className="space-y-2 sm:text-right">
+                                <Skeleton className="h-9 w-24 sm:ml-auto" />
+                                <Skeleton className="h-4 w-40" />
+                              </div>
+                            </CardHeader>
+                            <CardContent>
+                              <Skeleton className="h-[260px] w-full" />
+                            </CardContent>
+                          </Card>
+                        ))}
+                      </>
+                    ) : metricsQuery.isError || !metricsQuery.data ? (
+                      <div className="lg:col-span-2">
+                        <ErrorState
+                          error={metricsQuery.error}
+                          onRetry={() => metricsQuery.refetch()}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <RecordsProcessedMetric metrics={metricsQuery.data} />
+                        <SyncRunHealthMetric metrics={metricsQuery.data} />
+                      </>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </section>
+          )}
 
           <section aria-label="Recent Activity">
             <RecentActivityCard

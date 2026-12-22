@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
-import { FolderOpen, Plus } from 'lucide-react';
+import { ArrowRight, FolderOpen, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -10,7 +10,10 @@ import ManagementToolbar from '@/components/shared/ManagementToolbar';
 import PaginationBar from '@/components/shared/PaginationBar';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
 import StatusBadge from '@/components/shared/StatusBadge';
+import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -37,8 +40,8 @@ import CreateOrganisationProjectDialog from './projects/CreateOrganisationProjec
 import type { SuperAdminProjectStatus } from '@/types';
 
 const SORT_OPTIONS = [
-  { value: 'lastSyncedAt', label: 'Recently synced', order: 'desc' },
-  { value: 'createdAt', label: 'Recently created', order: 'desc' },
+  { value: 'lastSyncedAt', label: 'Last synced', order: 'desc' },
+  { value: 'createdAt', label: 'Newest', order: 'desc' },
   { value: 'name', label: 'Name: A–Z', order: 'asc' },
   { value: 'status', label: 'Status: A–Z', order: 'asc' },
 ] as const;
@@ -46,6 +49,17 @@ const SORT_OPTIONS = [
 function extractErrorMessage(err: unknown): string {
   const e = err as { response?: { data?: { message?: string } } };
   return e?.response?.data?.message ?? 'The request failed. Try again.';
+}
+
+function formatRelativeTime(date: string | Date) {
+  return formatDistanceToNow(new Date(date), { addSuffix: true }).replace(
+    'about ',
+    '',
+  );
+}
+
+function formatCompact(value: number) {
+  return new Intl.NumberFormat('en', { notation: 'compact' }).format(value);
 }
 
 export default function OrganisationProjectsPage() {
@@ -84,7 +98,9 @@ export default function OrganisationProjectsPage() {
   const total = projectsQuery.data?.total ?? 0;
 
   return (
-    <div className="flex w-full flex-1 flex-col">
+    <TenantAdminVisualContext.Provider value={true}>
+      <BadgeAppearanceProvider value="default">
+        <div className="flex w-full flex-1 flex-col">
       <section className="flex flex-1 flex-col space-y-3" aria-label="Project results">
         <ManagementCardHeader
           title="Projects"
@@ -186,141 +202,166 @@ export default function OrganisationProjectsPage() {
             }
           />
         ) : viewMode === 'card' ? (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {projects.map((project) => {
               const path = `/super-admin/organisations/${organisationId}/projects/${project.id}`;
+              const activeEnv = project.activeEnvironment;
+              const isSandbox = activeEnv === 'sandbox';
+              const activityLabel = project.lastSyncedAt
+                ? `Synced ${formatRelativeTime(project.lastSyncedAt)}`
+                : project.updatedAt
+                  ? `Updated ${formatRelativeTime(project.updatedAt)}`
+                  : 'Not synced yet';
+
               return (
                 <ProjectSummaryCard
                   key={project.id}
                   to={path}
                   name={project.name}
                   description={project.description}
-                  footerAction={
-                    <span className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm font-medium">
-                      <Link className="text-primary hover:underline" to={path}>
-                        View project
-                        <span className="sr-only"> {project.name}</span>
-                      </Link>
-                      <Link
-                        className="text-primary hover:underline"
-                        to={`${path}/associations`}
-                      >
-                        Association rules
-                        <span className="sr-only"> for {project.name}</span>
-                      </Link>
-                      <Link
-                        className="text-primary hover:underline"
-                        to={`${path}/migration`}
-                      >
-                        Migration
-                        <span className="sr-only"> for {project.name}</span>
-                      </Link>
-                    </span>
-                  }
                   sourcePlatformId={project.sourcePlatformId}
                   destPlatformId={project.destPlatformId}
                   syncMode={
                     project.syncMode === 'two_way' ? 'two_way' : 'one_way'
                   }
                   status={project.status}
-                  statusBadge={
-                    <StatusBadge status={project.status} label={project.status} />
+                  trailingBadge={
+                    activeEnv ? (
+                      <Link
+                        to={`${path}?tab=settings&section=environments`}
+                        className="focus-visible:ring-ring relative z-10 inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
+                        title={
+                          isSandbox
+                            ? 'Test mode — click to open Environment Settings'
+                            : 'Live mode — click to open Environment Settings'
+                        }
+                      >
+                        <StatusBadge
+                          status={activeEnv}
+                          label={isSandbox ? 'Test' : 'Live'}
+                          size="sm"
+                        />
+                      </Link>
+                    ) : undefined
                   }
-                  activityLabel={
-                    project.lastSyncedAt
-                      ? `Synced ${formatDistanceToNow(new Date(project.lastSyncedAt), { addSuffix: true })}`
-                      : 'Not synced yet'
-                  }
+                  activityLabel={activityLabel}
                   metrics={[
+                    {
+                      label: 'Records synced',
+                      value: formatCompact(project.totalRecordsSynced ?? 0),
+                    },
                     { label: 'Sync jobs', value: project.jobCount },
-                    { label: 'Enabled jobs', value: project.enabledJobCount },
                   ]}
                 />
               );
             })}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-3xl border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Project</TableHead>
-                  <TableHead>Platforms</TableHead>
-                  <TableHead>Sync mode</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Jobs</TableHead>
-                  <TableHead>Last sync</TableHead>
-                  <TableHead className="text-right">Support tools</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {projects.map((project) => (
-                  <TableRow key={project.id}>
-                    <TableCell>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-medium">{project.name}</span>
-                        {project.description ? (
-                          <span className="text-muted-foreground truncate text-xs">
-                            {project.description}
-                          </span>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <ProjectPlatformPair
-                        sourcePlatformId={project.sourcePlatformId}
-                        destPlatformId={project.destPlatformId}
-                        syncMode={
-                          project.syncMode === 'two_way' ? 'two_way' : 'one_way'
-                        }
-                      />
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {project.syncMode}
-                    </TableCell>
-                    <TableCell>
-                        <StatusBadge status={project.status} label={project.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-sm">
-                      {project.enabledJobCount}/{project.jobCount}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
-                      {project.lastSyncedAt
-                        ? formatDistanceToNow(new Date(project.lastSyncedAt), {
-                            addSuffix: true,
-                          })
-                        : 'Never'}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-sm">
-                        <Link
-                          to={`/super-admin/organisations/${organisationId}/projects/${project.id}`}
-                          className="text-primary hover:underline"
-                        >
-                          View project
-                          <span className="sr-only"> {project.name}</span>
-                        </Link>
-                        <Link
-                          to={`/super-admin/organisations/${organisationId}/projects/${project.id}/associations`}
-                          className="text-primary hover:underline"
-                        >
-                          Associations
-                          <span className="sr-only"> for {project.name}</span>
-                        </Link>
-                        <Link
-                          to={`/super-admin/organisations/${organisationId}/projects/${project.id}/migration`}
-                          className="text-primary hover:underline"
-                        >
-                          Migration
-                          <span className="sr-only"> for {project.name}</span>
-                        </Link>
-                      </div>
-                    </TableCell>
+          <Card size="sm" className="py-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Project</TableHead>
+                    <TableHead>Sync jobs</TableHead>
+                    <TableHead>Records synced</TableHead>
+                    <TableHead>Last synced</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Environment</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {projects.map((project) => {
+                    const path = `/super-admin/organisations/${organisationId}/projects/${project.id}`;
+                    const activeEnv = project.activeEnvironment;
+                    const isSandbox = activeEnv === 'sandbox';
+
+                    return (
+                      <TableRow key={project.id}>
+                        <TableCell className="min-w-72">
+                          <div className="flex items-center gap-3">
+                            <ProjectPlatformPair
+                              sourcePlatformId={project.sourcePlatformId}
+                              destPlatformId={project.destPlatformId}
+                              syncMode={
+                                project.syncMode === 'two_way'
+                                  ? 'two_way'
+                                  : 'one_way'
+                              }
+                            />
+                            <div className="min-w-0">
+                              <Link
+                                to={path}
+                                className="hover:text-primary focus-visible:ring-ring block truncate rounded-sm text-sm font-medium transition-colors outline-none focus-visible:ring-2"
+                              >
+                                {project.name}
+                              </Link>
+                              {project.description ? (
+                                <p className="text-muted-foreground max-w-72 truncate text-xs">
+                                  {project.description}
+                                </p>
+                              ) : null}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm">
+                          {project.jobCount}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm">
+                          {(project.totalRecordsSynced ?? 0).toLocaleString()}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+                          {project.lastSyncedAt
+                            ? formatRelativeTime(project.lastSyncedAt)
+                            : 'Never'}
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge status={project.status} size="sm" />
+                        </TableCell>
+                        <TableCell>
+                          {activeEnv ? (
+                            <Link
+                              to={`${path}?tab=settings&section=environments`}
+                              className="focus-visible:ring-ring inline-flex rounded-full transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
+                              title={
+                                isSandbox
+                                  ? 'Test mode — click to open Environment Settings'
+                                  : 'Live mode — click to open Environment Settings'
+                              }
+                            >
+                              <StatusBadge
+                                status={activeEnv}
+                                label={isSandbox ? 'Test' : 'Live'}
+                                size="sm"
+                              />
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">
+                              —
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            to={path}
+                            className="text-primary focus-visible:ring-ring inline-flex items-center gap-1 rounded-sm text-sm font-medium outline-none hover:underline focus-visible:ring-2"
+                          >
+                            View
+                            <ArrowRight
+                              className="size-3.5"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only"> {project.name}</span>
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </Card>
         )}
         {total > 0 && (
           <div className="mt-auto pt-6">
@@ -329,6 +370,7 @@ export default function OrganisationProjectsPage() {
               totalPages={Math.max(1, Math.ceil(total / pageSize))}
               total={total}
               pageSize={pageSize}
+              pageSizeLabel="Projects per page"
               onPageChange={setPage}
               onPageSizeChange={(size) => {
                 setPageSize(size);
@@ -347,6 +389,8 @@ export default function OrganisationProjectsPage() {
           onClose={() => setCreateOpen(false)}
         />
       ) : null}
-    </div>
+        </div>
+      </BadgeAppearanceProvider>
+    </TenantAdminVisualContext.Provider>
   );
 }

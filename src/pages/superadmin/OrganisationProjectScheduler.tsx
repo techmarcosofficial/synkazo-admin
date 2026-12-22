@@ -1,5 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Pause, Play, Plus, RotateCcw } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Info,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -36,6 +44,8 @@ import QueueScheduleCard, {
 } from '@/components/jobs/priority-queue/QueueScheduleCard';
 import StatusBadge from '@/components/shared/StatusBadge';
 import InfoTip from '@/components/shared/InfoTip';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -420,8 +430,20 @@ export default function OrganisationProjectScheduler({
     );
 
   return (
-    <div className={`space-y-4 ${hasChanges ? 'pb-24' : ''}`}>
-      <PrioritySchedulerOverviewCard
+    <BadgeAppearanceProvider value="default">
+      <div className={`space-y-4 ${hasChanges ? 'pb-24' : ''}`}>
+        <Alert className="border-info/20 bg-info/5 text-info">
+          <Info className="size-4" />
+          <AlertTitle className="text-foreground text-xs font-semibold">
+            Project-wide job scheduler (Advanced)
+          </AlertTitle>
+          <AlertDescription className="text-muted-foreground text-xs">
+            Individual sync flows have their own schedules configured per flow.
+            Use this section when you need coordinated project-wide schedules or
+            a strict priority execution order across multiple flows.
+          </AlertDescription>
+        </Alert>
+        <PrioritySchedulerOverviewCard
         enabled={priority}
         disabled={pending}
         onEnabledChange={(next) =>
@@ -991,6 +1013,7 @@ export default function OrganisationProjectScheduler({
         errorMessage={error}
         onSubmit={confirm}
       />
-    </div>
+      </div>
+    </BadgeAppearanceProvider>
   );
 }

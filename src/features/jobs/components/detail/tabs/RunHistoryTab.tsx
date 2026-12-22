@@ -1031,6 +1031,8 @@ function RunLogRow({
 export default function RunHistoryTab() {
   const { projectId, job, activeRunLog, hasConnection, refetch } =
     useJobDetailContext();
+  const { hasPermission } = useSynkazoAuth();
+  const canViewLogs = hasPermission('logs.view');
   const jobId = job.id;
 
   const [searchParams] = useSearchParams();
@@ -1211,8 +1213,16 @@ export default function RunHistoryTab() {
           page you expand.
         </div>
 
-        {runLogsQuery.isError ? (
-          <ErrorState onRetry={() => runLogsQuery.refetch()} />
+        {!canViewLogs ? (
+          <ErrorState
+            error={{ response: { status: 403 } }}
+            description="You don't have permission to view run history. Contact your account admin."
+          />
+        ) : runLogsQuery.isError ? (
+          <ErrorState
+            error={runLogsQuery.error}
+            onRetry={() => runLogsQuery.refetch()}
+          />
         ) : runLogsQuery.isLoading ? (
           <div className="space-y-3" aria-label="Loading run history">
             {Array.from({ length: 3 }).map((_, index) => (

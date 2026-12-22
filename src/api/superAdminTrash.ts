@@ -59,6 +59,30 @@ export const superAdminTrashApi = {
       })
       .then(() => undefined),
 
+  emptyTrash: (
+    reason?: string,
+  ): Promise<{
+    organisations: number;
+    projects: number;
+    jobs: number;
+    users: number;
+    totalDeleted: number;
+  }> =>
+    apiClient
+      .delete<{
+        data: {
+          organisations: number;
+          projects: number;
+          jobs: number;
+          users: number;
+          totalDeleted: number;
+        };
+      }>('/super-admin/trash', {
+        data: { reason },
+        ...idempotent(),
+      })
+      .then(d),
+
   // ── Org-delete (cascades the org's projects & jobs to trash) ──────────────
   organisationDeleteImpact: (
     organisationId: string,

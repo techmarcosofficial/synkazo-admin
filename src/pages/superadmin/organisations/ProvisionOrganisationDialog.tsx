@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -5,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -15,7 +15,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const SLUG_PATTERN = /^[a-zA-Z0-9]+([_-][a-zA-Z0-9]+)*$/;
+const SLUG_DISALLOWED_CHARS = /[^a-zA-Z0-9_-]/g;
 
 function slugify(name: string): string {
   return name
@@ -29,7 +30,7 @@ export interface ProvisionOrganisationValues {
   name: string;
   slug?: string;
   description?: string;
-  ownerEmail?: string;
+  ownerEmail: string;
   invitationMessage?: string;
   reason: string;
 }
@@ -39,6 +40,8 @@ interface ProvisionOrganisationDialogProps {
   onOpenChange: (open: boolean) => void;
   isSubmitting: boolean;
   errorMessage?: string | null;
+  ownerEmailWarning?: string | null;
+  onOwnerEmailChange?: () => void;
   onSubmit: (values: ProvisionOrganisationValues) => void;
 }
 
@@ -51,6 +54,8 @@ export default function ProvisionOrganisationDialog({
   onOpenChange,
   isSubmitting,
   errorMessage,
+  ownerEmailWarning,
+  onOwnerEmailChange,
   onSubmit,
 }: ProvisionOrganisationDialogProps) {
   const [name, setName] = useState('');
@@ -60,6 +65,13 @@ export default function ProvisionOrganisationDialog({
   const [ownerEmail, setOwnerEmail] = useState('');
   const [invitationMessage, setInvitationMessage] = useState('');
   const [reason, setReason] = useState('');
+  const [warningDismissed, setWarningDismissed] = useState(false);
+
+  useEffect(() => {
+    setWarningDismissed(false);
+  }, [ownerEmailWarning, isSubmitting]);
+
+  const visibleOwnerEmailWarning = warningDismissed ? null : ownerEmailWarning;
 
   useEffect(() => {
     if (!open) {
@@ -70,6 +82,7 @@ export default function ProvisionOrganisationDialog({
       setOwnerEmail('');
       setInvitationMessage('');
       setReason('');
+      setWarningDismissed(false);
     }
   }, [open]);
 
@@ -81,7 +94,7 @@ export default function ProvisionOrganisationDialog({
 
   const nameValid = name.trim().length > 0 && name.trim().length <= 255;
   const slugValid = !slug || SLUG_PATTERN.test(slug);
-  const emailValid = !ownerEmail || EMAIL_PATTERN.test(ownerEmail.trim());
+  const emailValid = EMAIL_PATTERN.test(ownerEmail.trim());
   const reasonValid = reason.trim().length >= 10;
   const canSubmit =
     nameValid && slugValid && emailValid && reasonValid && !isSubmitting;
@@ -92,7 +105,7 @@ export default function ProvisionOrganisationDialog({
       name: name.trim(),
       slug: slug || undefined,
       description: description.trim() || undefined,
-      ownerEmail: ownerEmail.trim().toLowerCase() || undefined,
+      ownerEmail: ownerEmail.trim().toLowerCase(),
       invitationMessage: invitationMessage.trim() || undefined,
       reason: reason.trim(),
     });
@@ -103,23 +116,21 @@ export default function ProvisionOrganisationDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Provision a new organisation</DialogTitle>
-          <DialogDescription>
-            Creates a fresh customer organisation on the platform. If you
-            supply an owner email, an org-admin invitation is sent —
-            otherwise the org starts ownerless and stays that way until
-            you invite a member from its Members page.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="provision-name">Organisation name</Label>
+            <Label htmlFor="provision-name">
+              Organisation name
+              <span className="text-destructive ml-0.5">*</span>
+            </Label>
             <Input
               id="provision-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Acme Corp"
               autoComplete="off"
+              required
             />
           </div>
 
@@ -127,7 +138,7 @@ export default function ProvisionOrganisationDialog({
             <Label htmlFor="provision-slug">
               Slug
               <span className="text-muted-foreground ml-1 text-xs">
-                (auto-generated — edit if needed)
+                (auto-generated)
               </span>
             </Label>
             <Input
@@ -135,18 +146,14 @@ export default function ProvisionOrganisationDialog({
               value={slug}
               onChange={(e) => {
                 setSlugEdited(true);
-                setSlug(e.target.value.toLowerCase());
+                setSlug(e.target.value.replace(SLUG_DISALLOWED_CHARS, ''));
               }}
+              maxLength={100}
               placeholder="acme-corp"
               autoComplete="off"
               spellCheck={false}
               aria-invalid={slug.length > 0 && !slugValid}
             />
-            <span className="text-muted-foreground text-xs">
-              Lowercase letters, digits, single hyphens. Idempotency key —
-              a repeat submission with the same slug returns the existing
-              org.
-            </span>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -168,23 +175,34 @@ export default function ProvisionOrganisationDialog({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="provision-owner-email">
               Owner email
-              <span className="text-muted-foreground ml-1 text-xs">
-                (optional)
-              </span>
+              <span className="text-destructive ml-0.5">*</span>
             </Label>
             <Input
               id="provision-owner-email"
               type="email"
               value={ownerEmail}
-              onChange={(e) => setOwnerEmail(e.target.value)}
+              onChange={(e) => {
+                setOwnerEmail(e.target.value);
+                setWarningDismissed(true);
+                onOwnerEmailChange?.();
+              }}
               placeholder="owner@acme.example"
               autoComplete="off"
-              aria-invalid={ownerEmail.length > 0 && !emailValid}
+              required
+              aria-invalid={
+                Boolean(visibleOwnerEmailWarning) ||
+                (ownerEmail.length > 0 && !emailValid)
+              }
             />
-            <span className="text-muted-foreground text-xs">
-              Leave blank to create an ownerless org — you can invite the
-              owner from the Members page later.
-            </span>
+            {visibleOwnerEmailWarning ? (
+              <p
+                className="text-warning flex items-center gap-1.5 text-xs"
+                role="alert"
+              >
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+                <span>{visibleOwnerEmailWarning}</span>
+              </p>
+            ) : null}
           </div>
 
           {ownerEmail ? (
@@ -208,6 +226,7 @@ export default function ProvisionOrganisationDialog({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="provision-reason">
               Reason
+              <span className="text-destructive ml-0.5">*</span>
               <span className="text-muted-foreground ml-1 text-xs">
                 (audit — min 10 characters)
               </span>
@@ -218,6 +237,7 @@ export default function ProvisionOrganisationDialog({
               onChange={(e) => setReason(e.target.value)}
               rows={2}
               placeholder="Why is this organisation being provisioned?"
+              required
               aria-invalid={reason.length > 0 && !reasonValid}
             />
             <div className="text-muted-foreground text-xs">

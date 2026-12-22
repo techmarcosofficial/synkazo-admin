@@ -1,6 +1,6 @@
 import { formatDistanceToNow } from 'date-fns';
-import { ArrowRight, Building2, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, Building2, Plus, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import ProvisionOrganisationDialog from './organisations/ProvisionOrganisationDialog';
@@ -19,6 +19,7 @@ import PaginationBar from '@/components/shared/PaginationBar';
 import SkeletonCardGrid from '@/components/shared/skeletons/SkeletonCardGrid';
 import SkeletonTable from '@/components/shared/skeletons/SkeletonTable';
 import SortableTableHead from '@/components/shared/SortableTableHead';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -39,6 +40,7 @@ import {
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useViewMode } from '@/hooks/useViewMode';
 import { showToast } from '@/lib/toast';
+import { useAdminPlansQuery } from '@/queries/useBilling';
 import {
   useProvisionSuperAdminOrganisationMutation,
   useSuperAdminOrganisationsQuery,
@@ -47,6 +49,63 @@ import type { OrgStatus, SubscriptionStatus } from '@/types';
 
 type SortBy = 'name' | 'createdAt';
 type SortOrder = 'asc' | 'desc';
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+const FREE_PLAN_FILTER = 'free';
+const FREE_PLAN_ID = '00000000-0000-0000-0000-000000000001';
+
+const toFilterOptions = (labels: Record<string, string>): FilterOption[] =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+const STATUS_FILTER_OPTIONS = toFilterOptions(ORG_STATUS_LABELS);
+const BILLING_FILTER_OPTIONS = toFilterOptions(SUBSCRIPTION_LABELS);
+
+function DirectoryFilterSelect({
+  value,
+  onValueChange,
+  ariaLabel,
+  mobileAllLabel,
+  options,
+}: {
+  value: string;
+  onValueChange: (value: string) => void;
+  ariaLabel: string;
+  mobileAllLabel: string;
+  options: FilterOption[];
+}) {
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label ??
+    (value === 'all' ? options[0]?.label : undefined) ??
+    mobileAllLabel;
+
+  return (
+    <Select value={value} onValueChange={onValueChange}>
+      <SelectTrigger
+        size="sm"
+        className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 gap-1 px-1.5 sm:px-2.5 [&_[data-slot=select-value]]:truncate"
+        aria-label={ariaLabel}
+      >
+        <SelectValue>
+          <span className="sm:hidden">
+            {value === 'all' ? mobileAllLabel : selectedLabel}
+          </span>
+          <span className="hidden sm:inline">{selectedLabel}</span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 const CARD_SORT_OPTIONS: {
   value: string;
@@ -91,6 +150,30 @@ export default function OrganisationsPage() {
     Object.prototype.hasOwnProperty.call(SUBSCRIPTION_LABELS, rawSubscription)
       ? (rawSubscription as SubscriptionStatus | 'all')
       : 'all';
+  const plansQuery = useAdminPlansQuery();
+  const planOptions = useMemo<FilterOption[]>(() => {
+    const options: FilterOption[] = [
+      { value: 'all', label: 'All plans' },
+      { value: FREE_PLAN_FILTER, label: 'Free' },
+    ];
+    for (const plan of plansQuery.data ?? []) {
+      options.push({
+        value: plan.id,
+        label: plan.isActive ? plan.name : `${plan.name} (Inactive)`,
+      });
+    }
+    return options;
+  }, [plansQuery.data]);
+  const rawPlanId = searchParams.get('planId') ?? 'all';
+  const normalizedPlanId =
+    rawPlanId === FREE_PLAN_ID ? FREE_PLAN_FILTER : rawPlanId;
+  const planId =
+    normalizedPlanId === 'all' ||
+    normalizedPlanId === FREE_PLAN_FILTER ||
+    !plansQuery.data ||
+    plansQuery.data.some((plan) => plan.id === normalizedPlanId)
+      ? normalizedPlanId
+      : 'all';
   const search = searchParams.get('search') ?? '';
   const debouncedSearch = useDebouncedValue(search, 250);
   const rawPage = Number(searchParams.get('page'));
@@ -107,6 +190,7 @@ export default function OrganisationsPage() {
     status: status === 'all' ? undefined : status,
     subscriptionStatus:
       subscriptionStatus === 'all' ? undefined : subscriptionStatus,
+    planId: planId === 'all' ? undefined : planId,
     sortBy,
     sortOrder,
   });
@@ -114,7 +198,10 @@ export default function OrganisationsPage() {
   const total = query.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const hasActiveFilters =
-    search.length > 0 || status !== 'all' || subscriptionStatus !== 'all';
+    search.length > 0 ||
+    status !== 'all' ||
+    subscriptionStatus !== 'all' ||
+    planId !== 'all';
 
   const setParam = (key: string, value: string, replace = false) => {
     setSearchParams(
@@ -132,7 +219,13 @@ export default function OrganisationsPage() {
   const clearFilters = () => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      for (const key of ['search', 'status', 'subscriptionStatus', 'page']) {
+      for (const key of [
+        'search',
+        'status',
+        'subscriptionStatus',
+        'planId',
+        'page',
+      ]) {
         next.delete(key);
       }
       return next;
@@ -174,138 +267,121 @@ export default function OrganisationsPage() {
     </Button>
   );
 
+  const provisionErrorData = provisionMutation.isError
+    ? (
+        provisionMutation.error as {
+          response?: { data?: { message?: string; code?: string } };
+        }
+      ).response?.data
+    : undefined;
+  const ownerEmailWarning =
+    provisionErrorData?.code === 'OWNER_EMAIL_EXISTS'
+      ? (provisionErrorData.message ??
+        'This email is already associated with an organisation owner.')
+      : null;
+  const provisionErrorMessage =
+    provisionMutation.isError && !ownerEmailWarning
+      ? (provisionErrorData?.message ?? 'The request failed. Try again.')
+      : null;
+
   return (
     <div className="w-full space-y-6">
-      <section className="space-y-3" aria-label="Organisation results">
-        <ManagementCardHeader
-          title="Organisations"
-          subtitle="Review status, billing, and customer workspaces."
-          icon={Building2}
-          count={total}
-          countLabel={total === 1 ? 'organisation' : 'organisations'}
-          isLoading={query.isLoading}
-          action={provisionButton}
-        >
-          <ManagementToolbar
-            directoryLayout
-            filterCount={2}
-            searchValue={search}
-            onSearchChange={(value) => setParam('search', value, true)}
-            searchPlaceholder="Search organisations…"
-            searchLabel="Search organisations"
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-            filters={
-              <>
-                <Select
-                  value={status}
-                  onValueChange={(value: OrgStatus | 'all') =>
-                    setParam('status', value)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 gap-1 px-1.5 sm:px-2.5 [&_[data-slot=select-value]]:truncate"
-                    aria-label="Filter organisations by status"
-                  >
-                    <SelectValue>
-                      <span className="sm:hidden">
-                        {status === 'all'
-                          ? 'Status'
-                          : ORG_STATUS_LABELS[status]}
-                      </span>
-                      <span className="hidden sm:inline">
-                        {ORG_STATUS_LABELS[status]}
-                      </span>
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(
-                      Object.keys(ORG_STATUS_LABELS) as Array<
-                        keyof typeof ORG_STATUS_LABELS
-                      >
-                    ).map((key) => (
-                      <SelectItem key={key} value={key}>
-                        {ORG_STATUS_LABELS[key]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+      <BadgeAppearanceProvider value="default">
+        <section className="space-y-3" aria-label="Organisation results">
+          <ManagementCardHeader
+            title="Organisations"
+            subtitle="Review status, billing, and customer workspaces."
+            icon={Building2}
+            count={total}
+            countLabel={total === 1 ? 'organisation' : 'organisations'}
+            isLoading={query.isLoading}
+            action={provisionButton}
+          >
+            <ManagementToolbar
+              directoryLayout
+              filterCount={3}
+              searchValue={search}
+              onSearchChange={(value) => setParam('search', value, true)}
+              searchPlaceholder="Search organisations…"
+              searchLabel="Search organisations"
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              filters={
+                <>
+                  <DirectoryFilterSelect
+                    value={status}
+                    onValueChange={(value) => setParam('status', value)}
+                    ariaLabel="Filter organisations by status"
+                    mobileAllLabel="Status"
+                    options={STATUS_FILTER_OPTIONS}
+                  />
 
-                <Select
-                  value={subscriptionStatus}
-                  onValueChange={(value: SubscriptionStatus | 'all') =>
-                    setParam('subscriptionStatus', value)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 gap-1 px-1.5 sm:px-2.5 [&_[data-slot=select-value]]:truncate"
-                    aria-label="Filter organisations by billing status"
-                  >
-                    <SelectValue>
-                      <span className="sm:hidden">
-                        {subscriptionStatus === 'all'
-                          ? 'Billing'
-                          : SUBSCRIPTION_LABELS[subscriptionStatus]}
-                      </span>
-                      <span className="hidden sm:inline">
-                        {SUBSCRIPTION_LABELS[subscriptionStatus]}
-                      </span>
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(
-                      Object.keys(SUBSCRIPTION_LABELS) as Array<
-                        keyof typeof SUBSCRIPTION_LABELS
-                      >
-                    ).map((key) => (
-                      <SelectItem key={key} value={key}>
-                        {SUBSCRIPTION_LABELS[key]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </>
-            }
-            sort={
-              viewMode === 'card' ? (
-                <Select
-                  value={`${sortBy}-${sortOrder}`}
-                  onValueChange={(value) => {
-                    const option = CARD_SORT_OPTIONS.find(
-                      (candidate) => candidate.value === value,
-                    );
-                    if (option) setSort(option.sortBy, option.sortOrder);
-                  }}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0"
-                    aria-label="Sort organisations"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CARD_SORT_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : undefined
-            }
-          />
-        </ManagementCardHeader>
+                  <DirectoryFilterSelect
+                    value={subscriptionStatus}
+                    onValueChange={(value) =>
+                      setParam('subscriptionStatus', value)
+                    }
+                    ariaLabel="Filter organisations by billing status"
+                    mobileAllLabel="Billing"
+                    options={BILLING_FILTER_OPTIONS}
+                  />
 
-        {hasActiveFilters && (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            Clear filters
-          </Button>
-        )}
+                  <DirectoryFilterSelect
+                    value={planId}
+                    onValueChange={(value) => setParam('planId', value)}
+                    ariaLabel="Filter organisations by plan"
+                    mobileAllLabel="Plan"
+                    options={planOptions}
+                  />
+                </>
+              }
+              filtersTrailing={
+                hasActiveFilters ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={clearFilters}
+                    aria-label="Clear filters"
+                    title="Clear filters"
+                    className="text-muted-foreground hover:text-foreground shrink-0"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </Button>
+                ) : undefined
+              }
+              sort={
+                viewMode === 'card' ? (
+                  <Select
+                    value={`${sortBy}-${sortOrder}`}
+                    onValueChange={(value) => {
+                      const option = CARD_SORT_OPTIONS.find(
+                        (candidate) => candidate.value === value,
+                      );
+                      if (option) setSort(option.sortBy, option.sortOrder);
+                    }}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0"
+                      aria-label="Sort organisations"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CARD_SORT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : undefined
+              }
+            />
+          </ManagementCardHeader>
 
-        {query.isLoading ? (
+          {query.isLoading ? (
           viewMode === 'table' ? (
             <Card className="overflow-hidden py-0">
               <SkeletonTable rows={6} columns={8} />
@@ -390,9 +466,6 @@ export default function OrganisationsPage() {
                               >
                                 {row.name}
                               </Link>
-                              <p className="text-muted-foreground truncate text-xs">
-                                {row.slug}
-                              </p>
                             </div>
                           </div>
                         </TableCell>
@@ -443,7 +516,7 @@ export default function OrganisationsPage() {
           !query.isError &&
           rows.length > 0 &&
           viewMode === 'card' && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {rows.map((row) => (
                 <OrganisationDirectoryCard key={row.id} organisation={row} />
               ))}
@@ -464,21 +537,21 @@ export default function OrganisationsPage() {
             pageSizeLabel="Organisations per page"
           />
         )}
-      </section>
+        </section>
+      </BadgeAppearanceProvider>
 
       <ProvisionOrganisationDialog
         open={provisionOpen}
-        onOpenChange={setProvisionOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) provisionMutation.reset();
+          setProvisionOpen(nextOpen);
+        }}
         isSubmitting={provisionMutation.isPending}
-        errorMessage={
-          provisionMutation.isError
-            ? ((
-                provisionMutation.error as {
-                  response?: { data?: { message?: string } };
-                }
-              ).response?.data?.message ?? 'The request failed. Try again.')
-            : null
-        }
+        ownerEmailWarning={ownerEmailWarning}
+        onOwnerEmailChange={() => {
+          if (ownerEmailWarning) provisionMutation.reset();
+        }}
+        errorMessage={provisionErrorMessage}
         onSubmit={(values) => {
           provisionMutation.mutate(values, {
             onSuccess: (data) => {

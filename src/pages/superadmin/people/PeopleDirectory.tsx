@@ -6,6 +6,7 @@ import SortableTableHead from '@/components/shared/SortableTableHead';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -17,7 +18,12 @@ import {
 import type { SortDirection } from '@/hooks/useSort';
 
 export type PeopleSortKey =
-  'name' | 'email' | 'organisation' | 'role' | 'status' | 'created';
+  | 'name'
+  | 'email'
+  | 'organisation'
+  | 'role'
+  | 'status'
+  | 'created';
 
 export interface PersonView {
   id: string;
@@ -61,14 +67,14 @@ function joinedLabel(value: string | null) {
 function OrganisationCell({ person }: { person: PersonView }) {
   return person.organisationTo ? (
     <Link
-      className="text-primary hover:underline"
+      className="text-primary font-medium hover:underline"
       to={person.organisationTo}
       onClick={(e) => e.stopPropagation()}
     >
       {person.organisation}
     </Link>
   ) : (
-    <span>{person.organisation}</span>
+    <span className="text-muted-foreground">{person.organisation}</span>
   );
 }
 
@@ -87,86 +93,96 @@ export default function PeopleDirectory({
   onSelectPerson?: (person: PersonView) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-3xl border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            {(
-              [
-                'name',
-                'email',
-                'organisation',
-                'role',
-                'status',
-                'created',
-              ] as const
-            ).map((key) => (
-              <SortableTableHead
-                key={key}
-                active={sortKey === key}
-                direction={direction}
-                onClick={() => onSort(key)}
-              >
-                {
+    <Card className="overflow-hidden py-0">
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {(
+                [
+                  'name',
+                  'email',
+                  'organisation',
+                  'role',
+                  'status',
+                  'created',
+                ] as const
+              ).map((key) => (
+                <SortableTableHead
+                  key={key}
+                  active={sortKey === key}
+                  direction={direction}
+                  onClick={() => onSort(key)}
+                >
                   {
-                    name: 'Name',
-                    email: 'Email',
-                    organisation: 'Organisation',
-                    role: 'Role',
-                    status: 'Status',
-                    created: 'Joined',
-                  }[key]
-                }
-              </SortableTableHead>
-            ))}
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {people.map((person) => (
-            <TableRow
-              key={person.id}
-              className={onSelectPerson ? 'cursor-pointer' : undefined}
-              onClick={() => onSelectPerson?.(person)}
-            >
-              <TableCell>
-                <div className="flex min-w-0 items-center gap-3">
-                  <Avatar className="size-8">
-                    <AvatarFallback className="bg-primary text-primary-foreground text-xs font-bold">
-                      {(person.name || person.email).charAt(0).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <span className="font-medium">{person.name || '—'}</span>
-                </div>
-              </TableCell>
-              <TableCell className="text-muted-foreground text-sm">
-                {person.email}
-              </TableCell>
-              <TableCell className="text-sm">
-                <OrganisationCell person={person} />
-              </TableCell>
-              <TableCell>
-                <Badge variant="secondary">{person.role}</Badge>
-              </TableCell>
-              <TableCell>
-                <StatusBadge
-                  status={person.isActive ? 'active' : 'inactive'}
-                  size="sm"
-                />
-              </TableCell>
-              <TableCell className="text-muted-foreground text-sm">
-                {joinedLabel(person.createdAt)}
-              </TableCell>
-              <TableCell
-                className="text-right"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {person.actions}
-              </TableCell>
+                    {
+                      name: 'Name',
+                      email: 'Email',
+                      organisation: 'Organisation',
+                      role: 'Role',
+                      status: 'Status',
+                      created: 'Joined',
+                    }[key]
+                  }
+                </SortableTableHead>
+              ))}
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {people.map((person) => (
+              <TableRow
+                key={person.id}
+                className={
+                  onSelectPerson
+                    ? 'hover:bg-muted/30 cursor-pointer transition-colors'
+                    : 'hover:bg-muted/30 transition-colors'
+                }
+                onClick={() => onSelectPerson?.(person)}
+              >
+                <TableCell className="py-2.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="size-8 shrink-0">
+                      <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                        {(person.name || person.email).charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="truncate font-medium">
+                      {person.name || '—'}
+                    </span>
+                  </div>
+                </TableCell>
+                <TableCell className="text-muted-foreground py-2.5 text-sm">
+                  {person.email}
+                </TableCell>
+                <TableCell className="py-2.5 text-sm">
+                  <OrganisationCell person={person} />
+                </TableCell>
+                <TableCell className="py-2.5">
+                  <Badge variant="secondary" tone="muted">
+                    {person.role}
+                  </Badge>
+                </TableCell>
+                <TableCell className="py-2.5">
+                  <StatusBadge
+                    status={person.isActive ? 'active' : 'inactive'}
+                    size="sm"
+                  />
+                </TableCell>
+                <TableCell className="text-muted-foreground py-2.5 text-sm tabular-nums">
+                  {joinedLabel(person.createdAt)}
+                </TableCell>
+                <TableCell
+                  className="py-2.5 text-right"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {person.actions}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </Card>
   );
 }

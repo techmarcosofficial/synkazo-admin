@@ -60,8 +60,9 @@ export default function OrganisationCreateJobDialog({
     syncFromDate: '',
     hubspotWebhookEnabled: false,
     syncTrigger: 'both',
-    idMappingSourceField: '',
-    idMappingDestField: '',
+    idMappingSourceField: 'id',
+    idMappingDestField:
+      project.destPlatformId === 'hubspot' ? 'hs_object_id' : 'id',
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -104,8 +105,10 @@ export default function OrganisationCreateJobDialog({
           hubspotWebhookEnabled: config.hubspotWebhookEnabled,
           ...syncFromPayload(config),
         }),
-        idMappingSourceField: config.idMappingSourceField || undefined,
-        idMappingDestField: config.idMappingDestField || undefined,
+        idMappingSourceField: config.idMappingSourceField || 'id',
+        idMappingDestField:
+          config.idMappingDestField ||
+          (project.destPlatformId === 'hubspot' ? 'hs_object_id' : 'id'),
       });
       toast.success('Sync job created successfully!');
       onCreated(job.id);

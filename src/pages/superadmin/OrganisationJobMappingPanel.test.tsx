@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import OrganisationJobMappingPanel from './OrganisationJobMappingPanel';
@@ -85,11 +86,14 @@ describe('selected-organisation Field Mapping workspace', () => {
       { id: 'one', sourceField: 'id', destField: 'id', isMatchField: true, updatePolicy: 'always' },
       { id: 'two', sourceField: 'name', destField: 'name', isMatchField: false, updatePolicy: 'always' },
     ]);
-    render(<OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />);
+    render(
+      <MemoryRouter>
+        <OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />
+      </MemoryRouter>,
+    );
 
     expect(screen.getByText('Field Mappings')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Job Filters' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Default Values' })).toBeInTheDocument();
+    expect(screen.getByText('Configure Associations')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit mappings' }));
     expect(screen.getByText('Unsaved draft')).toBeInTheDocument();
@@ -111,7 +115,11 @@ describe('selected-organisation Field Mapping workspace', () => {
 
   it('saves a filter-only draft through the scoped job update without replacing mappings', async () => {
     mocks.update.mockResolvedValue({ ...job, excludeConditions: [{ field: 'id', operator: 'equals', value: 'skip-me' }] });
-    render(<OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />);
+    render(
+      <MemoryRouter>
+        <OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />
+      </MemoryRouter>,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit filters' }));
     expect(screen.getByText('Unsaved draft')).toBeInTheDocument();
@@ -126,7 +134,11 @@ describe('selected-organisation Field Mapping workspace', () => {
 
   it('loads a filter preview from the selected organisation job', async () => {
     mocks.sample.mockResolvedValue({ id: 'skip-me' });
-    render(<OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />);
+    render(
+      <MemoryRouter>
+        <OrganisationJobMappingPanel organisationId="org-1" project={project} job={job} />
+      </MemoryRouter>,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit filters' }));
     fireEvent.click(screen.getByRole('button', { name: 'Preview filters' }));

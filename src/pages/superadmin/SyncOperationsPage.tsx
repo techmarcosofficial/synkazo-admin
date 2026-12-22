@@ -10,6 +10,7 @@ import {
   Cpu,
   RefreshCw,
   Server,
+  X,
 } from 'lucide-react';
 import HeadingPair from '@/components/shared/HeadingPair';
 import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
@@ -100,12 +101,12 @@ function ProcessResourceCard({
       role="region"
       aria-label={title}
       data-resource-card={role}
-      className="min-w-0 gap-2 py-2.5"
+      className="min-w-0 gap-3 py-3.5"
     >
-      <CardHeader>
+      <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-lg">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-xl">
               <Server className="size-4" aria-hidden="true" />
             </span>
             <HeadingPair
@@ -119,7 +120,7 @@ function ProcessResourceCard({
               }
             />
           </div>
-          <Badge variant="secondary">
+          <Badge variant="secondary" className="shrink-0">
             {loading
               ? 'Loading…'
               : processes.length
@@ -128,9 +129,9 @@ function ProcessResourceCard({
           </Badge>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-4">
         {!processes.length ? (
-          <p className="text-muted-foreground py-1 text-sm">
+          <p className="text-muted-foreground rounded-2xl border border-dashed px-3 py-3 text-center text-sm">
             {loading
               ? 'Loading resource usage…'
               : 'No recent measurements available.'}
@@ -142,15 +143,15 @@ function ProcessResourceCard({
               return (
                 <div
                   key={process.id}
-                  className="space-y-2 py-2 first:pt-0 last:pb-0"
+                  className="space-y-2.5 py-2.5 first:pt-0 last:pb-0"
                 >
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <p className="text-muted-foreground text-xs">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <div className="bg-muted/35 border-border/60 min-w-0 space-y-1.5 rounded-2xl border p-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-muted-foreground text-xs font-medium">
                           Memory in use
                         </p>
-                        <p className="text-lg font-semibold tabular-nums">
+                        <p className="text-base font-semibold tabular-nums">
                           {count(Math.round(process.rssMb))}{' '}
                           <span className="text-muted-foreground text-xs font-normal">
                             MB
@@ -165,7 +166,7 @@ function ProcessResourceCard({
                               (process.rssMb / process.memoryLimitMb) * 100,
                             )}
                             aria-label={`Memory usage for ${process.id}`}
-                            className="h-[3px]"
+                            className="h-1"
                           />
                         )}
                       <p className="text-muted-foreground text-[11px]">
@@ -174,13 +175,13 @@ function ProcessResourceCard({
                           : `Container limit ${count(Math.round(process.memoryLimitMb))} MB`}
                       </p>
                     </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <p className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                          <Cpu className="size-3" aria-hidden="true" />
+                    <div className="bg-muted/35 border-border/60 min-w-0 space-y-1.5 rounded-2xl border p-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="text-muted-foreground inline-flex items-center gap-1 text-xs font-medium">
+                          <Cpu className="size-3.5" aria-hidden="true" />
                           CPU usage
                         </p>
-                        <p className="text-lg font-semibold tabular-nums">
+                        <p className="text-base font-semibold tabular-nums">
                           {count(process.cpuCorePercent)}
                           <span className="text-muted-foreground ml-0.5 text-xs font-normal">
                             %
@@ -192,18 +193,25 @@ function ProcessResourceCard({
                       </p>
                     </div>
                   </div>
-                  <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px]">
-                    <span>
-                      {process.executions.length}
-                      {process.truncated ? '+' : ''} observed{' '}
-                      {process.executions.length === 1 && !process.truncated
-                        ? 'sync'
-                        : 'syncs'}{' '}
-                      <span className="text-muted-foreground/60">·</span>{' '}
-                      <span title={process.id}>{process.id.slice(0, 8)}</span>
+                  <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>
+                        {process.executions.length}
+                        {process.truncated ? '+' : ''} observed{' '}
+                        {process.executions.length === 1 && !process.truncated
+                          ? 'sync'
+                          : 'syncs'}
+                      </span>
+                      <span className="text-muted-foreground/60">·</span>
+                      <span
+                        title={process.id}
+                        className="bg-muted/70 text-foreground/80 rounded-md px-1.5 py-0.5 font-mono text-[10px]"
+                      >
+                        {process.id.slice(0, 8)}
+                      </span>
                     </span>
                     {stale ? (
-                  <StatusBadge status="stale" label="Sample outdated" />
+                      <StatusBadge status="stale" label="Sample outdated" />
                     ) : (
                       <span>Updated {date(process.sampledAt)}</span>
                     )}
@@ -285,23 +293,23 @@ function SyncRunListItem({
   return (
     <li
       data-sync-run-card={run.id}
-      className="bg-card border-border/70 @container overflow-hidden rounded-2xl border"
+      className="bg-card border-border/70 hover:border-border @container overflow-hidden rounded-3xl border transition-colors"
     >
       <div
         data-slot="monitor-run-header"
-        className="grid min-w-0 items-center gap-2 px-3 py-2 @min-[38rem]:grid-cols-[minmax(0,1fr)_auto] @min-[56rem]:grid-cols-[minmax(0,320px)_minmax(0,1fr)_auto] @min-[56rem]:gap-3"
+        className="grid min-w-0 items-center gap-2.5 px-4 py-3 @min-[38rem]:grid-cols-[minmax(0,1fr)_auto] @min-[56rem]:grid-cols-[minmax(0,320px)_minmax(0,1fr)_auto] @min-[56rem]:gap-4"
       >
         <div
           data-slot="monitor-run-identity"
           className="flex min-w-0 items-center gap-3"
         >
           <span
-            className={`flex size-8 shrink-0 items-center justify-center rounded-lg border ${tone}`}
+            className={`flex size-9 shrink-0 items-center justify-center rounded-xl border ${tone}`}
           >
             <Icon className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h3
                 title={run.jobName}
                 className="text-foreground min-w-0 text-sm leading-tight font-semibold break-words"
@@ -340,7 +348,7 @@ function SyncRunListItem({
           <Progress
             value={percent}
             aria-label={`Overall progress for ${run.jobName}`}
-            className={`h-[4px] ${failed ? '[&_[data-slot=progress-indicator]]:bg-destructive' : stopped ? '[&_[data-slot=progress-indicator]]:bg-warning' : finished ? '[&_[data-slot=progress-indicator]]:bg-success' : ''}`}
+            className={`h-1.5 ${failed ? '[&_[data-slot=progress-indicator]]:bg-destructive' : stopped ? '[&_[data-slot=progress-indicator]]:bg-warning' : finished ? '[&_[data-slot=progress-indicator]]:bg-success' : ''}`}
           />
         </div>
         <div
@@ -348,7 +356,7 @@ function SyncRunListItem({
           className="flex flex-wrap items-center justify-between gap-2 @min-[38rem]:col-start-2 @min-[38rem]:row-start-1 @min-[38rem]:justify-end @min-[56rem]:col-start-3"
         >
           <div className="flex items-center gap-1.5">
-            <div className="bg-muted/40 border-border/60 hidden items-center gap-1.5 rounded-lg border px-2 py-1 @min-[24rem]:flex">
+            <div className="bg-muted/40 border-border/60 hidden items-center gap-1.5 rounded-xl border px-2.5 py-1 @min-[24rem]:flex">
               <span className="text-muted-foreground text-[11px]">
                 Completion
               </span>
@@ -356,7 +364,7 @@ function SyncRunListItem({
                 {percent == null ? '—' : `${percent}%`}
               </strong>
             </div>
-            <div className="bg-muted/40 border-border/60 flex items-center gap-1.5 rounded-lg border px-2 py-1">
+            <div className="bg-muted/40 border-border/60 flex items-center gap-1.5 rounded-xl border px-2.5 py-1">
               <span className="text-muted-foreground text-[11px]">Batches</span>
               <strong className="text-foreground text-xs font-semibold tabular-nums">
                 {batches}
@@ -365,7 +373,8 @@ function SyncRunListItem({
           </div>
           <Button
             variant="outline"
-            size="xs"
+            size="sm"
+            className="h-7 rounded-xl px-2.5 text-xs"
             onClick={() => onDetails(run.id)}
             aria-label={`View details for ${run.jobName}`}
           >
@@ -373,7 +382,7 @@ function SyncRunListItem({
           </Button>
         </div>
       </div>
-      <div className="bg-muted/40 border-border/60 text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-3 py-1.5 text-xs">
+      <div className="bg-muted/35 border-border/60 text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t px-4 py-2 text-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
           <span className="min-w-0 break-words">
             Organisation:{' '}
@@ -389,13 +398,15 @@ function SyncRunListItem({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-          <span>{originLabel(run.trigger)}</span>
+          <span className="bg-background/60 border-border/50 rounded-md border px-1.5 py-0.5 text-[11px]">
+            {originLabel(run.trigger)}
+          </span>
           <span className="inline-flex items-center gap-1">
             <Clock3 className="size-3" aria-hidden="true" />
             {elapsed(run)}
           </span>
           {run.progress.failed != null && run.progress.failed > 0 && (
-            <span className="text-destructive">
+            <span className="bg-destructive/10 text-destructive rounded-md px-1.5 py-0.5 font-medium">
               {count(run.progress.failed)} failed
             </span>
           )}
@@ -427,8 +438,8 @@ function RunDrawer({
         if (!open) close();
       }}
     >
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader>
+      <SheetContent className="flex flex-col p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetHeader className="shrink-0 border-b px-5 py-4">
           <SheetTitle>Sync run progress</SheetTitle>
           <SheetDescription>
             {run
@@ -436,7 +447,7 @@ function RunDrawer({
               : 'Execution details and latest available progress.'}
           </SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {query.isLoading && <p role="status">Loading run progress…</p>}
           {query.isError && (
             <p role="alert">
@@ -449,7 +460,7 @@ function RunDrawer({
           {run && p && (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge status={run.status} label={label(run.status)} />
+                <StatusBadge status={run.status} label={label(run.status)} />
                 <span className="text-muted-foreground text-xs">
                   {run.status !== 'running' && !run.executionObserved
                     ? 'Final snapshot'
@@ -490,7 +501,7 @@ function RunDrawer({
                 />
               )}
               {run.status === 'running' && (
-                <div className="space-y-2 rounded-2xl border p-3">
+                <div className="bg-muted/30 space-y-2 rounded-2xl border p-3.5">
                   <div className="flex flex-wrap justify-between gap-2 text-xs">
                     <span className="font-medium">
                       Current batch
@@ -515,12 +526,12 @@ function RunDrawer({
                     )}
                 </div>
               )}
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div>
+              <dl className="grid grid-cols-2 gap-2.5 text-sm">
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">
                     Progress source
                   </dt>
-                  <dd>
+                  <dd className="mt-0.5 font-medium">
                     {p.source === 'live'
                       ? 'Live observation'
                       : p.source === 'checkpoint'
@@ -528,37 +539,37 @@ function RunDrawer({
                         : 'Unavailable'}
                   </dd>
                 </div>
-                <div>
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">
                     Last progress
                   </dt>
-                  <dd>{date(p.observedAt)}</dd>
+                  <dd className="mt-0.5 font-medium">{date(p.observedAt)}</dd>
                 </div>
-                <div>
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">Elapsed</dt>
-                  <dd>{elapsed(run)}</dd>
+                  <dd className="mt-0.5 font-medium">{elapsed(run)}</dd>
                 </div>
-                <div>
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">
                     Processing rate
                   </dt>
-                  <dd>
+                  <dd className="mt-0.5 font-medium">
                     {p.ratePerSec == null
                       ? 'Unavailable'
                       : `${count(p.ratePerSec)} records/s`}
                   </dd>
                 </div>
-                <div>
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">
                     Origin / mode
                   </dt>
-                  <dd>
+                  <dd className="mt-0.5 font-medium">
                     {originLabel(run.trigger)} / {run.mode ?? 'Unknown'}
                   </dd>
                 </div>
-                <div>
+                <div className="bg-muted/25 border-border/60 rounded-2xl border px-3 py-2.5">
                   <dt className="text-muted-foreground text-xs">Process</dt>
-                  <dd>
+                  <dd className="mt-0.5 font-medium">
                     {run.processId
                       ? `${run.processId.slice(0, 8)} · ${run.executionObserved ? 'Observed' : 'Sample stale'}`
                       : 'Not observed'}
@@ -567,13 +578,13 @@ function RunDrawer({
               </dl>
               {Date.now() - Date.parse(p.observedAt) > 15000 &&
                 run.status === 'running' && (
-                  <p className="text-warning text-xs">
+                  <p className="border-warning/25 bg-warning/5 text-warning rounded-2xl border px-3 py-2 text-xs">
                     No recent progress observation. The integration may be
                     waiting; this does not confirm a failed run.
                   </p>
                 )}
               {run.executionObserved && run.status !== 'running' && (
-                <p className="text-warning text-xs">
+                <p className="border-warning/25 bg-warning/5 text-warning rounded-2xl border px-3 py-2 text-xs">
                   The execution process still reports this run. Its final exit
                   is not yet confirmed.
                 </p>
@@ -585,7 +596,7 @@ function RunDrawer({
             </>
           )}
         </div>
-        <SheetFooter>
+        <SheetFooter className="shrink-0 border-t px-5 py-3">
           {run && (
             <Button variant="outline" asChild>
               <Link to={jobPath}>
@@ -699,7 +710,7 @@ export default function SyncOperationsPage() {
                 <SelectContent>
                   {[
                     ['running', 'Running'],
-                    ['all', 'All recent outcomes'],
+                    ['all', 'All outcomes'],
                     ['completed', 'Completed'],
                     ['partial', 'Partial'],
                     ['failed', 'Failed'],
@@ -745,6 +756,26 @@ export default function SyncOperationsPage() {
                 </SelectContent>
               </Select>
             </>
+          }
+          filtersTrailing={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Reset activity filters"
+                title="Clear filters"
+                className="text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                onClick={() => {
+                  setStatus('all');
+                  setTrigger('all');
+                  setIntegrationDraft('');
+                  reset();
+                }}
+              >
+                <X className="size-3.5" aria-hidden />
+              </Button>
+            ) : undefined
           }
           sort={
             <Select
@@ -828,7 +859,7 @@ export default function SyncOperationsPage() {
             Loading sync activity…
           </p>
         ) : !data?.errors.runs && !data?.data.length && !query.isError ? (
-          <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+          <div className="bg-card border-border/70 flex flex-col items-center gap-3 rounded-3xl border px-6 py-12 text-center">
             <span className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-2xl">
               <CheckCircle2 className="size-6" aria-hidden="true" />
             </span>
