@@ -1,4 +1,4 @@
-import { Plus, Shield, ShieldAlert } from 'lucide-react';
+import { Plus, Shield, ShieldAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import LifecycleConfirmDialog from './lifecycle/LifecycleConfirmDialog';
@@ -7,16 +7,16 @@ import PeopleDirectory, {
   type PeopleSortKey,
   type PersonView,
 } from './people/PeopleDirectory';
-import PeopleToolbar from './people/PeopleToolbar';
 
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import HeadingPair from '@/components/shared/HeadingPair';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
+import ManagementToolbar from '@/components/shared/ManagementToolbar';
 import PaginationBar from '@/components/shared/PaginationBar';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -268,89 +268,129 @@ export default function SuperAdminsPage() {
     setPage(1);
   }, [search, status, setPage]);
 
+  const hasFilters = search.trim().length > 0 || status !== 'all';
+
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardContent className="space-y-5">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-            <HeadingPair
-              title="Super Admins"
-              subtitle={`${activeCount} active · ${rows.length - activeCount} inactive`}
-            />
-            <PeopleToolbar
-              searchValue={search}
-              onSearchChange={setSearch}
-              filters={
-                <>
-                  <Select
-                    value={status}
-                    onValueChange={(value: typeof status) => setStatus(value)}
-                  >
-                    <SelectTrigger
-                      className="bg-muted sm:w-36"
-                      aria-label="Filter super admins by status"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All statuses</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </>
-              }
-              action={
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus className="size-3.5" aria-hidden />
-                  New super admin
-                </Button>
-              }
-            />
-          </div>
-          {query.isLoading ? (
-            <SkeletonList count={3} />
-          ) : query.isError ? (
-            <ErrorState
-              title="Could not load super admins"
-              description={extractErrorMessage(query.error)}
-              onRetry={() => query.refetch()}
-            />
-          ) : people.length === 0 ? (
-            <EmptyState
-              icon={Shield}
-              title={
-                rows.length === 0
-                  ? 'No super admins'
-                  : 'No matching super admins'
-              }
-              description={
-                rows.length === 0
-                  ? 'Create the first platform administrator account.'
-                  : 'Try a different search or status.'
-              }
-            />
-          ) : (
-            <PeopleDirectory
-              people={pageItems}
-              sortKey={sortKey}
-              direction={direction}
-              onSort={toggleSort}
-            />
-          )}
-        </CardContent>
-      </Card>
-      <PaginationBar
-        page={page}
-        totalPages={totalPages}
-        total={total}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
+    <div className="space-y-4">
+      <ManagementCardHeader
+        title="Super Admins"
+        subtitle={`${activeCount} active · ${rows.length - activeCount} inactive`}
+        icon={Shield}
+        count={filtered.length}
+        countLabel="super admins"
+        isLoading={query.isLoading}
+        action={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus aria-hidden />
+            New super admin
+          </Button>
+        }
+      >
+        <ManagementToolbar
+          directoryLayout
+          filterCount={1}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search name or email…"
+          searchLabel="Search super admins by name or email"
+          filters={
+            <Select
+              value={status}
+              onValueChange={(value: typeof status) => setStatus(value)}
+            >
+              <SelectTrigger
+                size="sm"
+                className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 [&_[data-slot=select-value]]:truncate"
+                aria-label="Filter super admins by status"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+          }
+          filtersTrailing={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Clear filters"
+                title="Clear filters"
+                className="text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                onClick={() => {
+                  setSearch('');
+                  setStatus('all');
+                }}
+              >
+                <X className="size-3.5" aria-hidden />
+              </Button>
+            ) : undefined
+          }
+        />
+      </ManagementCardHeader>
+
+      {query.isLoading ? (
+        <SkeletonList count={3} />
+      ) : query.isError ? (
+        <ErrorState
+          title="Could not load super admins"
+          description={extractErrorMessage(query.error)}
+          onRetry={() => query.refetch()}
+        />
+      ) : people.length === 0 ? (
+        <Card className="py-4">
+          <EmptyState
+            icon={Shield}
+            title={
+              rows.length === 0
+                ? 'No super admins'
+                : 'No matching super admins'
+            }
+            description={
+              rows.length === 0
+                ? 'Create the first platform administrator account.'
+                : 'Try a different search or status.'
+            }
+            action={
+              hasFilters
+                ? {
+                    label: 'Clear filters',
+                    onClick: () => {
+                      setSearch('');
+                      setStatus('all');
+                    },
+                    icon: X,
+                  }
+                : null
+            }
+          />
+        </Card>
+      ) : (
+        <PeopleDirectory
+          people={pageItems}
+          sortKey={sortKey}
+          direction={direction}
+          onSort={toggleSort}
+        />
+      )}
+
+      {people.length > 0 && (
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+      )}
 
       <CreateSuperAdminDialog
         open={createOpen}

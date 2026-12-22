@@ -46,6 +46,14 @@ export function usePermanentDeleteTrashMutation() {
   });
 }
 
+export function useEmptyTrashMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason?: string) => superAdminTrashApi.emptyTrash(reason),
+    onSuccess: () => invalidateTrash(queryClient),
+  });
+}
+
 export function useOrganisationDeleteImpactQuery(
   organisationId: string | undefined,
   enabled = true,

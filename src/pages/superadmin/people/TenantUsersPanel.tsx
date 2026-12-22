@@ -6,6 +6,7 @@ import {
   UserCheck,
   Users,
   UserX,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -15,17 +16,17 @@ import PeopleDirectory, {
   type PeopleSortKey,
   type PersonView,
 } from './PeopleDirectory';
-import PeopleToolbar from './PeopleToolbar';
 import LifecycleConfirmDialog from '../lifecycle/LifecycleConfirmDialog';
 
 import MemberDetailDrawer from '@/components/organisation/MemberDetailDrawer';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import HeadingPair from '@/components/shared/HeadingPair';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
+import ManagementToolbar from '@/components/shared/ManagementToolbar';
 import PaginationBar from '@/components/shared/PaginationBar';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -259,121 +260,166 @@ export default function TenantUsersPanel() {
     setPage(1);
   }, [search, organisation, role, status, setPage]);
 
+  const hasFilters =
+    search.trim().length > 0 ||
+    organisation !== 'all' ||
+    role !== 'all' ||
+    status !== 'all';
+
+  const clearFilters = () => {
+    setSearch('');
+    setOrganisation('all');
+    setRole('all');
+    setStatus('all');
+  };
+
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardContent className="space-y-5">
-          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-            <HeadingPair
-              title="Users"
-              subtitle="Find a tenant user and open their organisation workspace."
-            />
-            <PeopleToolbar
-              searchValue={search}
-              onSearchChange={setSearch}
-              filters={
-                <>
-                  <Select value={organisation} onValueChange={setOrganisation}>
-                    <SelectTrigger
-                      className="bg-muted sm:w-56"
-                      aria-label="Filter users by organisation"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All organisations</SelectItem>
-                      {tenantUsers.some((user) => !user.organisationId) && (
-                        <SelectItem value="unassigned">Unassigned</SelectItem>
-                      )}
-                      {organisations.map(({ id, name }) => (
-                        <SelectItem key={id} value={id}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={role}
-                    onValueChange={(value: TenantRole) => setRole(value)}
-                  >
-                    <SelectTrigger
-                      className="bg-muted sm:w-36"
-                      aria-label="Filter users by role"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All roles</SelectItem>
-                      <SelectItem value="org_admin">Org Admin</SelectItem>
-                      <SelectItem value="editor">Editor</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={status}
-                    onValueChange={(value: Status) => setStatus(value)}
-                  >
-                    <SelectTrigger
-                      className="bg-muted sm:w-36"
-                      aria-label="Filter users by status"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All statuses</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </>
-              }
-            />
-          </div>
-          {query.isLoading ? (
-            <SkeletonList count={5} />
-          ) : query.isError ? (
-            <ErrorState
-              title="Could not load users"
-              onRetry={() => query.refetch()}
-            />
-          ) : people.length === 0 ? (
-            <EmptyState
-              icon={Users}
-              title={
-                tenantUsers.length === 0
-                  ? 'No tenant users'
-                  : 'No matching users'
-              }
-              description={
-                tenantUsers.length === 0
-                  ? 'Tenant users will appear here when an organisation adds them.'
-                  : 'Try different filters.'
-              }
-            />
-          ) : (
-            <PeopleDirectory
-              people={pageItems}
-              sortKey={sortKey}
-              direction={direction}
-              onSort={toggleSort}
-              onSelectPerson={(person) => {
-                const u = tenantUsers.find((x) => x.id === person.id);
-                if (u) setDetailUser(u);
-              }}
-            />
-          )}
-        </CardContent>
-      </Card>
-      <PaginationBar
-        page={page}
-        totalPages={totalPages}
-        total={total}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
+    <div className="space-y-4">
+      <ManagementCardHeader
+        title="Users"
+        subtitle="Find a tenant user and open their organisation workspace."
+        icon={Users}
+        count={filtered.length}
+        countLabel="users"
+        isLoading={query.isLoading}
+      >
+        <ManagementToolbar
+          directoryLayout
+          filterCount={3}
+          searchValue={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search name or email…"
+          searchLabel="Search people by name or email"
+          filters={
+            <>
+              <Select value={organisation} onValueChange={setOrganisation}>
+                <SelectTrigger
+                  size="sm"
+                  className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 [&_[data-slot=select-value]]:truncate"
+                  aria-label="Filter users by organisation"
+                >
+                  <SelectValue placeholder="All organisations" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All organisations</SelectItem>
+                  {tenantUsers.some((user) => !user.organisationId) && (
+                    <SelectItem value="unassigned">Unassigned</SelectItem>
+                  )}
+                  {organisations.map(({ id, name }) => (
+                    <SelectItem key={id} value={id}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={role}
+                onValueChange={(value: TenantRole) => setRole(value)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 [&_[data-slot=select-value]]:truncate"
+                  aria-label="Filter users by role"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All roles</SelectItem>
+                  <SelectItem value="org_admin">Org Admin</SelectItem>
+                  <SelectItem value="editor">Editor</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={status}
+                onValueChange={(value: Status) => setStatus(value)}
+              >
+                <SelectTrigger
+                  size="sm"
+                  className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 [&_[data-slot=select-value]]:truncate"
+                  aria-label="Filter users by status"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </>
+          }
+          filtersTrailing={
+            hasFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Clear filters"
+                title="Clear filters"
+                className="text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                onClick={clearFilters}
+              >
+                <X className="size-3.5" aria-hidden />
+              </Button>
+            ) : undefined
+          }
+        />
+      </ManagementCardHeader>
+
+      {query.isLoading ? (
+        <SkeletonList count={5} />
+      ) : query.isError ? (
+        <ErrorState
+          title="Could not load users"
+          onRetry={() => query.refetch()}
+        />
+      ) : people.length === 0 ? (
+        <Card className="py-4">
+          <EmptyState
+            icon={Users}
+            title={
+              tenantUsers.length === 0
+                ? 'No tenant users'
+                : 'No matching users'
+            }
+            description={
+              tenantUsers.length === 0
+                ? 'Tenant users will appear here when an organisation adds them.'
+                : 'Try different search terms or filters.'
+            }
+            action={
+              hasFilters
+                ? { label: 'Clear filters', onClick: clearFilters, icon: X }
+                : null
+            }
+          />
+        </Card>
+      ) : (
+        <PeopleDirectory
+          people={pageItems}
+          sortKey={sortKey}
+          direction={direction}
+          onSort={toggleSort}
+          onSelectPerson={(person) => {
+            const u = tenantUsers.find((x) => x.id === person.id);
+            if (u) setDetailUser(u);
+          }}
+        />
+      )}
+
+      {people.length > 0 && (
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+        />
+      )}
       <LifecycleConfirmDialog
         key={memberAction?.kind ?? 'closed'}
         open={memberAction !== null}
