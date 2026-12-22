@@ -36,6 +36,13 @@ vi.mock('@/components/shared/AccountContextAlert', () => ({
   default: () => null,
 }));
 
+vi.mock('@/lib/synkazoAuth', () => ({
+  useSynkazoAuth: () => ({
+    hasPermission: () => true,
+    hasRole: () => true,
+  }),
+}));
+
 // Mock sub-components to keep test focused on status management logic
 vi.mock('./ProjectHeader', () => ({
   default: () => <div data-testid="project-header" />,

@@ -1,10 +1,18 @@
-import { LifeBuoy, Mail, ShieldCheck, User } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { LifeBuoy, Mail, User } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 
 import EmptyState from '@/components/shared/EmptyState';
+import ErrorState from '@/components/shared/ErrorState';
 import StatusBadge from '@/components/shared/StatusBadge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import OrganisationNotesCard from '@/pages/superadmin/organisations/OrganisationNotesCard';
 import { useSuperAdminOrganisationQuery } from '@/queries/useSuperAdmin';
@@ -31,86 +39,108 @@ export default function OrganisationSupportPage() {
     );
   }
 
+  if (orgQuery.isError) {
+    return (
+      <ErrorState
+        title="Could not load support details"
+        error={orgQuery.error}
+        onRetry={() => orgQuery.refetch()}
+      />
+    );
+  }
+
   const org = orgQuery.data;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start">
-        {/* Customer Escalation & Support Card */}
+      <div className="grid gap-6 lg:grid-cols-[21rem_minmax(0,1fr)] lg:items-start">
         <Card size="sm">
-          <CardHeader>
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <LifeBuoy className="size-4 text-primary" aria-hidden="true" />
+          <CardHeader visualLevel="section">
+            <CardTitle className="flex items-center gap-2.5 text-sm font-semibold">
+              <span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-xl">
+                <LifeBuoy className="size-4" aria-hidden="true" />
+              </span>
               Support &amp; Escalation
             </CardTitle>
             <CardDescription className="text-xs">
-              Primary tenant contact for support inquiries
+              Tenant escalation contact and operational standing
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
-            <div className="rounded-xl bg-muted/40 p-3 space-y-2">
-              <span className="text-muted-foreground font-medium block">Primary Contact</span>
+            <div className="border-border/60 bg-muted/20 space-y-3 rounded-xl border p-3.5">
+              <span className="text-muted-foreground block text-[11px] font-semibold tracking-wider uppercase">
+                Primary Contact
+              </span>
               {org?.owner ? (
-                <div>
-                  <div className="font-semibold text-foreground text-sm flex items-center gap-1.5">
-                    <User className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                    {org.owner.fullName || 'Workspace Owner'}
-                  </div>
-                  <div className="text-muted-foreground mt-0.5 truncate">
-                    {org.owner.email}
+                <div className="space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg">
+                      <User className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <p className="text-foreground truncate text-sm font-semibold">
+                        {org.owner.fullName || 'Workspace Owner'}
+                      </p>
+                      <p className="text-muted-foreground break-all text-xs">
+                        {org.owner.email}
+                      </p>
+                    </div>
                   </div>
                   <Button
                     asChild
                     variant="outline"
                     size="sm"
-                    className="mt-2.5 w-full h-7 gap-1.5 text-xs"
+                    className="h-8 w-full gap-1.5 text-xs"
                   >
-                    <a href={`mailto:${org.owner.email}?subject=Synkazo Support for ${encodeURIComponent(org.name)}`}>
-                      <Mail className="size-3" aria-hidden="true" />
+                    <a
+                      href={`mailto:${org.owner.email}?subject=Synkazo Support for ${encodeURIComponent(org.name)}`}
+                    >
+                      <Mail className="size-3.5" aria-hidden="true" />
                       Email Customer
                     </a>
                   </Button>
                 </div>
               ) : (
-                <span className="text-muted-foreground">No contact assigned</span>
+                <p className="text-muted-foreground text-xs">
+                  No primary contact assigned.
+                </p>
               )}
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-border/70">
-              <div className="flex items-center justify-between">
+            <div className="border-border/60 bg-muted/20 space-y-2.5 rounded-xl border p-3.5">
+              <span className="text-muted-foreground block text-[11px] font-semibold tracking-wider uppercase">
+                Account Overview
+              </span>
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Support Tier</span>
-                <span className="font-semibold text-foreground">{org?.plan.name ?? 'Standard'}</span>
+                <Badge variant="secondary" size="sm">
+                  {org?.plan.name ?? 'Standard'}
+                </Badge>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">Account Status</span>
-                {org && (
-                  <StatusBadge
-                    status={org.status}
-                    label={org.status}
-                    className="capitalize text-xs"
-                  />
-                )}
+                {org && <StatusBadge status={org.status} size="sm" />}
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">Operational Hold</span>
-                <span className="font-semibold text-foreground">
-                  {org?.syncHealth?.isWorkHeld ? 'Active (Held)' : 'None (Active)'}
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Work Execution</span>
+                <StatusBadge
+                  status={org?.syncHealth?.isWorkHeld ? 'paused' : 'active'}
+                  label={org?.syncHealth?.isWorkHeld ? 'Held' : 'Active'}
+                  size="sm"
+                />
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-border/70">
-              <Button asChild variant="ghost" size="sm" className="w-full justify-start h-8 px-2 text-xs">
-                <Link to={`/super-admin/organisations/${organisationId}/activity`}>
-                  <ShieldCheck className="size-3.5 mr-1.5 text-muted-foreground" aria-hidden="true" />
-                  View Organisation Audit Trail
-                </Link>
-              </Button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Billing Standing</span>
+                <StatusBadge
+                  status={org?.paymentHoldActive ? 'error' : 'active'}
+                  label={org?.paymentHoldActive ? 'Payment hold' : 'Good standing'}
+                  size="sm"
+                />
+              </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Operator Support Notes */}
         <div>
           <OrganisationNotesCard
             organisationId={organisationId}

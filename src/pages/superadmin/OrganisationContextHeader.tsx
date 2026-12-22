@@ -1,14 +1,19 @@
+import { format, formatDistanceToNow } from 'date-fns';
 import {
   Activity,
-  ArrowLeftRight,
-  ArrowRight,
   Building2,
-  ChevronRight,
+  CalendarClock,
+  Columns2,
   CreditCard,
   FolderOpen,
+  GitBranch,
   LayoutDashboard,
   LifeBuoy,
+  Play,
+  Plug,
+  Settings,
   Users,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -20,12 +25,15 @@ import {
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
+import HeadingPair from '@/components/shared/HeadingPair';
 import StatusBadge, { getStatusTone } from '@/components/shared/StatusBadge';
+import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
 import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { PlatformIcon } from '@/components/platform';
+import JobIdentityHeader from '@/features/jobs/components/detail/JobIdentityHeader';
 import JobStatusDropdown from '@/features/jobs/components/detail/JobStatusDropdown';
 import { KNOWN_PIPELINE_OBJECTS } from '@/features/jobs/types';
+import ProjectIdentityHeader from '@/features/projects/components/detail/ProjectIdentityHeader';
 import ProjectStatusDropdown from '@/features/projects/components/detail/ProjectStatusDropdown';
 import { cn } from '@/lib/utils';
 import {
@@ -96,6 +104,7 @@ function ProjectHeaderStatusControl({
       options={PROJECT_STATUSES}
       onSelect={(status) => void changeStatus(status)}
       disabled={update.isPending}
+      align="end"
     />
   );
 }
@@ -162,6 +171,7 @@ function JobHeaderStatusControl({
       onToggle={() => void changeEnabled()}
       isSyncing={job.isRunning}
       canDeactivate={!job.isRunning}
+      align="end"
     />
   );
 }
@@ -195,23 +205,28 @@ export default function OrganisationContextHeader() {
   const projectPath = `${organisationPath}/projects/${projectId ?? ''}`;
   const jobPath = `${projectPath}/jobs/${jobId ?? ''}`;
   const projectSection = location.pathname.slice(projectPath.length);
+  const requestedProjectTab = searchParams.get('tab');
   const projectTab =
-    searchParams.get('tab') === 'settings' || projectSection.length > 0
-      ? 'settings'
-      : searchParams.get('tab') === 'connections'
-        ? 'connections'
-        : 'sync-rules';
+    requestedProjectTab === 'scheduler'
+      ? 'scheduler'
+      : requestedProjectTab === 'settings' || projectSection.length > 0
+        ? 'settings'
+        : requestedProjectTab === 'connections'
+          ? 'connections'
+          : 'sync-rules';
   const pipelineRequired =
     project?.destPlatformId === 'hubspot' &&
     Boolean(job && KNOWN_PIPELINE_OBJECTS.has(job.destObject.toLowerCase()));
   const requestedJobTab = searchParams.get('tab');
   const jobTab =
     requestedJobTab === 'field-mapping' ||
-    requestedJobTab === 'run-history' ||
+    requestedJobTab === 'run-sync' ||
     requestedJobTab === 'settings' ||
     (requestedJobTab === 'pipeline' && pipelineRequired)
       ? requestedJobTab
-      : 'overview';
+      : requestedJobTab === 'run-history'
+        ? 'settings'
+        : 'overview';
 
   const jobTabLink = (tab: string) => {
     const params = new URLSearchParams(searchParams);
@@ -236,16 +251,25 @@ export default function OrganisationContextHeader() {
               label: 'Connections',
               to: `${projectPath}?tab=connections`,
               active: projectTab === 'connections',
+              icon: Plug,
             },
             {
               label: 'Sync Flows',
               to: `${projectPath}?tab=sync-rules`,
               active: projectTab === 'sync-rules',
+              icon: Workflow,
+            },
+            {
+              label: 'Scheduler',
+              to: `${projectPath}?tab=scheduler`,
+              active: projectTab === 'scheduler',
+              icon: CalendarClock,
             },
             {
               label: 'Settings',
               to: `${projectPath}?tab=settings`,
               active: projectTab === 'settings',
+              icon: Settings,
             },
           ]
         : [
@@ -253,11 +277,13 @@ export default function OrganisationContextHeader() {
               label: 'Overview',
               to: jobTabLink('overview'),
               active: jobTab === 'overview',
+              icon: LayoutDashboard,
             },
             {
               label: 'Field Mapping',
               to: jobTabLink('field-mapping'),
               active: jobTab === 'field-mapping',
+              icon: Columns2,
             },
             ...(pipelineRequired
               ? [
@@ -265,18 +291,21 @@ export default function OrganisationContextHeader() {
                     label: 'Pipeline',
                     to: jobTabLink('pipeline'),
                     active: jobTab === 'pipeline',
+                    icon: GitBranch,
                   },
                 ]
               : []),
             {
-              label: 'Sync History',
-              to: jobTabLink('run-history'),
-              active: jobTab === 'run-history',
+              label: 'Run Sync',
+              to: jobTabLink('run-sync'),
+              active: jobTab === 'run-sync',
+              icon: Play,
             },
             {
               label: 'Settings',
               to: jobTabLink('settings'),
               active: jobTab === 'settings',
+              icon: Settings,
             },
           ];
 
@@ -290,16 +319,6 @@ export default function OrganisationContextHeader() {
           (orgQuery.isError
             ? 'Organisation unavailable'
             : 'Loading organisation…'));
-  const details =
-    level === 'job'
-      ? job
-        ? `${job.sourceObject} → ${job.destObject} · ${project?.activeEnvironment ?? 'Environment unavailable'} · ${job.lastSyncedAt ? 'Last synced' : 'Not synced yet'}`
-        : 'Sync flow in this project'
-      : level === 'project'
-        ? project
-          ? `${project.sourcePlatformId} → ${project.destPlatformId} · ${project.activeEnvironment} · ${project.lastSyncedAt ? 'Last synced' : 'Not synced yet'}`
-          : 'Project in this organisation'
-        : null;
   const failedQuery =
     level === 'job' && jobQuery.isError
       ? jobQuery
@@ -308,6 +327,17 @@ export default function OrganisationContextHeader() {
         : orgQuery.isError
           ? orgQuery
           : null;
+  const jobOperationalStatus = job?.isRunning
+    ? 'running'
+    : job?.scheduleState === 'paused_limit_reached'
+      ? 'limit_reached'
+      : job?.scheduleState === 'retry_pending'
+        ? 'retry_pending'
+        : job?.scheduleState === 'paused'
+          ? 'schedule_paused'
+          : job?.scheduleState === 'held'
+            ? 'held'
+            : null;
 
   useEffect(() => {
     const active = sectionsRef.current?.querySelector<HTMLElement>(
@@ -324,239 +354,196 @@ export default function OrganisationContextHeader() {
       className="bg-card border-border/70 overflow-hidden rounded-3xl border"
       aria-label="Current workspace"
     >
-      <div className={level === 'organisation' ? 'px-4 py-4 sm:px-5' : 'px-4 pt-3 sm:px-5 sm:pt-4'}>
-        {level !== 'organisation' && (
-          <nav
-            aria-label="Location"
-            className="text-muted-foreground text-xs sm:text-sm"
-          >
-            <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-              <li>
-                <Link
-                  className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                  to="/super-admin/organisations"
-                >
-                  Organisations
-                </Link>
-              </li>
-              <li aria-hidden="true">
-                <ChevronRight className="size-3.5" />
-              </li>
-              <li>
-                <Link
-                  className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                  to={`${organisationPath}/overview`}
-                >
-                  {org?.name ?? 'Selected organisation'}
-                </Link>
-              </li>
-              {projectId && (
-                <>
-                  <li
-                    aria-hidden="true"
-                    className={
-                      level === 'project' ? 'hidden sm:block' : undefined
-                    }
-                  >
-                    <ChevronRight className="size-3.5" />
-                  </li>
-                  <li
-                    className={
-                      level === 'project' ? 'hidden sm:list-item' : undefined
-                    }
-                  >
-                    {level === 'project' ? (
-                      <span
-                        className="text-foreground font-medium"
-                        aria-current="page"
-                      >
-                        {title}
-                      </span>
-                    ) : (
-                      <Link
-                        className="hover:text-foreground rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-                        to={`${projectPath}?tab=sync-rules`}
-                      >
-                        {project?.name ?? 'Project'}
-                      </Link>
-                    )}
-                  </li>
-                </>
-              )}
-              {jobId && (
-                <>
-                  <li aria-hidden="true" className="hidden sm:block">
-                    <ChevronRight className="size-3.5" />
-                  </li>
-                  <li
-                    className="text-foreground hidden font-medium sm:list-item"
-                    aria-current="page"
-                  >
-                    {title}
-                  </li>
-                </>
-              )}
-            </ol>
-          </nav>
-        )}
-
-        <div
-          className={cn(
-            'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
-            level !== 'organisation' && 'mt-3 sm:items-start',
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-            {project ? (
-              <div
-                className="flex shrink-0 items-center gap-1.5"
-                aria-hidden="true"
-              >
-                <PlatformIcon
-                  platformId={project.sourcePlatformId}
-                  variant="avatar"
-                  size="3xl"
-                  className="size-9 rounded-xl sm:size-11"
-                />
-                {(level === 'job' && job ? job.syncDirection === 'two_way' : project.syncMode === 'two_way') ? (
-                  <ArrowLeftRight className="text-muted-foreground size-4" />
-                ) : (
-                  <ArrowRight className="text-muted-foreground size-4" />
-                )}
-                <PlatformIcon
-                  platformId={project.destPlatformId}
-                  variant="avatar"
-                  size="3xl"
-                  className="size-9 rounded-xl sm:size-11"
-                />
-              </div>
-            ) : (
-              <div className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-2xl sm:size-12">
-                <Building2 className="size-6" aria-hidden="true" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1
-                  className={cn(
-                    'min-w-0 leading-tight tracking-tight wrap-break-word',
-                    level === 'organisation'
-                      ? 'font-heading text-xl font-bold sm:text-2xl'
-                      : 'text-lg font-semibold sm:text-xl',
-                  )}
-                >
-                  {title}
-                </h1>
-                {level === 'project' && project && projectId && (
+      {level === 'project' ? (
+        <TenantAdminVisualContext.Provider value={true}>
+          <BadgeAppearanceProvider value="default">
+            {project && projectId ? (
+              <ProjectIdentityHeader
+                name={project.name}
+                sourcePlatformId={project.sourcePlatformId}
+                destPlatformId={project.destPlatformId}
+                syncMode={project.syncMode}
+                activeEnvironment={project.activeEnvironment ?? null}
+                subtitle={
+                  project.createdAt
+                    ? `Created ${format(new Date(project.createdAt), 'MMM d, yyyy')}`
+                    : ''
+                }
+                syncStatus={
+                  project.lastSyncedAt
+                    ? `Last synced ${formatDistanceToNow(new Date(project.lastSyncedAt), { addSuffix: true })}`
+                    : 'Not synced yet'
+                }
+                statusControl={
                   <ProjectHeaderStatusControl
                     organisationId={organisationId}
                     projectId={projectId}
                     project={project}
                   />
+                }
+                action={
+                  failedQuery ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void failedQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-2xl">
+                    <FolderOpen className="size-6" aria-hidden="true" />
+                  </div>
+                  <HeadingPair
+                    level="h1"
+                    title={title}
+                    subtitle="Project in this organisation"
+                  />
+                </div>
+                {failedQuery && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void failedQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
                 )}
-                {level === 'job' && job && project && projectId && (
+              </div>
+            )}
+          </BadgeAppearanceProvider>
+        </TenantAdminVisualContext.Provider>
+      ) : level === 'job' ? (
+        <TenantAdminVisualContext.Provider value={true}>
+          <BadgeAppearanceProvider value="default">
+            {job && project && projectId ? (
+              <JobIdentityHeader
+                name={job.name}
+                projectName={project.name}
+                sourcePlatformId={project.sourcePlatformId}
+                destPlatformId={project.destPlatformId}
+                sourceObject={job.sourceObject}
+                destObject={job.destObject}
+                syncDirection={job.syncDirection}
+                lastSyncedAt={job.lastSyncedAt}
+                activeEnvironment={project.activeEnvironment}
+                operationalStatus={jobOperationalStatus}
+                statusControl={
                   <JobHeaderStatusControl
                     organisationId={organisationId}
                     projectId={projectId}
                     job={job}
                     project={project}
                   />
+                }
+                action={
+                  failedQuery ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void failedQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="bg-primary/10 text-primary flex size-12 shrink-0 items-center justify-center rounded-2xl">
+                    <Workflow className="size-6" aria-hidden="true" />
+                  </div>
+                  <HeadingPair
+                    level="h1"
+                    title={title}
+                    subtitle="Sync flow in this project"
+                  />
+                </div>
+                {failedQuery && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void failedQuery.refetch()}
+                  >
+                    Retry
+                  </Button>
                 )}
               </div>
-              {details && (
-                <p className="text-muted-foreground mt-1 text-sm wrap-break-word">
-                  {details}
-                </p>
+            )}
+          </BadgeAppearanceProvider>
+        </TenantAdminVisualContext.Provider>
+      ) : (
+        <div className="px-4 py-4 sm:px-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+              <div className="bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-2xl sm:size-12">
+                <Building2 className="size-6" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h1 className="font-heading min-w-0 text-xl leading-tight font-bold tracking-tight wrap-break-word sm:text-2xl">
+                  {title}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
+              {org && (
+                <BadgeAppearanceProvider value="default">
+                  <StatusBadge
+                    status={org.status}
+                    label={org.status}
+                    tone={
+                      org.status === 'pending'
+                        ? 'info'
+                        : getStatusTone(org.status)
+                    }
+                    size="md"
+                    className="h-8 gap-2 px-3 text-sm font-medium capitalize"
+                  />
+                  {org.syncHealth?.isWorkHeld && (
+                    <StatusBadge
+                      status="held"
+                      tone="warning"
+                      label={`Work Held (${org.syncHealth.heldJobs})`}
+                      size="md"
+                      className="h-8 gap-2 px-3 text-sm font-medium"
+                    />
+                  )}
+                  {org.paymentHoldActive && (
+                    <StatusBadge
+                      status="danger"
+                      tone="danger"
+                      label="Payment Hold"
+                      size="md"
+                      className="h-8 gap-2 px-3 text-sm font-medium"
+                    />
+                  )}
+                </BadgeAppearanceProvider>
+              )}
+              {failedQuery && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void failedQuery.refetch()}
+                >
+                  Retry
+                </Button>
               )}
             </div>
           </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
-            {level === 'organisation' && org && (
-              <BadgeAppearanceProvider value="default">
-                <StatusBadge
-                  status={org.status}
-                  label={org.status}
-                  tone={
-                    org.status === 'pending'
-                      ? 'info'
-                      : getStatusTone(org.status)
-                  }
-                  size="md"
-                  className="h-8 gap-2 px-3 text-sm font-medium capitalize"
-                />
-                {org.syncHealth?.isWorkHeld && (
-                  <StatusBadge
-                    status="held"
-                    tone="warning"
-                    label={`Work Held (${org.syncHealth.heldJobs})`}
-                    size="md"
-                    className="h-8 gap-2 px-3 text-sm font-medium"
-                  />
-                )}
-                {org.paymentHoldActive && (
-                  <StatusBadge
-                    status="danger"
-                    tone="danger"
-                    label="Payment Hold"
-                    size="md"
-                    className="h-8 gap-2 px-3 text-sm font-medium"
-                  />
-                )}
-              </BadgeAppearanceProvider>
-            )}
-            {project && (
-              <>
-                {(level === 'job' && job
-                  ? job.syncDirection
-                  : project.syncMode) && (
-                  <StatusBadge
-                    status={
-                      level === 'job' && job
-                        ? job.syncDirection
-                        : project.syncMode
-                    }
-                    size="lg"
-                  />
-                )}
-                {project.activeEnvironment && (
-                  <StatusBadge
-                    status={project.activeEnvironment}
-                    label={
-                      project.activeEnvironment === 'sandbox'
-                        ? 'Sandbox'
-                        : 'Production'
-                    }
-                    title={
-                      project.activeEnvironment === 'sandbox'
-                        ? 'Operating in Sandbox — Live customer data is not affected'
-                        : 'Production Sync active'
-                    }
-                    size="sm"
-                  />
-                )}
-              </>
-            )}
-            {failedQuery && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void failedQuery.refetch()}
-              >
-                Retry
-              </Button>
-            )}
-          </div>
         </div>
-      </div>
+      )}
 
       <nav
         ref={sectionsRef}
         aria-label={`${level === 'job' ? 'Sync flow' : level === 'project' ? 'Project' : 'Organisation'} sections`}
-        className={cn(
-          '[scrollbar-width:none] overflow-x-auto px-3 sm:px-4 [&::-webkit-scrollbar]:hidden',
-          level !== 'organisation' && 'mt-2',
-        )}
+        className="[scrollbar-width:none] overflow-x-auto px-3 sm:px-4 [&::-webkit-scrollbar]:hidden"
       >
         <div className="flex min-w-max items-end gap-3 sm:gap-4">
           {sections.map((section) => {

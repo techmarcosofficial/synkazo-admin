@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { useProjectActivityQuery } from '@/queries/useActivity';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
@@ -79,6 +80,8 @@ function triggerLabel(triggeredBy?: string): string | null {
 
 export default function ActivityTab() {
   const { projectId, project, jobs } = useProjectDetailContext();
+  const { hasPermission } = useSynkazoAuth();
+  const canViewLogs = hasPermission('logs.view');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(readStoredPageSize);
 
@@ -151,11 +154,23 @@ export default function ActivityTab() {
     );
   }
 
+  if (!canViewLogs) {
+    return (
+      <div className="space-y-6">
+        {renderHeader()}
+        <ErrorState
+          error={{ response: { status: 403 } }}
+          description="You don't have permission to view project activity. Contact your account admin."
+        />
+      </div>
+    );
+  }
+
   if (query.isError && !res) {
     return (
       <div className="space-y-6">
         {renderHeader()}
-        <ErrorState onRetry={() => query.refetch()} />
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
       </div>
     );
   }

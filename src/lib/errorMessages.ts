@@ -42,6 +42,10 @@ const MESSAGE_PATTERNS: Array<{ pattern: RegExp; message: string }> = [
 // hand-written copy below is more useful to the user than whatever the server sent.
 const PREFER_GENERIC_FOR_STATUS = new Set([401, 429, 500, 503]);
 
+export function isForbiddenError(error: unknown): boolean {
+  return (error as ApiErrorShape | null | undefined)?.response?.status === 403;
+}
+
 export function getUserFriendlyError(error: ApiErrorShape): string {
   const status = error?.response?.status;
   const serverMessage = error?.response?.data?.message;

@@ -247,8 +247,8 @@ describe('OrganisationDetailPage', () => {
       screen.queryByRole('link', { name: 'View sync history' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Queue Board & Workers' }),
-    ).toBeInTheDocument();
+      screen.queryByRole('link', { name: 'Queue Board & Workers' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(
       within(summaryCard).getByRole('button', { name: 'Edit metadata' }),

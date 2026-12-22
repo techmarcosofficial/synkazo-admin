@@ -5,11 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import PlatformCard from './PlatformCard';
 import type { ExtConnection } from '@/components/connections/types';
 
+const authState = vi.hoisted(() => ({
+  hasRole: (): boolean => true,
+  hasPermission: (() => false) as (perm: string) => boolean,
+  currentUser: { id: 'u1', role: 'org_admin' },
+}));
+
 vi.mock('@/lib/synkazoAuth', () => ({
-  useSynkazoAuth: () => ({
-    hasRole: () => true,
-    currentUser: { id: 'u1', role: 'org_admin' },
-  }),
+  useSynkazoAuth: () => authState,
 }));
 
 vi.mock('@/hooks/useConfirmDialog', () => ({
@@ -35,6 +38,9 @@ describe('PlatformCard Progressive Disclosure', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.hasRole = () => true;
+    authState.hasPermission = () => false;
+    authState.currentUser = { id: 'u1', role: 'org_admin' };
   });
 
   it('renders slot state with only Connect CTA', () => {
@@ -213,5 +219,63 @@ describe('PlatformCard Progressive Disclosure', () => {
     // Verifying state should be visible in subtitle and action button
     expect(screen.getByText(/verifying credentials…/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /verifying…/i })).toBeDisabled();
+  });
+
+  it('allows editors with connection.manage permission to manage connections', () => {
+    authState.hasRole = () => false;
+    authState.hasPermission = (perm: string) => perm === 'connection.manage';
+    authState.currentUser = { id: 'u2', role: 'editor' };
+
+    const slotConn: ExtConnection = {
+      id: '',
+      projectId: 'proj-1',
+      platformId: 'servicetitan',
+      connectionType: 'source',
+      environment: 'production',
+      status: 'disconnected',
+    };
+
+    render(
+      <MemoryRouter>
+        <PlatformCard
+          conn={slotConn}
+          onConnect={onConnectMock}
+          onUpdated={onUpdatedMock}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /connect servicetitan/i }),
+    ).toBeEnabled();
+  });
+
+  it('disables connection management for editors without connection.manage permission', () => {
+    authState.hasRole = () => false;
+    authState.hasPermission = () => false;
+    authState.currentUser = { id: 'u2', role: 'editor' };
+
+    const slotConn: ExtConnection = {
+      id: '',
+      projectId: 'proj-1',
+      platformId: 'servicetitan',
+      connectionType: 'source',
+      environment: 'production',
+      status: 'disconnected',
+    };
+
+    render(
+      <MemoryRouter>
+        <PlatformCard
+          conn={slotConn}
+          onConnect={onConnectMock}
+          onUpdated={onUpdatedMock}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /connect servicetitan/i }),
+    ).toBeDisabled();
   });
 });

@@ -1,6 +1,7 @@
 import { format, formatDistanceToNow } from 'date-fns';
 import {
   AlertCircle,
+  ArrowLeftRight,
   Building2,
   CheckCircle2,
   KeyRound,
@@ -18,12 +19,12 @@ import { toast } from 'sonner';
 import type { ProjectAccessGrant } from '@/api/invitations';
 import FormDrawer from '@/components/form/FormDrawer';
 import { cn } from '@/lib/utils';
+import GranularCapabilitiesEditor from '@/components/organisation/GranularCapabilitiesEditor';
 import ProjectMultiSelect from '@/components/shared/ProjectMultiSelect';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Field,
   FieldContent,
@@ -35,12 +36,13 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ALL_PERMISSIONS,
+  GRANULAR_CAPABILITY_GROUPS,
   PERMISSION_GROUPS,
-  PERMISSION_LABELS,
   getPermissionsForRole,
   roleLabel,
 } from '@/lib/permissions';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
+import LifecycleConfirmDialog from '@/pages/superadmin/lifecycle/LifecycleConfirmDialog';
 import {
   useResetPasswordByAdminMutation,
   useDeleteUserMutation,
@@ -110,6 +112,7 @@ export default function MemberDetailDrawer({
   const [confirmAction, setConfirmAction] = useState<'deactivate' | 'reactivate' | null>(null);
   const [actionReason, setActionReason] = useState('');
   const [actionConfirmEmail, setActionConfirmEmail] = useState('');
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState<string | null>(null);
   const [isActionPending, setIsActionPending] = useState(false);
 
   // Password reset state
@@ -128,11 +131,11 @@ export default function MemberDetailDrawer({
   const isOrgAdminActor = currentUser?.role === 'org_admin';
   const canEditEmail =
     !isCurrent &&
-    (currentUser?.role === 'super_admin' ||
-      (isOrgAdminActor &&
-        !!currentUser?.organisationId &&
-        member?.organisationId === currentUser.organisationId &&
-        member?.role !== 'super_admin'));
+    !isSuperAdminActor &&
+    isOrgAdminActor &&
+    !!currentUser?.organisationId &&
+    member?.organisationId === currentUser.organisationId &&
+    member?.role !== 'super_admin';
   const isRoleDisabled =
     isCurrent || member?.isOwner || member?.role === 'super_admin';
   const canResetPassword =
@@ -243,7 +246,9 @@ export default function MemberDetailDrawer({
       });
 
       toast.success('Member details and access updated successfully.');
-      requestClose();
+      if (!isSuperAdminActor) {
+        requestClose();
+      }
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
       const message = e?.response?.data?.message ?? 'Failed to update member';
@@ -255,6 +260,44 @@ export default function MemberDetailDrawer({
     }
   };
 
+  const resetConfirmAction = () => {
+    setConfirmAction(null);
+    setActionReason('');
+    setActionConfirmEmail('');
+    setDeleteErrorMessage(null);
+  };
+
+  const executeDeleteMember = async (reasonText?: string) => {
+    if (!member) return;
+    if (onDeactivate) {
+      await onDeactivate(member, reasonText || undefined);
+    } else {
+      await deleteUserMutation.mutateAsync({
+        id: member.id,
+        reason: reasonText || undefined,
+      });
+      toast.success('Member moved to Trash.');
+    }
+  };
+
+  const handleConfirmSuperAdminDelete = async (reason: string) => {
+    if (!member) return;
+    setIsActionPending(true);
+    setDeleteErrorMessage(null);
+    try {
+      await executeDeleteMember(reason.trim());
+      setIsActive(false);
+      resetConfirmAction();
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } } };
+      const message = e?.response?.data?.message ?? 'Action failed.';
+      setDeleteErrorMessage(message);
+      toast.error(message);
+    } finally {
+      setIsActionPending(false);
+    }
+  };
+
   const handleExecuteLifecycleAction = async () => {
     if (!member || !confirmAction) return;
     setIsActionPending(true);
@@ -263,12 +306,7 @@ export default function MemberDetailDrawer({
 
     try {
       if (confirmAction === 'deactivate') {
-        if (onDeactivate) {
-          await onDeactivate(member, reasonText || undefined);
-        } else {
-          await deleteUserMutation.mutateAsync({ id: member.id, reason: reasonText || undefined });
-          toast.success('Member moved to Trash.');
-        }
+        await executeDeleteMember(reasonText);
       } else {
         if (onReactivate) {
           await onReactivate(member);
@@ -282,9 +320,7 @@ export default function MemberDetailDrawer({
       }
 
       setIsActive(nextActive);
-      setConfirmAction(null);
-      setActionReason('');
-      setActionConfirmEmail('');
+      resetConfirmAction();
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
       toast.error(e?.response?.data?.message ?? 'Action failed.');
@@ -343,6 +379,45 @@ export default function MemberDetailDrawer({
     .trim()
     .slice(0, 2)
     .toUpperCase();
+
+  const isDeleteDisabled =
+    confirmAction === 'deactivate' &&
+    isSuperAdmin &&
+    (actionConfirmEmail.trim().toLowerCase() !== member.email.toLowerCase() ||
+      actionReason.trim().length < 10);
+
+  const renderDeleteFields = () => (
+    <div className="space-y-2 pt-1">
+      <div className="space-y-1.5">
+        <Label
+          htmlFor="deactivate-reason"
+          className="text-xs text-foreground font-medium"
+        >
+          Reason for deletion
+        </Label>
+        <Input
+          id="deactivate-reason"
+          placeholder="e.g. Employee offboarding, inactive..."
+          value={actionReason}
+          onChange={(e) => setActionReason(e.target.value)}
+          className="h-8 text-xs bg-background"
+        />
+      </div>
+      {isSuperAdmin ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="delete-confirm-email" className="text-xs">
+            Type {member.email} to confirm
+          </Label>
+          <Input
+            id="delete-confirm-email"
+            value={actionConfirmEmail}
+            onChange={(event) => setActionConfirmEmail(event.target.value)}
+            className="h-8 text-xs bg-background"
+          />
+        </div>
+      ) : null}
+    </div>
+  );
 
   return (
     <Tabs
@@ -437,16 +512,19 @@ export default function MemberDetailDrawer({
         footer={(requestClose) => (
           <div className="flex w-full items-center justify-between gap-3">
             <div>
-              {onTransferOwnership && member.isOwner && !isCurrent && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => onTransferOwnership(member)}
-                >
-                  Transfer ownership
-                </Button>
-              )}
+              {!isSuperAdminActor &&
+                onTransferOwnership &&
+                member.isOwner &&
+                !isCurrent && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => onTransferOwnership(member)}
+                  >
+                    Transfer ownership
+                  </Button>
+                )}
             </div>
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={requestClose}>
@@ -466,9 +544,21 @@ export default function MemberDetailDrawer({
         )}
       >
         {/* TAB 1: Profile & Details */}
-        <TabsContent value="details" className="space-y-5 outline-none py-1 mt-0">
+        <TabsContent
+          value="details"
+          className={cn(
+            'outline-none py-1 mt-0',
+            isSuperAdminActor ? 'space-y-4' : 'space-y-5',
+          )}
+        >
           {/* User Information */}
-          <div className="space-y-3">
+          <div
+            className={cn(
+              'space-y-3',
+              isSuperAdminActor &&
+                'rounded-xl border border-border/60 bg-card/50 p-3.5',
+            )}
+          >
             <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               User Information
             </h4>
@@ -524,9 +614,16 @@ export default function MemberDetailDrawer({
                     disabled={updateUserMutation.isPending}
                     aria-invalid={!!emailError}
                     aria-describedby={
-                      emailError ? 'member-email-error' : 'member-email-help'
+                      emailError
+                        ? 'member-email-error'
+                        : !isSuperAdminActor
+                          ? 'member-email-help'
+                          : undefined
                     }
-                    className="h-8 text-xs"
+                    className={cn(
+                      'h-8 text-xs',
+                      isSuperAdminActor && 'bg-muted/30 text-muted-foreground',
+                    )}
                   />
                   {emailError ? (
                     <p
@@ -536,7 +633,7 @@ export default function MemberDetailDrawer({
                     >
                       {emailError}
                     </p>
-                  ) : (
+                  ) : !isSuperAdminActor ? (
                     <p id="member-email-help" className="text-[11px] text-muted-foreground">
                       {isCurrent
                         ? 'Change your own email from Profile, where it is verified.'
@@ -546,7 +643,7 @@ export default function MemberDetailDrawer({
                             : 'Select Change email to edit this member’s sign-in email.'
                           : 'Only an administrator can change this email address.'}
                     </p>
-                  )}
+                  ) : null}
                 </FieldContent>
               </Field>
 
@@ -565,11 +662,17 @@ export default function MemberDetailDrawer({
           </div>
 
           {/* Activity Timestamps */}
-          <div className="border-t border-border/60 pt-4 space-y-2">
+          <div
+            className={cn(
+              isSuperAdminActor
+                ? 'rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-2.5'
+                : 'border-t border-border/60 pt-4 space-y-2',
+            )}
+          >
             <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Activity & Dates
             </h4>
-            <div className="grid grid-cols-2 gap-4 pt-1">
+            <div className="grid grid-cols-2 gap-4 pt-0.5">
               <div className="space-y-0.5">
                 <p className="text-muted-foreground text-[11px]">Joined</p>
                 <p className="font-medium text-foreground text-xs">
@@ -593,13 +696,19 @@ export default function MemberDetailDrawer({
 
           {/* Password & Security Section */}
           {canResetPassword && (
-            <div className="border-t border-border/60 pt-4 space-y-3">
+            <div
+              className={cn(
+                isSuperAdminActor
+                  ? 'rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-2.5'
+                  : 'border-t border-border/60 pt-4 space-y-3',
+              )}
+            >
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                   <KeyRound className="size-3.5" />
                   Password & Security
                 </h4>
-                {!showManualPassword && (
+                {!showManualPassword && !isSuperAdminActor && (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -611,7 +720,23 @@ export default function MemberDetailDrawer({
                 )}
               </div>
 
-              {!showManualPassword ? (
+              {isSuperAdminActor ? (
+                <div className="flex items-center justify-between gap-3 pt-0.5">
+                  <p className="text-xs font-medium text-foreground">
+                    Reset Password
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 text-xs shrink-0"
+                    loading={isSendingResetEmail}
+                    onClick={handleSendResetEmail}
+                  >
+                    <Mail className="size-3.5" />
+                    Send Reset Link
+                  </Button>
+                </div>
+              ) : !showManualPassword ? (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border/50 bg-muted/10 p-3">
                   <div className="space-y-0.5 min-w-0">
                     <p className="text-xs font-medium text-foreground">
@@ -710,12 +835,18 @@ export default function MemberDetailDrawer({
 
           {/* Account Status & Inline Lifecycle Actions */}
           {!isCurrent && member.role !== 'super_admin' && (
-            <div className="border-t border-border/60 pt-4 space-y-3">
+            <div
+              className={cn(
+                isSuperAdminActor
+                  ? 'rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-3'
+                  : 'border-t border-border/60 pt-4 space-y-3',
+              )}
+            >
               <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Account Status
               </h4>
 
-              {confirmAction ? (
+              {confirmAction && !(isSuperAdminActor && confirmAction === 'deactivate') ? (
                 <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3.5 space-y-3">
                   <div className="flex items-start gap-2.5">
                     <AlertCircle className="size-4 text-destructive shrink-0 mt-0.5" />
@@ -732,39 +863,13 @@ export default function MemberDetailDrawer({
                       </p>
                     </div>
                   </div>
-                  {confirmAction === 'deactivate' && (
-                    <div className="space-y-1.5 pt-1">
-                      <Label
-                        htmlFor="deactivate-reason"
-                        className="text-xs text-foreground font-medium"
-                      >
-                        Reason for deletion
-                      </Label>
-                      <Input
-                        id="deactivate-reason"
-                        placeholder="e.g. Employee offboarding, inactive..."
-                        value={actionReason}
-                        onChange={(e) => setActionReason(e.target.value)}
-                        className="h-8 text-xs bg-background"
-                      />
-                      {isSuperAdmin ? (
-                        <>
-                          <Label htmlFor="delete-confirm-email" className="text-xs">Type {member.email} to confirm</Label>
-                          <Input id="delete-confirm-email" value={actionConfirmEmail} onChange={(event) => setActionConfirmEmail(event.target.value)} />
-                        </>
-                      ) : null}
-                    </div>
-                  )}
+                  {confirmAction === 'deactivate' && renderDeleteFields()}
                   <div className="flex items-center justify-end gap-2 pt-1">
                     <Button
                       variant="ghost"
                       size="sm"
                       className="h-7 text-xs"
-                      onClick={() => {
-                        setConfirmAction(null);
-                        setActionReason('');
-                        setActionConfirmEmail('');
-                      }}
+                      onClick={resetConfirmAction}
                       disabled={isActionPending}
                     >
                       Cancel
@@ -778,7 +883,7 @@ export default function MemberDetailDrawer({
                       size="sm"
                       className="h-7 text-xs"
                       loading={isActionPending}
-                      disabled={confirmAction === 'deactivate' && isSuperAdmin && (actionConfirmEmail.trim().toLowerCase() !== member.email.toLowerCase() || actionReason.trim().length < 10)}
+                      disabled={isDeleteDisabled}
                       onClick={handleExecuteLifecycleAction}
                     >
                       {confirmAction === 'deactivate'
@@ -793,11 +898,13 @@ export default function MemberDetailDrawer({
                     <p className="text-xs font-medium text-foreground">
                       {isActive ? 'Active Member' : 'Deactivated Member'}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {isActive
-                        ? 'Has active access to assigned projects and organisation.'
-                        : 'Access is suspended until restored.'}
-                    </p>
+                    {(!isSuperAdminActor || !isActive) && (
+                      <p className="text-[11px] text-muted-foreground">
+                        {isActive
+                          ? 'Has active access to assigned projects and organisation.'
+                          : 'Access is suspended until restored.'}
+                      </p>
+                    )}
                   </div>
                   <div>
                     {isActive ? (
@@ -831,12 +938,34 @@ export default function MemberDetailDrawer({
                 </div>
               )}
 
-              {member.isOwner && (
-                <p className="text-[11px] text-muted-foreground italic">
-                  This member is the organisation owner. Transfer ownership
-                  before deactivating.
-                </p>
-              )}
+              {member.isOwner &&
+                (isSuperAdminActor && onTransferOwnership && !isCurrent ? (
+                  <div className="border-t border-border/60 pt-3 flex items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="text-xs font-medium text-foreground">
+                        Organisation Owner
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Transfer ownership before deactivating.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs shrink-0"
+                      onClick={() => onTransferOwnership(member)}
+                    >
+                      <ArrowLeftRight className="size-3.5" />
+                      Transfer ownership
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground italic">
+                    This member is the organisation owner. Transfer ownership
+                    before deactivating.
+                  </p>
+                ))}
             </div>
           )}
         </TabsContent>
@@ -911,14 +1040,17 @@ export default function MemberDetailDrawer({
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Project Access Grants
                 </h4>
-                <p className="text-muted-foreground text-[11px] leading-tight">
-                  Only the selected projects will be accessible to this editor.
-                  Leave empty for no project access.
-                </p>
+                {!isSuperAdminActor && (
+                  <p className="text-muted-foreground text-[11px] leading-tight">
+                    Only the selected projects will be accessible to this editor.
+                    Leave empty for no project access.
+                  </p>
+                )}
                 <ProjectMultiSelect
                   value={projectIds}
                   onChange={setProjectIds}
                   organisationId={orgId}
+                  allowSelectAll={isSuperAdminActor}
                 />
               </div>
 
@@ -933,59 +1065,45 @@ export default function MemberDetailDrawer({
                     {editPerms.length} assigned
                   </span>
                 </div>
-                <div className="space-y-3">
-                  {EDITABLE_PERMISSION_GROUPS.map((group) => {
-                    const groupCheckedCount = group.perms.filter((p) =>
-                      editPerms.includes(p as Permission),
-                    ).length;
-
-                    return (
-                      <div
-                        key={group.label}
-                        className="rounded-lg border border-border/60 bg-muted/10 p-2.5 space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-xs px-1">
-                          <span className="font-semibold text-foreground text-xs">
-                            {group.label}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {groupCheckedCount} / {group.perms.length} enabled
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 gap-1">
-                          {group.perms.map((perm) => (
-                            <label
-                              key={perm}
-                              className="hover:bg-muted/40 flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors"
-                            >
-                              <Checkbox
-                                checked={editPerms.includes(perm as Permission)}
-                                onCheckedChange={() =>
-                                  togglePerm(perm as Permission)
-                                }
-                                id={`perm-${perm}`}
-                              />
-                              <div className="min-w-0 flex-1 flex items-baseline justify-between gap-2">
-                                <span className="text-xs font-medium text-foreground">
-                                  {PERMISSION_LABELS[perm as Permission] ||
-                                    perm}
-                                </span>
-                                <span className="text-muted-foreground font-mono text-[10px] shrink-0">
-                                  {perm}
-                                </span>
-                              </div>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <GranularCapabilitiesEditor
+                  selected={editPerms}
+                  onToggle={togglePerm}
+                  groups={
+                    isSuperAdminActor
+                      ? GRANULAR_CAPABILITY_GROUPS
+                      : EDITABLE_PERMISSION_GROUPS
+                  }
+                  columns={1}
+                  showRawKeys={!isSuperAdminActor}
+                  idPrefix="perm"
+                />
               </div>
             </>
           )}
         </TabsContent>
       </FormDrawer>
+
+      {isSuperAdminActor && (
+        <LifecycleConfirmDialog
+          open={confirmAction === 'deactivate'}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !isActionPending) {
+              resetConfirmAction();
+            }
+          }}
+          title="Delete member"
+          description={`Removes ${member.email} from the organisation. Owner + last-active-admin are protected server-side.`}
+          actionLabel="Delete"
+          tone="danger"
+          organisationName={member.email}
+          requiresNameConfirm={true}
+          minReasonLength={10}
+          reasonPlaceholder="Why is this member being deleted?"
+          isSubmitting={isActionPending}
+          errorMessage={deleteErrorMessage}
+          onSubmit={({ reason }) => handleConfirmSuperAdminDelete(reason)}
+        />
+      )}
     </Tabs>
   );
 }

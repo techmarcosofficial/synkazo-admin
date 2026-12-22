@@ -117,6 +117,7 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useSynkazoAuth();
+  const canViewProjects = hasPermission('project.view');
   const canCreateProject = hasPermission('project.create');
   const openCreateProjectDialog = useCreateProjectStore((s) => s.open);
 
@@ -143,7 +144,7 @@ export default function ProjectsPage() {
   const jobsQuery = useJobsQuery();
 
   const isLoading = projectsQuery.isLoading || jobsQuery.isLoading;
-  const isError = projectsQuery.isError || jobsQuery.isError;
+  const isError = projectsQuery.isError;
   const projects = (projectsQuery.data ?? []) as ProjectExtended[];
   const jobs = jobsQuery.data ?? [];
 
@@ -274,7 +275,12 @@ export default function ProjectsPage() {
           />
         </ManagementCardHeader>
 
-        {isLoading ? (
+        {!canViewProjects ? (
+          <ErrorState
+            error={{ response: { status: 403 } }}
+            description="You don't have permission to view projects. Contact your account admin."
+          />
+        ) : isLoading ? (
           viewMode === 'table' ? (
             <Card className="overflow-hidden py-0">
               <SkeletonTable rows={6} columns={7} />
@@ -284,6 +290,7 @@ export default function ProjectsPage() {
           )
         ) : isError ? (
           <ErrorState
+            error={projectsQuery.error}
             onRetry={() => {
               projectsQuery.refetch();
               jobsQuery.refetch();

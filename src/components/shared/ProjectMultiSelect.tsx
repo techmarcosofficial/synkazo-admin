@@ -24,12 +24,14 @@ interface ProjectMultiSelectProps {
   value: string[];
   onChange: (projectIds: string[]) => void;
   organisationId?: string;
+  allowSelectAll?: boolean;
 }
 
 export default function ProjectMultiSelect({
   value,
   onChange,
   organisationId,
+  allowSelectAll = false,
 }: ProjectMultiSelectProps) {
   const { currentUser } = useSynkazoAuth();
   const projectsQuery = useProjectsQuery();
@@ -49,6 +51,19 @@ export default function ProjectMultiSelect({
         ? value.filter((id) => id !== projectId)
         : [...value, projectId],
     );
+  };
+
+  const allSelected =
+    projects.length > 0 && projects.every((p) => value.includes(p.id));
+
+  const toggleAll = () => {
+    if (allSelected) {
+      const visibleIds = new Set(projects.map((p) => p.id));
+      onChange(value.filter((id) => !visibleIds.has(id)));
+      return;
+    }
+    const merged = new Set([...value, ...projects.map((p) => p.id)]);
+    onChange(Array.from(merged));
   };
 
   const remove = (projectId: string) =>
@@ -84,6 +99,16 @@ export default function ProjectMultiSelect({
             <CommandList>
               <CommandEmpty>No projects found.</CommandEmpty>
               <CommandGroup>
+                {allowSelectAll && projects.length > 0 && (
+                  <CommandItem
+                    value="Select all projects"
+                    data-checked={allSelected}
+                    onSelect={toggleAll}
+                    className="font-medium border-b border-border/50 mb-1"
+                  >
+                    Select all projects
+                  </CommandItem>
+                )}
                 {projects.map((project) => (
                   <CommandItem
                     key={project.id}

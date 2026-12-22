@@ -5,6 +5,7 @@ import { jobsApi } from '@/api/jobs';
 import { projectsApi } from '@/api/projects';
 import { syncLogsApi } from '@/api/syncLogs';
 import { isEnvironmentFullyConnected } from '@/features/projects/lib/projectConnections';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import type {
   FieldMapping,
   Job,
@@ -192,6 +193,10 @@ export function useJobDetailQuery(
   jobId: string,
   enabled = true,
 ) {
+  const { hasPermission } = useSynkazoAuth();
+  const canViewJob = hasPermission('job.view');
+  const canViewLogs = hasPermission('logs.view');
+
   return useQuery({
     queryKey: jobDetailQueryKey(projectId, jobId),
     queryFn: async (): Promise<JobDetailData> => {
@@ -204,7 +209,11 @@ export function useJobDetailQuery(
         ps,
       ] = await Promise.all([
         jobsApi.getJob(projectId, jobId),
-        syncLogsApi.listRunLogs(projectId, jobId, { limit: 20 }),
+        canViewLogs
+          ? syncLogsApi
+              .listRunLogs(projectId, jobId, { limit: 20 })
+              .catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
         jobsApi
           .listFieldMappings(projectId, jobId)
           .then(consolidateMappings)
@@ -236,7 +245,7 @@ export function useJobDetailQuery(
         pipelineConfigured: !pipeReq || psAny?.['configured'] === true,
       };
     },
-    enabled: enabled && !!projectId && !!jobId,
+    enabled: enabled && !!projectId && !!jobId && canViewJob,
   });
 }
 

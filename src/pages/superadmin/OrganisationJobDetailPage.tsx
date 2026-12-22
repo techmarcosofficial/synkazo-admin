@@ -1,4 +1,4 @@
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CalendarClock,
@@ -7,218 +7,302 @@ import {
   Play,
   RotateCcw,
   Settings2,
-  Timer,
   Workflow,
+  type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { toast } from 'sonner';
 
-import RunJobDialog, { type RunJobDialogValues } from './projects/RunJobDialog';
 import OrganisationJobMappingPanel from './OrganisationJobMappingPanel';
 import OrganisationJobPipelinePanel from './OrganisationJobPipelinePanel';
+import OrganisationJobRunSyncPanel from './projects/OrganisationJobRunSyncPanel';
+import OrganisationJobSyncHistorySection from './projects/OrganisationJobSyncHistorySection';
 
+import { jobsApi } from '@/api/jobs';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
 import HeadingPair from '@/components/shared/HeadingPair';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
-import StatusBadge from '@/components/shared/StatusBadge';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
+import { TenantAdminVisualContext } from '@/components/shared/TenantAdminVisualContext';
+import SyncRunProgress from '@/components/sync/SyncRunProgress';
+import { BadgeAppearanceProvider } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
+import {
+  JobDetailProvider,
+  type JobDetailContextValue,
+} from '@/features/jobs/components/detail/context';
 import JobSummaryMetric from '@/features/jobs/components/detail/JobSummaryMetric';
-import JobGeneralCard from '@/features/jobs/components/detail/settings/JobGeneralCard';
-import JobRetryCard from '@/features/jobs/components/detail/settings/JobRetryCard';
-import JobSkipUpdateCard from '@/features/jobs/components/detail/settings/JobSkipUpdateCard';
-import SyncDirectionFields from '@/features/jobs/components/SyncDirectionFields';
+import {
+  DataformaCustomerCursorCard,
+  JobDangerZoneCard,
+  JobGeneralCard,
+  JobRetryCard,
+  JobScheduleSettings,
+  JobScheduleSettingsHeader,
+  JobSkipUpdateCard,
+  JobSyncDirectionCard,
+} from '@/features/jobs/components/detail/settings';
 import JobScheduleModal from '@/features/jobs/components/schedule/JobScheduleModal';
+import type {
+  ConsolidatedMapping,
+  ExtJob,
+  ExtSyncRun,
+  ScheduleTogglePayload,
+} from '@/features/jobs/hooks';
+import type { JobDetailTabId } from '@/features/jobs/lib/jobDetailTabs';
+import {
+  capitalizeFirst,
+  formatScheduledAt,
+  getNextRunCardState,
+  hasScheduleDefinition,
+} from '@/features/jobs/lib/jobScheduleSettings';
+import { KNOWN_PIPELINE_OBJECTS } from '@/features/jobs/types';
+import { formatSchedule } from '@/features/jobs/utils';
 import SetupJourneyCard, {
   type SetupJourneyStep,
 } from '@/features/onboarding/components/SetupJourneyCard';
-import { KNOWN_PIPELINE_OBJECTS } from '@/features/jobs/types';
-import { formatDurationMs } from '@/features/projects/lib/syncJobSummary';
+import { deriveSyncJobSummary } from '@/features/projects/lib/syncJobSummary';
+import { BROWSER_TIMEZONE } from '@/lib/timezones';
+import { cn } from '@/lib/utils';
+import { usePriorityQueueQuery } from '@/queries/usePriorityQueue';
 import {
+  useRunSuperAdminJobMutation,
+  useSetSuperAdminJobEnabledMutation,
   useSuperAdminJobQuery,
   useSuperAdminJobRunsQuery,
+  useSuperAdminProjectConnectionsQuery,
   useSuperAdminProjectQuery,
-  useRunSuperAdminJobMutation,
   useSuperAdminRunStatusQuery,
-  useSetSuperAdminJobEnabledMutation,
-  useSetSuperAdminJobSyncEnabledMutation,
   useUpdateSuperAdminJobMutation,
 } from '@/queries/useSuperAdmin';
 import type {
+  PriorityQueueConfig,
+  Project,
   SuperAdminJobDetail,
   SuperAdminJobRunListItem,
   SuperAdminProjectDetail,
-} from '@/types/superAdmin';
+  SyncRun,
+} from '@/types';
 
 type JobTab =
-  'overview' | 'field-mapping' | 'pipeline' | 'run-history' | 'settings';
-type SettingsSection = 'general' | 'advanced' | 'closed';
+  | 'overview'
+  | 'field-mapping'
+  | 'pipeline'
+  | 'run-sync'
+  | 'settings';
+type JobSettingsSectionId =
+  | 'general'
+  | 'schedule'
+  | 'advanced'
+  | 'sync-history';
 
-function dateLabel(value: string | null): string {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Unavailable' : format(date, 'PPp');
+interface JobSettingsSectionDef {
+  id: JobSettingsSectionId;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  group: 'settings' | 'activity';
+  ownHeading?: boolean;
 }
 
-function DetailItem({
-  label,
-  value,
-}: {
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <div className="bg-muted/40 min-w-0 rounded-2xl border p-3">
-      <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
-      <dd className="mt-1 text-sm font-semibold [overflow-wrap:anywhere]">
-        {value ?? '—'}
-      </dd>
-    </div>
-  );
+const JOB_SETTINGS_SECTIONS: JobSettingsSectionDef[] = [
+  {
+    id: 'general',
+    label: 'General',
+    description: 'Job identity, objects, sync direction, and danger zone.',
+    icon: Settings2,
+    group: 'settings',
+  },
+  {
+    id: 'schedule',
+    label: 'Scheduler',
+    description:
+      'Automated sync schedule and interval settings for this sync flow.',
+    icon: CalendarClock,
+    group: 'settings',
+    ownHeading: true,
+  },
+  {
+    id: 'advanced',
+    label: 'Advanced',
+    description: 'Retry behavior, matched records, and saved progress.',
+    icon: RotateCcw,
+    group: 'settings',
+  },
+  {
+    id: 'sync-history',
+    label: 'Sync History',
+    description: 'Review each sync run and expand it for page and record details.',
+    icon: History,
+    group: 'activity',
+    ownHeading: true,
+  },
+];
+
+function formatCheckpointDate(value?: string | null) {
+  if (!value) return 'Not available';
+  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)
+    ? value
+    : `${value.replace(' ', 'T')}Z`;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
 }
 
 function JobOverview({
   job,
-  runAction,
-  runStatus,
   runs,
+  priorityQueue,
+  onOpenSchedule,
+  onSyncNow,
+  runProgress,
 }: {
   job: SuperAdminJobDetail;
-  runAction: ReactNode;
-  runStatus: ReactNode;
   runs: SuperAdminJobRunListItem[];
+  priorityQueue?: PriorityQueueConfig | null;
+  onOpenSchedule: () => void;
+  onSyncNow: () => void;
+  runProgress: ReactNode;
 }) {
-  const failures = job.recentFailures ?? [];
-  const schedule =
-    job.scheduleMode === 'interval' && job.intervalMinutes != null
-      ? `Every ${job.intervalMinutes} minutes`
-      : job.scheduleMode === 'daily_time' && job.scheduleTimes?.length
-        ? `Daily at ${job.scheduleTimes.join(', ')}`
-        : job.scheduleMode === 'day_specific' && job.scheduleTimes?.length
-          ? `${job.scheduleTimes.join(', ')} on selected days`
-          : job.cronExpression || 'Not configured';
-  const durations = runs
-    .map((run) => run.durationMs)
-    .filter((duration): duration is number => duration != null);
-  const averageDuration = durations.length
-    ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length
-    : null;
+  const priorityModeActive = priorityQueue?.schedulerMode === 'priority';
+  const projectQueue = priorityQueue?.queue;
+  const isTwoWay = job.syncDirection === 'two_way';
+  const scheduleActive =
+    job.syncEnabled &&
+    (job.scheduleState === 'active' ||
+      job.scheduleState === 'retry_pending' ||
+      job.scheduleState === 'resume_pending');
+  const nextRunAt = priorityModeActive
+    ? projectQueue?.nextStartAt
+    : job.nextRunAt;
+  const scheduleSummary = isTwoWay
+    ? 'Managed automatically'
+    : priorityModeActive && projectQueue
+      ? projectQueue.scheduleMode === 'one_time'
+        ? `Once on ${formatScheduledAt(projectQueue.oneTimeAt, BROWSER_TIMEZONE)}`
+        : formatSchedule({
+            scheduleMode: projectQueue.scheduleMode ?? undefined,
+            intervalMinutes: projectQueue.intervalMinutes,
+            scheduleTimes: projectQueue.scheduleTimes ?? undefined,
+            scheduleDays: projectQueue.scheduleDays ?? undefined,
+            cronExpression: projectQueue.startCronExpression,
+          })
+      : formatSchedule(job as unknown as ExtJob);
+  const scheduleConfigured = isTwoWay
+    ? true
+    : priorityModeActive
+      ? Boolean(
+          projectQueue &&
+          hasScheduleDefinition({
+            scheduleMode: projectQueue.scheduleMode,
+            intervalMinutes: projectQueue.intervalMinutes,
+            scheduleTimes: projectQueue.scheduleTimes,
+            scheduleDays: projectQueue.scheduleDays,
+            cronExpression: projectQueue.startCronExpression,
+            oneTimeAt: projectQueue.oneTimeAt,
+          }),
+        )
+      : hasScheduleDefinition(job as unknown as ExtJob);
+  const schedulePaused = priorityModeActive
+    ? projectQueue?.status === 'paused'
+    : !scheduleActive;
+  const nextRunCard = getNextRunCardState({
+    scheduleConfigured,
+    schedulePaused,
+    nextRunAt,
+    timezone: BROWSER_TIMEZONE,
+  });
+  const performance = deriveSyncJobSummary(
+    job,
+    runs.map((run) => ({
+      ...run,
+      durationMs: run.durationMs ?? undefined,
+    })),
+  );
+
+  const summaryCards = [
+    {
+      label: 'Total records synced',
+      value: (job.recordsSynced ?? 0).toLocaleString(),
+      icon: Database,
+    },
+    {
+      label: 'Last run',
+      value: performance.lastSyncAt
+        ? formatDistanceToNow(new Date(performance.lastSyncAt), {
+            addSuffix: true,
+          })
+        : 'Never',
+      icon: History,
+    },
+    {
+      label: 'Next run',
+      value: nextRunCard.value,
+      icon: Play,
+    },
+    {
+      label: 'Schedule',
+      value: scheduleConfigured
+        ? capitalizeFirst(scheduleSummary)
+        : 'Not configured',
+      icon: CalendarClock,
+    },
+  ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <HeadingPair
-          level="h2"
-          visualLevel="section"
-          title="Sync overview"
-          subtitle="Current job and schedule state."
-        />
-        {runAction}
-      </div>
-      {runStatus}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <JobSummaryMetric
-          icon={Database}
-          label="Total records synced"
-          value={(job.recordsSynced ?? 0).toLocaleString()}
-          description="Across all executions"
-        />
-        <JobSummaryMetric
-          icon={History}
-          label="Last run"
-          value={
-            job.lastSyncedAt
-              ? formatDistanceToNow(new Date(job.lastSyncedAt), {
-                  addSuffix: true,
-                })
-              : 'Never'
-          }
-          description={
-            job.lastSyncedAt
-              ? 'Previous sync execution'
-              : 'No runs recorded yet'
-          }
-        />
-        <JobSummaryMetric
-          icon={Play}
-          label="Next run"
-          value={
-            job.syncEnabled && job.nextRunAt
-              ? dateLabel(job.nextRunAt)
-              : job.syncEnabled
-                ? 'Pending'
-                : 'Paused'
-          }
-          description={
-            job.syncEnabled ? 'Current scheduled time' : 'Schedule is paused'
-          }
-        />
-        <JobSummaryMetric
-          icon={CalendarClock}
-          label="Schedule at"
-          value={schedule}
-          description={
-            job.scheduleMode || job.cronExpression
-              ? 'Current schedule'
-              : 'Configure a schedule'
-          }
-        />
-        <JobSummaryMetric
-          icon={Timer}
-          label="Avg duration"
-          value={
-            averageDuration == null ? '—' : formatDurationMs(averageDuration)
-          }
-          description="Based on recent runs"
-        />
-      </div>
+    <div className="space-y-5">
+      <div className="min-w-0 space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <HeadingPair
+            level="h2"
+            visualLevel="section"
+            title="Sync overview"
+            subtitle="Monitor sync activity and trigger fresh data syncs whenever you need to."
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={onOpenSchedule}>
+              <CalendarClock /> Schedule
+            </Button>
+            <Button
+              id="sync-now-button"
+              size="sm"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 font-medium shadow-xs"
+              onClick={onSyncNow}
+              disabled={job.isRunning}
+            >
+              <Play /> Sync now
+            </Button>
+          </div>
+        </div>
 
-      <Card className="gap-0 py-0">
-        <CardHeader className="px-4 py-3">
-          <CardTitle>Recent failed runs</CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 pb-4">
-          {failures.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              No recent failed runs.
-            </p>
-          ) : (
-            <ul className="divide-y rounded-3xl border">
-              {failures.map((failure) => (
-                <li
-                  key={failure.id}
-                  className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {dateLabel(failure.startedAt)}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      Run {failure.id}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-muted-foreground">
-                      {failure.failedCount} failed · {failure.totalFetched}{' '}
-                      fetched
-                    </span>
-                <StatusBadge status={failure.status} label={failure.status} tone="danger" />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        <div className="space-y-5">
+          {runProgress}
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {summaryCards.map((card) => (
+              <JobSummaryMetric key={card.label} {...card} />
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -259,7 +343,7 @@ function JobSetupJourney({
     ? 'field-mapping'
     : !pipelineReady
       ? 'pipeline'
-      : 'overview';
+      : 'run-sync';
   const steps: SetupJourneyStep[] = [
     {
       title: 'Field Mapping',
@@ -289,8 +373,8 @@ function JobSetupJourney({
       description:
         'Run a limited sync and review the result before automating it.',
       status: mappingReady && pipelineReady ? 'current' : 'upcoming',
-      isCurrentTab: activeTab === 'overview',
-      onSelect: () => onTabChange('overview'),
+      isCurrentTab: activeTab === 'run-sync' || activeTab === 'overview',
+      onSelect: () => onTabChange('run-sync'),
     },
     {
       title: 'Automate (optional)',
@@ -327,343 +411,289 @@ function JobSetupJourney({
             ? 'Configure Pipeline'
             : 'Run Limited Sync'
       }
-      onContinue={stage === 'overview' ? onRun : () => onTabChange(stage)}
+      onContinue={stage === 'run-sync' ? onRun : () => onTabChange(stage)}
     />
+  );
+}
+
+function CheckpointInformation({ job }: { job: SuperAdminJobDetail }) {
+  const hasCheckpoint =
+    job.checkpointPage != null ||
+    Boolean(job.checkpointSince) ||
+    job.syncAllPage != null;
+
+  return (
+    <section aria-labelledby="job-checkpoint-title">
+      <HeadingPair
+        visualLevel="card"
+        level="h3"
+        titleId="job-checkpoint-title"
+        title="Sync progress"
+        subtitle="Where the last sync left off, so an interrupted sync can pick up instead of starting over."
+        className="mb-4"
+      />
+
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="bg-muted/50 rounded-3xl border px-3 py-2.5">
+          <dt className="text-muted-foreground text-xs">Last position</dt>
+          <dd className="mt-1 text-sm font-medium">
+            {job.checkpointPage != null
+              ? `Page ${job.checkpointPage}`
+              : 'No saved page'}
+          </dd>
+        </div>
+        <div className="bg-muted/50 rounded-3xl border px-3 py-2.5">
+          <dt className="text-muted-foreground text-xs">Last updated</dt>
+          <dd className="mt-1 text-sm font-medium">
+            {formatCheckpointDate(job.checkpointSince)}
+          </dd>
+        </div>
+        <div className="bg-muted/50 rounded-3xl border px-3 py-2.5">
+          <dt className="text-muted-foreground text-xs">
+            Full re-sync position
+          </dt>
+          <dd className="mt-1 text-sm font-medium">
+            {job.syncAllPage != null
+              ? `Page ${job.syncAllPage}`
+              : 'No saved page'}
+          </dd>
+        </div>
+      </dl>
+
+      <p className="text-muted-foreground mt-3 text-xs">
+        {hasCheckpoint
+          ? 'This job will use the saved progress the next time the matching sync resumes.'
+          : 'There is no interrupted sync waiting to resume.'}
+      </p>
+    </section>
   );
 }
 
 function JobSettings({
   job,
   project,
+  organisationId,
   projectId,
-  projectPath,
   section,
   onSectionChange,
+  sectionHref,
   saveName,
-  saveWebhook,
   saveRetry,
   saveSkipUpdate,
+  onDelete,
+  onRefresh,
 }: {
   job: SuperAdminJobDetail;
   project: SuperAdminProjectDetail;
+  organisationId: string;
   projectId: string;
-  projectPath: string;
-  section: SettingsSection;
-  onSectionChange: (value: string) => void;
+  section: JobSettingsSectionId;
+  onSectionChange: (value: JobSettingsSectionId) => void;
+  sectionHref: (value: JobSettingsSectionId) => string;
   saveName: (name: string) => Promise<unknown>;
-  saveWebhook: (enabled: boolean) => Promise<unknown>;
   saveRetry: (patch: {
     maxRetries: number;
     retryBackoffBaseSec: number;
   }) => Promise<unknown>;
   saveSkipUpdate: (skipUpdateOnMatch: boolean) => Promise<unknown>;
+  onDelete: () => Promise<void>;
+  onRefresh: () => void;
 }) {
-  const [webhookEnabled, setWebhookEnabled] = useState(
-    job.hubspotWebhookEnabled,
-  );
-  const [webhookSaving, setWebhookSaving] = useState(false);
-  useEffect(
-    () => setWebhookEnabled(job.hubspotWebhookEnabled),
-    [job.id, job.hubspotWebhookEnabled],
-  );
-  const saveWebhookSetting = async () => {
-    setWebhookSaving(true);
-    try {
-      await saveWebhook(webhookEnabled);
-      toast.success('Job updated.');
-    } catch {
-      toast.error('Could not update the HubSpot webhook setting.');
-    } finally {
-      setWebhookSaving(false);
-    }
-  };
+  const activeSection =
+    JOB_SETTINGS_SECTIONS.find((s) => s.id === section) ??
+    JOB_SETTINGS_SECTIONS[0];
+  const activeSectionId = activeSection.id;
+  const showDataformaCustomerCursor =
+    project.sourcePlatformId === 'dataforma' &&
+    job.sourceObject === 'customers';
+
+  let sectionBody: ReactNode;
+  if (activeSectionId === 'general') {
+    sectionBody = (
+      <div className="divide-border divide-y">
+        <div className="pb-6">
+          <JobGeneralCard
+            projectId={projectId}
+            job={job}
+            sourcePlatformId={project.sourcePlatformId}
+            onUpdated={onRefresh}
+            saveJob={saveName}
+          />
+        </div>
+        <div className="py-6">
+          <JobSyncDirectionCard />
+        </div>
+        <div className="pt-6">
+          <JobDangerZoneCard onDelete={onDelete} />
+        </div>
+      </div>
+    );
+  } else if (activeSectionId === 'schedule') {
+    sectionBody = (
+      <div className="space-y-4">
+        <div className="px-1 py-1">
+          <JobScheduleSettingsHeader />
+        </div>
+        <JobScheduleSettings />
+      </div>
+    );
+  } else if (activeSectionId === 'sync-history') {
+    sectionBody = (
+      <OrganisationJobSyncHistorySection
+        organisationId={organisationId}
+        projectId={projectId}
+        jobId={job.id}
+        sourceObject={job.sourceObject}
+        destObject={job.destObject}
+        sourcePlatformId={project.sourcePlatformId}
+        destPlatformId={project.destPlatformId}
+        onJobRefresh={onRefresh}
+      />
+    );
+  } else {
+    sectionBody = (
+      <div className="divide-border divide-y">
+        <div className="pb-6">
+          <JobRetryCard
+            projectId={projectId}
+            job={job}
+            onUpdated={onRefresh}
+            saveJob={saveRetry}
+          />
+        </div>
+        <div className="py-6">
+          <JobSkipUpdateCard
+            projectId={projectId}
+            job={job}
+            onUpdated={onRefresh}
+            saveJob={saveSkipUpdate}
+          />
+        </div>
+        <div className="py-6">
+          <CheckpointInformation job={job} />
+        </div>
+        {showDataformaCustomerCursor && (
+          <div className="pt-6">
+            <DataformaCustomerCursorCard
+              projectId={projectId}
+              job={job as unknown as ExtJob}
+              onUpdated={onRefresh}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <Accordion
-      type="single"
-      collapsible
-      value={section === 'closed' ? '' : section}
-      onValueChange={(value) => onSectionChange(value || 'closed')}
-      aria-label="Job settings"
-    >
-      <AccordionItem value="general">
-        <AccordionTrigger>
-          <span className="flex items-start gap-3">
-            <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg">
-              <Settings2 className="size-4" aria-hidden />
-            </span>
-            <span>
-              <span className="block font-semibold">General</span>
-              <span className="text-muted-foreground block text-xs font-normal">
-                Name, sync direction, and saved configuration.
-              </span>
-            </span>
-          </span>
-        </AccordionTrigger>
-        <AccordionContent className="space-y-4">
-          {section === 'general' && (
-            <div className="space-y-4">
-              <Card className="gap-0 py-0">
-                <CardContent className="px-4 py-4">
-                  <JobGeneralCard
-                    projectId={projectId}
-                    job={job}
-                    sourcePlatformId={project.sourcePlatformId}
-                    onUpdated={() => undefined}
-                    saveJob={saveName}
-                  />
-                </CardContent>
-              </Card>
-              <Card className="gap-0 py-0">
-                <CardContent className="space-y-4 px-4 py-4">
-                  <HeadingPair
-                    visualLevel="card"
-                    level="h3"
-                    title="Sync Direction & Behavior"
-                    subtitle="How this job moves records between platforms. Structural fields are locked after creation."
-                  />
-                  <SyncDirectionFields
-                    syncDirection={job.syncDirection}
-                    sourceOfTruth={
-                      job.sourceOfTruth ?? project.sourcePlatformId
-                    }
-                    deleteHandling={job.deleteHandling}
-                    hubspotWebhookEnabled={webhookEnabled}
-                    syncTrigger={job.syncTrigger}
-                    sourcePlatform={project.sourcePlatformId}
-                    destPlatform={project.destPlatformId}
-                    availablePlatforms={[
-                      {
-                        platformId: project.sourcePlatformId,
-                        label: project.sourcePlatformId,
-                      },
-                      {
-                        platformId: project.destPlatformId,
-                        label: project.destPlatformId,
-                      },
-                    ]}
-                    sourceConnection={undefined}
-                    destConnection={undefined}
-                    projectId={project.id}
-                    twoWayNotice={null}
-                    onSyncDirectionChange={() => undefined}
-                    onSourceOfTruthChange={() => undefined}
-                    onDeleteHandlingChange={() => undefined}
-                    onHubspotWebhookEnabledChange={setWebhookEnabled}
-                    onSyncTriggerChange={() => undefined}
-                    fieldMappingLocationLabel="the Field Mapping tab"
-                    readOnly
-                  />
-                  {job.syncDirection === 'two_way' && (
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="min-w-0 self-start" aria-label="Job settings">
+        <Card size="sm" className="gap-0 py-0">
+          <CardHeader className="px-3.5 py-3">
+            <CardTitle>Job settings</CardTitle>
+          </CardHeader>
+          <CardContent className="px-2.5 pb-2.5">
+            <div className="space-y-2 lg:hidden">
+              <label
+                htmlFor="sa-job-settings-section"
+                className="text-sm font-medium"
+              >
+                Settings section
+              </label>
+              <Select
+                value={activeSectionId}
+                onValueChange={(value) =>
+                  onSectionChange(value as JobSettingsSectionId)
+                }
+              >
+                <SelectTrigger
+                  id="sa-job-settings-section"
+                  className="w-full"
+                  aria-label="Settings section"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {JOB_SETTINGS_SECTIONS.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <SelectItem key={item.id} value={item.id}>
+                        <Icon />
+                        {item.label}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <nav className="hidden space-y-1 lg:block">
+              {JOB_SETTINGS_SECTIONS.map((item, index) => {
+                const Icon = item.icon;
+                const active = item.id === activeSectionId;
+                const startsActivity =
+                  item.group === 'activity' &&
+                  JOB_SETTINGS_SECTIONS[index - 1]?.group !== 'activity';
+                return (
+                  <div key={item.id}>
+                    {startsActivity && (
+                      <p
+                        className={cn(
+                          'text-muted-foreground px-2.5 pb-1 text-[11px] font-medium tracking-wide uppercase',
+                          index > 0 && 'border-border mt-2 border-t pt-3',
+                        )}
+                      >
+                        Activity
+                      </p>
+                    )}
                     <Button
-                      onClick={() => void saveWebhookSetting()}
-                      disabled={
-                        webhookSaving ||
-                        webhookEnabled === job.hubspotWebhookEnabled
-                      }
+                      asChild
+                      variant={active ? 'secondary' : 'ghost'}
+                      className="h-8 w-full justify-start px-2.5 text-xs"
                     >
-                      {webhookSaving ? 'Saving…' : 'Save Changes'}
+                      <Link
+                        to={sectionHref(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                      >
+                        <Icon />
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          {item.label}
+                        </span>
+                      </Link>
                     </Button>
-                  )}
-                </CardContent>
-              </Card>
-              <Card className="gap-0 py-0">
-                <CardHeader className="px-4 py-3">
-                  <CardTitle>Saved configuration</CardTitle>
-                </CardHeader>
-                <CardContent className="px-4 pb-4">
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <DetailItem
-                      label="Sync direction"
-                      value={job.syncDirection}
-                    />
-                    <DetailItem label="Sync trigger" value={job.syncTrigger} />
-                    <DetailItem
-                      label="Source match field"
-                      value={job.idMappingSourceField}
-                    />
-                    <DetailItem
-                      label="Destination match field"
-                      value={job.idMappingDestField}
-                    />
-                    <DetailItem
-                      label="Source of truth"
-                      value={job.sourceOfTruth}
-                    />
-                    <DetailItem
-                      label="Delete handling"
-                      value={job.deleteHandling}
-                    />
-                    <DetailItem
-                      label="HubSpot webhook"
-                      value={job.hubspotWebhookEnabled ? 'Enabled' : 'Disabled'}
-                    />
-                    <DetailItem
-                      label="Destination pipeline"
-                      value={job.destPipelineId}
-                    />
-                    <DetailItem
-                      label="Pipeline status mappings"
-                      value={
-                        job.statusMapping
-                          ? Object.keys(job.statusMapping).length
-                          : 0
-                      }
-                    />
-                    <DetailItem
-                      label="Skip updates on match"
-                      value={job.skipUpdateOnMatch ? 'Yes' : 'No'}
-                    />
-                    <DetailItem label="Timezone" value={job.timezone} />
-                    <DetailItem
-                      label="Schedule mode"
-                      value={job.scheduleMode}
-                    />
-                    <DetailItem
-                      label="Schedule times"
-                      value={job.scheduleTimes?.join(', ')}
-                    />
-                    <DetailItem
-                      label="Schedule days"
-                      value={job.scheduleDays?.join(', ')}
-                    />
-                    <DetailItem
-                      label="Interval"
-                      value={
-                        job.intervalMinutes == null
-                          ? null
-                          : `${job.intervalMinutes} minutes`
-                      }
-                    />
-                    <DetailItem
-                      label="Cron expression"
-                      value={job.cronExpression}
-                    />
-                    <DetailItem
-                      label="Depends on job"
-                      value={
-                        job.dependsOnJobId ? (
-                          <Link
-                            className="text-primary hover:underline"
-                            to={`${projectPath}/jobs/${job.dependsOnJobId}`}
-                          >
-                            {job.dependsOnJobId}
-                          </Link>
-                        ) : (
-                          'None'
-                        )
-                      }
-                    />
-                  </dl>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </AccordionContent>
-      </AccordionItem>
-      <AccordionItem value="advanced">
-        <AccordionTrigger>
-          <span className="flex items-start gap-3">
-            <span className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg">
-              <RotateCcw className="size-4" aria-hidden />
-            </span>
-            <span>
-              <span className="block font-semibold">Advanced</span>
-              <span className="text-muted-foreground block text-xs font-normal">
-                Retries, matched records, checkpoints, and saved rules.
-              </span>
-            </span>
-          </span>
-        </AccordionTrigger>
-        <AccordionContent className="space-y-4">
-          {section === 'advanced' && (
-            <div className="space-y-4">
-              <Card className="gap-0 py-0">
-                <CardContent className="px-4 py-4">
-                  <JobRetryCard
-                    projectId={projectId}
-                    job={job}
-                    onUpdated={() => undefined}
-                    saveJob={saveRetry}
-                  />
-                </CardContent>
-              </Card>
-              <Card className="gap-0 py-0">
-                <CardContent className="px-4 py-4">
-                  <JobSkipUpdateCard
-                    projectId={projectId}
-                    job={job}
-                    onUpdated={() => undefined}
-                    saveJob={saveSkipUpdate}
-                  />
-                </CardContent>
-              </Card>
-              <Card className="gap-0 py-0">
-                <CardHeader className="px-4 py-3">
-                  <CardTitle>Resume checkpoint</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 px-4 pb-4">
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    <DetailItem label="Page" value={job.checkpointPage} />
-                    <DetailItem
-                      label="Since"
-                      value={dateLabel(job.checkpointSince)}
-                    />
-                    <DetailItem label="Run ID" value={job.checkpointRunId} />
-                    <DetailItem
-                      label="Full sync page"
-                      value={job.syncAllPage}
-                    />
-                  </dl>
-                  <p className="text-muted-foreground text-xs">
-                    The next matching run may resume from these saved values.
-                  </p>
-                </CardContent>
-              </Card>
-              <Card className="gap-0 py-0">
-                <CardHeader className="px-4 py-3">
-                  <CardTitle>Saved advanced rules</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 px-4 pb-4 text-sm">
-                  <DetailItem
-                    label="Filter logic"
-                    value={job.excludeConditionLogic}
-                  />
-                  {[
-                    ['Source filters', job.excludeConditions],
-                    [
-                      'Destination skip conditions',
-                      job.destinationSkipConditions,
-                    ],
-                    ['Default values', job.defaultValues],
-                    ['Pipeline status mapping', job.statusMapping],
-                  ].map(([label, value]) => (
-                    <details
-                      key={label as string}
-                      className="rounded-2xl border p-3"
-                    >
-                      <summary className="cursor-pointer font-medium">
-                        {label as string}
-                      </summary>
-                      <pre className="mt-2 overflow-x-auto text-xs break-words whitespace-pre-wrap">
-                        {value == null ||
-                        (Array.isArray(value) && value.length === 0)
-                          ? 'Not configured'
-                          : JSON.stringify(value, null, 2)}
-                      </pre>
-                    </details>
-                  ))}
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+                  </div>
+                );
+              })}
+            </nav>
+          </CardContent>
+        </Card>
+      </aside>
+
+      <div
+        className="min-w-0 space-y-4"
+        aria-labelledby={
+          activeSection.ownHeading ? undefined : 'sa-job-settings-section-title'
+        }
+        aria-label={activeSection.ownHeading ? activeSection.label : undefined}
+      >
+        {!activeSection.ownHeading && (
+          <div className="px-1 py-1">
+            <HeadingPair
+              titleId="sa-job-settings-section-title"
+              title={activeSection.label}
+              subtitle={activeSection.description}
+            />
+          </div>
+        )}
+        <div>{sectionBody}</div>
+      </div>
+    </div>
   );
 }
 
 export default function OrganisationJobDetailPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const {
     organisationId = '',
     projectId = '',
@@ -674,36 +704,43 @@ export default function OrganisationJobDetailPage() {
     jobId: string;
   }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [runOpen, setRunOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [bullJobId, setBullJobId] = useState<string | null>(null);
-  const [historyPage, setHistoryPage] = useState(1);
+  const [scheduleToggling, setScheduleToggling] = useState(false);
+  const [stopping, setStopping] = useState(false);
+
+  const rawTab = searchParams.get('tab');
   const tab: JobTab =
-    searchParams.get('tab') === 'field-mapping'
+    rawTab === 'field-mapping'
       ? 'field-mapping'
-      : searchParams.get('tab') === 'pipeline'
+      : rawTab === 'pipeline'
         ? 'pipeline'
-        : searchParams.get('tab') === 'run-history'
-          ? 'run-history'
-          : searchParams.get('tab') === 'settings'
+        : rawTab === 'run-sync'
+          ? 'run-sync'
+          : rawTab === 'settings' || rawTab === 'run-history'
             ? 'settings'
             : 'overview';
-  const section: SettingsSection =
-    searchParams.get('section') === 'advanced'
-      ? 'advanced'
-      : searchParams.get('section') === 'closed'
-        ? 'closed'
-        : 'general';
+
+  const rawSection = searchParams.get('section');
+  const section: JobSettingsSectionId =
+    rawTab === 'run-history' || rawSection === 'sync-history'
+      ? 'sync-history'
+      : rawSection === 'schedule'
+        ? 'schedule'
+        : rawSection === 'advanced'
+          ? 'advanced'
+          : 'general';
+
   const projectPath = `/super-admin/organisations/${organisationId}/projects/${projectId}`;
   const jobQuery = useSuperAdminJobQuery(organisationId, projectId, jobId);
   const projectQuery = useSuperAdminProjectQuery(organisationId, projectId);
-  const runJob = useRunSuperAdminJobMutation(organisationId, projectId, jobId);
-  const setEnabled = useSetSuperAdminJobEnabledMutation(
+  const connectionsQuery = useSuperAdminProjectConnectionsQuery(
     organisationId,
     projectId,
-    jobId,
   );
-  const setSyncEnabled = useSetSuperAdminJobSyncEnabledMutation(
+  const priorityQueueQuery = usePriorityQueueQuery(projectId);
+  const runJob = useRunSuperAdminJobMutation(organisationId, projectId, jobId);
+  const setEnabled = useSetSuperAdminJobEnabledMutation(
     organisationId,
     projectId,
     jobId,
@@ -723,7 +760,7 @@ export default function OrganisationJobDetailPage() {
     organisationId,
     projectId,
     jobId,
-    historyPage,
+    1,
   );
 
   useEffect(() => {
@@ -746,7 +783,7 @@ export default function OrganisationJobDetailPage() {
     }
   }, [
     runStatusQuery.data?.state,
-    jobQuery.refetch,
+    jobQuery,
     queryClient,
     organisationId,
     projectId,
@@ -786,279 +823,355 @@ export default function OrganisationJobDetailPage() {
   const pipelineRequired =
     project.destPlatformId === 'hubspot' &&
     KNOWN_PIPELINE_OBJECTS.has(job.destObject.toLowerCase());
-  const submitRun = async (values: RunJobDialogValues) => {
+  const pipelineConfigured = Boolean(
+    job.destPipelineId &&
+    job.statusMapping &&
+    Object.keys(job.statusMapping).length,
+  );
+  const hasConnection = [
+    project.sourcePlatformId,
+    project.destPlatformId,
+  ].every((platform) =>
+    connectionsQuery.data?.some(
+      (connection) =>
+        connection.platformId === platform &&
+        connection.environment === project.activeEnvironment &&
+        connection.status === 'connected',
+    ),
+  );
+
+  const goToTab = (
+    value: JobDetailTabId | JobTab,
+    options?: {
+      replace?: boolean;
+      searchParams?: Record<string, string | undefined | null>;
+    },
+  ) =>
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set('tab', value);
+        if (value !== 'settings') next.delete('section');
+        if (options?.searchParams) {
+          for (const [k, v] of Object.entries(options.searchParams)) {
+            if (v == null) next.delete(k);
+            else next.set(k, v);
+          }
+        }
+        return next;
+      },
+      { replace: options?.replace },
+    );
+
+  const sectionHref = (sectionId: JobSettingsSectionId) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'settings');
+    next.set('section', sectionId);
+    return `?${next.toString()}`;
+  };
+
+  const handleScheduleToggle = async (payload?: ScheduleTogglePayload) => {
+    setScheduleToggling(true);
     try {
-      const result = await runJob.mutateAsync(values);
-      setRunOpen(false);
-      setBullJobId(result.bullJobId ?? null);
-      toast.success(result.message ?? 'Sync run queued.');
+      if (
+        job.scheduleState === 'paused' ||
+        job.scheduleState === 'paused_limit_reached'
+      ) {
+        await jobsApi.resumeSchedule(projectId, jobId, payload?.resumeMode);
+        toast.success(
+          payload?.resumeMode === 'start_now'
+            ? 'Schedule resumed from now — missed changes were skipped.'
+            : 'Schedule resumed — catching up on missed changes.',
+        );
+      } else if (job.syncEnabled) {
+        await jobsApi.pauseSchedule(projectId, jobId);
+        toast.success('Schedule paused. Runs will not fire until resumed.');
+      } else {
+        await jobsApi.setSyncEnabled(
+          projectId,
+          jobId,
+          true,
+          payload?.initialSyncPeriod,
+          payload?.customSince,
+        );
+        toast.success(
+          'Schedule started — sync will run per configured interval.',
+        );
+      }
+      await jobQuery.refetch();
     } catch {
-      // The dialog keeps the server error visible for correction.
+      toast.error('Could not update schedule state. Please try again.');
+    } finally {
+      setScheduleToggling(false);
     }
   };
-  const changeEnabled = async () => {
+
+  const handleStop = async () => {
+    setStopping(true);
     try {
-      await setEnabled.mutateAsync(!job.isEnabled);
+      await jobsApi.stopJob(projectId, jobId);
       toast.success(
-        job.isEnabled
-          ? 'Sync Flow disabled.'
-          : 'Sync Flow enabled. Its schedule remains paused until started.',
+        'Stop signal sent — sync will cancel at the next batch boundary.',
       );
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Could not change the job state.',
-      );
+      void jobQuery.refetch();
+    } catch {
+      toast.error('Could not stop the active run.');
+    } finally {
+      setStopping(false);
     }
   };
-  const changeSchedule = async () => {
+
+  const handleDeleteJob = async () => {
     try {
-      await setSyncEnabled.mutateAsync(!job.syncEnabled);
-      toast.success(job.syncEnabled ? 'Schedule paused.' : 'Schedule started.');
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Could not change the schedule.',
-      );
+      await jobsApi.deleteJob(projectId, jobId);
+      toast.success('Job deleted.');
+    } catch {
+      toast.error('Could not delete the job. Please try again.');
+      throw new Error('Failed to delete job');
     }
+    navigate(`${projectPath}?tab=sync-rules`);
   };
-  const goToTab = (value: JobTab) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      next.set('tab', value);
-      if (value !== 'settings') next.delete('section');
-      return next;
-    });
+
+  const contextValue: JobDetailContextValue = {
+    projectId,
+    jobId,
+    job: job as unknown as ExtJob,
+    project: project as unknown as Project,
+    runLogs: (historyQuery.data?.data ?? []) as unknown as ExtSyncRun[],
+    jobFieldMappings: (job.fieldMappings ?? []) as unknown as ConsolidatedMapping[],
+    hasConnection,
+    isProductionReady: project.activeEnvironment === 'production',
+    pipelineRequired,
+    pipelineConfigured,
+    activeTab: tab as JobDetailTabId,
+    patchJob: () => {
+      void jobQuery.refetch();
+    },
+    refetch: () => {
+      void jobQuery.refetch();
+      void historyQuery.refetch();
+    },
+    handleTabChange: goToTab,
+    activeRunLog: null,
+    liveProgress: null,
+    upgradeDialog: { open: false, message: '' },
+    setUpgradeDialog: () => {},
+    isSyncing: job.isRunning,
+    running: job.isRunning,
+    fullResyncing: false,
+    stopping,
+    toggling: setEnabled.isPending,
+    scheduleToggling,
+    cancellingQueue: false,
+    retryingQueue: false,
+    beginTracking: async () => {
+      await historyQuery.refetch();
+    },
+    handleRunNow: async () => {
+      const res = await runJob.mutateAsync({ fullSync: false });
+      setBullJobId(res.bullJobId ?? null);
+    },
+    handleSyncAll: async (_onStarted, range) => {
+      const res = await runJob.mutateAsync({
+        fullSync: true,
+        startDate: range?.startDate,
+        endDate: range?.endDate,
+      });
+      setBullJobId(res.bullJobId ?? null);
+    },
+    handleScheduleToggle,
+    handleStop,
+    handleCancelQueue: async () => {},
+    handleRetryQueue: async () => {},
+    handleToggle: async () => {
+      await setEnabled.mutateAsync(!job.isEnabled);
+    },
+    highlightStatusGuide: false,
+    triggerInactiveGuide: () => {},
+  };
+
+  const runs = historyQuery.data?.data ?? [];
+  const latestRun = runs[0];
+  const trackingActive =
+    Boolean(bullJobId) &&
+    runStatusQuery.data?.state !== 'completed' &&
+    runStatusQuery.data?.state !== 'failed';
+  const overviewRunProgress =
+    bullJobId || job.isRunning ? (
+      <SyncRunProgress
+        dismissible
+        defaultOpen
+        runId={latestRun?.id}
+        jobId={job.id}
+        status={
+          job.isRunning || trackingActive
+            ? 'running'
+            : (latestRun?.executionStatus ??
+              latestRun?.status ??
+              runStatusQuery.data?.state ??
+              'running')
+        }
+        totalRecords={latestRun?.totalFetched}
+        processedRecords={
+          (latestRun?.createdCount ?? 0) +
+          (latestRun?.updatedCount ?? 0) +
+          (latestRun?.skippedCount ?? 0) +
+          (latestRun?.failedCount ?? 0)
+        }
+        createdCount={latestRun?.createdCount ?? 0}
+        updatedCount={latestRun?.updatedCount ?? 0}
+        skippedCount={latestRun?.skippedCount ?? 0}
+        failedCount={latestRun?.failedCount ?? 0}
+        startedAt={latestRun?.startedAt}
+        finishedAt={latestRun?.finishedAt}
+        durationMs={latestRun?.durationMs}
+        triggeredBy={latestRun?.triggeredBy}
+        sourceLabel={job.sourceObject}
+        destinationLabel={job.destObject}
+        onStop={job.isRunning || trackingActive ? () => void handleStop() : undefined}
+        onViewHistory={() =>
+          goToTab('settings', { searchParams: { section: 'sync-history' } })
+        }
+        stopping={stopping}
+      />
+    ) : null;
 
   return (
-    <Tabs
-      value={tab === 'pipeline' && !pipelineRequired ? 'overview' : tab}
-      onValueChange={(value) => goToTab(value as JobTab)}
-      className="gap-0"
-    >
-      <div className="space-y-4">
-        <JobSetupJourney
-          job={job}
-          runs={historyQuery.data?.data ?? []}
-          pipelineRequired={pipelineRequired}
-          activeTab={tab}
-          onTabChange={goToTab}
-          onRun={() => {
-            runJob.reset();
-            setRunOpen(true);
-          }}
-        />
-        <TabsContent value="overview">
-          <JobOverview
-            job={job}
-            runs={historyQuery.data?.data ?? []}
-            runAction={
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setScheduleOpen(true)}>
-                  <CalendarClock /> Configure schedule
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={changeEnabled}
-                  disabled={
-                    setEnabled.isPending ||
-                    setSyncEnabled.isPending ||
-                    job.isRunning
-                  }
-                >
-                  {job.isEnabled ? 'Disable flow' : 'Enable flow'}
-                </Button>
-                {job.isEnabled && (
-                  <Button
-                    variant="outline"
-                    onClick={changeSchedule}
-                    disabled={
-                      setSyncEnabled.isPending ||
-                      setEnabled.isPending ||
-                      job.isRunning
-                    }
-                  >
-                    {job.syncEnabled ? 'Pause schedule' : 'Start schedule'}
-                  </Button>
-                )}
-                <Button
-                  onClick={() => {
-                    runJob.reset();
-                    setRunOpen(true);
-                  }}
-                  disabled={runJob.isPending || job.isRunning}
-                >
-                  <Play /> Run now
-                </Button>
-              </div>
-            }
-            runStatus={
-              bullJobId ? (
-                <div
-                  className="bg-muted/40 rounded-2xl border p-3 text-sm"
-                  role="status"
-                >
-                  Run {bullJobId}:{' '}
-                  {runStatusQuery.isError
-                    ? 'Status unavailable'
-                    : (runStatusQuery.data?.state ?? 'Checking status')}
-                </div>
-              ) : null
-            }
-          />
-        </TabsContent>
-        <TabsContent value="field-mapping">
-          <OrganisationJobMappingPanel
-            key={job.id}
-            organisationId={organisationId}
-            project={project}
-            job={job}
-          />
-        </TabsContent>
-        {pipelineRequired && (
-          <TabsContent value="pipeline">
-            <OrganisationJobPipelinePanel
-              key={job.id}
-              organisationId={organisationId}
-              project={project}
-              job={job}
-            />
-          </TabsContent>
-        )}
-        <TabsContent value="run-history">
-          <Card className="gap-0 py-0">
-            <CardHeader className="px-4 py-3">
-              <CardTitle>Sync History</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 px-4 pb-4">
-              {historyQuery.isLoading ? (
-                <SkeletonList count={3} />
-              ) : historyQuery.isError ? (
-                <ErrorState
-                  title="Could not load sync history"
-                  onRetry={() => historyQuery.refetch()}
+    <TenantAdminVisualContext.Provider value={true}>
+      <BadgeAppearanceProvider value="default">
+        <JobDetailProvider value={contextValue}>
+          <Tabs
+            value={tab === 'pipeline' && !pipelineRequired ? 'overview' : tab}
+            onValueChange={(value) => goToTab(value as JobTab)}
+            className="gap-0"
+          >
+            <div className="space-y-4">
+              <JobSetupJourney
+                job={job}
+                runs={runs}
+                pipelineRequired={pipelineRequired}
+                activeTab={tab}
+                onTabChange={(next) => goToTab(next)}
+                onRun={() => goToTab('run-sync')}
+              />
+
+              <TabsContent value="overview">
+                <JobOverview
+                  job={job}
+                  runs={runs}
+                  priorityQueue={priorityQueueQuery.data}
+                  onOpenSchedule={() => setScheduleOpen(true)}
+                  onSyncNow={() => goToTab('run-sync')}
+                  runProgress={overviewRunProgress}
                 />
-              ) : !historyQuery.data?.data.length ? (
-                <EmptyState
-                  icon={History}
-                  title="No runs yet"
-                  description="This Sync Flow has no recorded runs."
+              </TabsContent>
+
+              <TabsContent value="field-mapping">
+                <OrganisationJobMappingPanel
+                  key={job.id}
+                  organisationId={organisationId}
+                  project={project}
+                  job={job}
                 />
-              ) : (
-                <>
-                  <ul className="divide-y rounded-3xl border">
-                    {historyQuery.data.data.map((run) => (
-                      <li
-                        key={run.id}
-                        className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
-                      >
-                        <div>
-                          <p className="font-medium">
-                            {dateLabel(run.startedAt)}
-                          </p>
-                          <p className="text-muted-foreground text-xs">
-                            {run.triggeredBy} · {run.id}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="text-muted-foreground">
-                            {run.createdCount} created · {run.updatedCount}{' '}
-                            updated · {run.skippedCount} skipped ·{' '}
-                            {run.failedCount} failed
-                          </span>
-                          <StatusBadge status={run.executionStatus || run.status} label={run.executionStatus || run.status} tone={run.failedCount ? 'danger' : undefined} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      Page {historyPage} · {historyQuery.data.total} runs
-                    </span>
-                    <div className="flex gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={historyPage === 1}
-                        onClick={() => setHistoryPage((page) => page - 1)}
-                      >
-                        Previous
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={
-                          historyPage * historyQuery.data.limit >=
-                          historyQuery.data.total
-                        }
-                        onClick={() => setHistoryPage((page) => page + 1)}
-                      >
-                        Next
-                      </Button>
-                    </div>
-                  </div>
-                </>
+              </TabsContent>
+
+              {pipelineRequired && (
+                <TabsContent value="pipeline">
+                  <OrganisationJobPipelinePanel
+                    key={job.id}
+                    organisationId={organisationId}
+                    project={project}
+                    job={job}
+                  />
+                </TabsContent>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-        <TabsContent value="settings">
-          <JobSettings
-            job={job}
-            project={project}
-            projectId={projectId}
-            projectPath={projectPath}
-            section={section}
-            onSectionChange={(value) =>
-              setSearchParams((previous) => {
-                const next = new URLSearchParams(previous);
-                next.set('tab', 'settings');
-                next.set('section', value);
-                return next;
-              })
-            }
-            saveName={(name) => updateJob.mutateAsync({ name })}
-            saveWebhook={(enabled) =>
-              updateJob.mutateAsync({ hubspotWebhookEnabled: enabled })
-            }
-            saveRetry={(patch) => updateJob.mutateAsync(patch)}
-            saveSkipUpdate={(skipUpdateOnMatch) =>
-              updateJob.mutateAsync({ skipUpdateOnMatch })
-            }
-          />
-        </TabsContent>
-      </div>
-      <RunJobDialog
-        open={runOpen}
-        onOpenChange={setRunOpen}
-        jobName={job.name}
-        isSubmitting={runJob.isPending}
-        errorMessage={
-          runJob.isError
-            ? 'Could not start this run. Check the selected job and try again.'
-            : null
-        }
-        onSubmit={submitRun}
-      />
-      <JobScheduleModal
-        projectId={projectId}
-        jobId={jobId}
-        sourcePlatformId={project.sourcePlatformId}
-        job={job}
-        open={scheduleOpen}
-        onOpenChange={setScheduleOpen}
-        skipPriorityQueue
-        minIntervalMinutesOverride={1}
-        saveSchedule={(payload) =>
-          updateJob.mutateAsync({
-            ...payload,
-            scheduleMode: payload.scheduleMode as
-              'daily_time' | 'interval' | 'day_specific',
-          })
-        }
-      />
-    </Tabs>
+
+              <TabsContent value="run-sync">
+                <OrganisationJobRunSyncPanel
+                  key={job.id}
+                  organisationId={organisationId}
+                  project={project}
+                  job={job}
+                  activeRunLog={
+                    latestRun?.status === 'running'
+                      ? (latestRun as unknown as SyncRun)
+                      : null
+                  }
+                  pipelineRequired={pipelineRequired}
+                  pipelineConfigured={pipelineConfigured}
+                  onGoToPipeline={() => goToTab('pipeline')}
+                  onGoToOverview={() => goToTab('overview')}
+                  onViewHistory={(runId) =>
+                    goToTab('settings', {
+                      searchParams: {
+                        section: 'sync-history',
+                        ...(runId ? { runId } : {}),
+                      },
+                    })
+                  }
+                  onStarted={(id) => {
+                    setBullJobId(id);
+                    void jobQuery.refetch();
+                  }}
+                  onFinished={() => {
+                    void jobQuery.refetch();
+                    void historyQuery.refetch();
+                  }}
+                />
+              </TabsContent>
+
+              <TabsContent value="settings">
+                <JobSettings
+                  job={job}
+                  project={project}
+                  organisationId={organisationId}
+                  projectId={projectId}
+                  section={section}
+                  onSectionChange={(value) =>
+                    setSearchParams((previous) => {
+                      const next = new URLSearchParams(previous);
+                      next.set('tab', 'settings');
+                      next.set('section', value);
+                      return next;
+                    })
+                  }
+                  sectionHref={sectionHref}
+                  saveName={(name) => updateJob.mutateAsync({ name })}
+                  saveRetry={(patch) => updateJob.mutateAsync(patch)}
+                  saveSkipUpdate={(skipUpdateOnMatch) =>
+                    updateJob.mutateAsync({ skipUpdateOnMatch })
+                  }
+                  onDelete={handleDeleteJob}
+                  onRefresh={() => {
+                    void jobQuery.refetch();
+                  }}
+                />
+              </TabsContent>
+            </div>
+
+            {scheduleOpen && (
+              <JobScheduleModal
+                projectId={projectId}
+                jobId={jobId}
+                sourcePlatformId={project.sourcePlatformId}
+                job={job}
+                open={scheduleOpen}
+                onOpenChange={setScheduleOpen}
+                minIntervalMinutesOverride={1}
+                saveSchedule={(payload) =>
+                  updateJob.mutateAsync({
+                    ...payload,
+                    scheduleMode: payload.scheduleMode as
+                      | 'daily_time'
+                      | 'interval'
+                      | 'day_specific',
+                  })
+                }
+              />
+            )}
+          </Tabs>
+        </JobDetailProvider>
+      </BadgeAppearanceProvider>
+    </TenantAdminVisualContext.Provider>
   );
 }

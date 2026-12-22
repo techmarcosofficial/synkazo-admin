@@ -90,6 +90,16 @@ export const PERMISSION_GROUPS: Array<{ label: string; perms: Permission[] }> =
     { label: 'Logs', perms: ['logs.view'] },
   ];
 
+export const GRANULAR_CAPABILITY_GROUPS: {
+  label: string;
+  perms: Permission[];
+}[] = [
+  ...PERMISSION_GROUPS.filter(
+    (group) => !['Connections', 'Team', 'Logs'].includes(group.label),
+  ),
+  { label: 'Connections', perms: ['connection.manage'] },
+];
+
 export function getPermissionsForRole(role: UserRole): Permission[] {
   return ROLE_DEFAULTS[role] ?? ROLE_DEFAULTS['editor'];
 }

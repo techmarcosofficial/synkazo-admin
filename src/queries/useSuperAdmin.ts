@@ -828,6 +828,13 @@ export function useSuperAdminJobRunsQuery(
   projectId: string,
   jobId: string,
   page: number,
+  limit = 20,
+  filters: {
+    status?: string;
+    triggeredBy?: string;
+    since?: string;
+    search?: string;
+  } = {},
 ) {
   return useQuery({
     queryKey: [
@@ -839,6 +846,11 @@ export function useSuperAdminJobRunsQuery(
       jobId,
       'sync-logs',
       page,
+      limit,
+      filters.status ?? '',
+      filters.triggeredBy ?? '',
+      filters.since ?? '',
+      filters.search ?? '',
     ],
     queryFn: () =>
       superAdminOperationsApi.listJobRuns(
@@ -846,6 +858,8 @@ export function useSuperAdminJobRunsQuery(
         projectId,
         jobId,
         page,
+        limit,
+        filters,
       ),
     enabled: !!organisationId && !!projectId && !!jobId,
   });
@@ -1101,8 +1115,12 @@ export function useSuperAdminActivityQuery(
   params: {
     page?: number;
     limit?: number;
+    search?: string;
     action?: string;
-    severity?: 'INFO' | 'WARNING' | 'ERROR';
+    resource?: string;
+    severity?: 'info' | 'warning' | 'critical';
+    dateFrom?: string;
+    dateTo?: string;
   } = {},
 ) {
   const { page = 1, limit = 20, ...filters } = params;

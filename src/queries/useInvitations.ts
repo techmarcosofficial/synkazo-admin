@@ -20,6 +20,7 @@ export function useCreateInvitationMutation() {
       role: string;
       message?: string;
       projectAccess?: ProjectAccessGrant[];
+      permissions?: string[];
     }) => invitationsApi.createInvitation(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.invitations.all });

@@ -136,8 +136,10 @@ export interface SuperAdminProjectListItem {
   sourcePlatformId: string;
   destPlatformId: string;
   syncMode: string;
+  activeEnvironment?: string;
   jobCount: number;
   enabledJobCount: number;
+  totalRecordsSynced?: number;
   lastSyncedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -219,6 +221,9 @@ export interface SuperAdminJobDetail extends SuperAdminJobListItem {
   timezone: string | null;
   cronExpression: string | null;
   dependsOnJobId: string | null;
+  syncAllRangeStart?: string | null;
+  syncAllRangeEnd?: string | null;
+  syncAllProgressDate?: string | null;
   fieldMappings?: SuperAdminFieldMapping[];
   // GAP-050 / SA-602 — last 5 failed sync runs; omitted on list.
   recentFailures?: SuperAdminJobRecentFailure[];
@@ -309,6 +314,15 @@ export interface SuperAdminJobRunListItem {
   status: string;
   executionStatus: string;
   triggeredBy: string;
+  sourceObject?: string;
+  destObject?: string;
+  sourcePlatform?: string;
+  destPlatform?: string;
+  errorMessage?: string | null;
+  recordLimit?: number | null;
+  startPage?: number | null;
+  totalPages?: number | null;
+  recordsProcessed?: number;
   startedAt: string;
   finishedAt: string | null;
   durationMs: number | null;
@@ -422,7 +436,7 @@ export interface SuperAdminActivityEntry {
   action: string;
   resource: string | null;
   resourceId: string | null;
-  severity: 'INFO' | 'WARNING' | 'ERROR';
+  severity: 'info' | 'warning' | 'critical';
   actor: { id: string | null; email: string | null } | null;
   details: Record<string, unknown> | null;
   createdAt: string;
@@ -486,8 +500,12 @@ export interface SuperAdminRevokeInvitationDto {
 export interface SuperAdminRunJobDto {
   fullSync?: boolean;
   maxRecords?: number;
+  startPage?: number;
+  batchSize?: number;
   startDate?: string;
   endDate?: string;
+  startingCustomerId?: number;
+  direction?: 'a_to_b' | 'b_to_a';
 }
 
 // Lifecycle actions (Phase 4 slice 2). Match the DTOs in

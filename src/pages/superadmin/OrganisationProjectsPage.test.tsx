@@ -395,4 +395,45 @@ describe('Organisation project directory', () => {
       ).not.toBeDisabled(),
     );
   });
+
+  it('matches normal user project cards, badges, and table columns without Association rules or Migration links', async () => {
+    const user = userEvent.setup();
+    rows = [
+      {
+        ...project,
+        activeEnvironment: 'sandbox',
+        totalRecordsSynced: 15,
+      } as typeof project & {
+        activeEnvironment: string;
+        totalRecordsSynced: number;
+      },
+    ];
+    renderDirectory();
+
+    expect(await screen.findByText('Records synced')).toBeInTheDocument();
+    expect(screen.getByText('Sync jobs')).toBeInTheDocument();
+    expect(screen.getByText('15')).toBeInTheDocument();
+    expect(screen.getByText('Test')).toBeInTheDocument();
+    expect(
+      screen.getByText('Active').closest('[data-slot="badge"]'),
+    ).not.toHaveAttribute('data-appearance', 'tinted');
+    expect(
+      screen.queryByRole('link', { name: /Association rules/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Migration/i }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: /List/i }));
+    expect(
+      screen.getByRole('columnheader', { name: 'Records synced' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('columnheader', { name: 'Environment' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^View/i })).toHaveAttribute(
+      'href',
+      '/super-admin/organisations/org-1/projects/project-1',
+    );
+  });
 });

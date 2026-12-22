@@ -648,16 +648,6 @@ export default function OrganisationDetailPage() {
               </div>
             </div>
           </CardContent>
-
-          <CardFooter className="flex items-center justify-between text-xs">
-            <Link
-              to="/super-admin/sync-operations"
-              className="text-primary hover:underline font-medium inline-flex items-center gap-1"
-            >
-              Queue Board &amp; Workers
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          </CardFooter>
         </Card>
       </div>
 

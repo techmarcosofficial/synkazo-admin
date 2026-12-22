@@ -12,6 +12,7 @@ interface StickyDetailHeaderProps {
   children: ReactNode;
   className?: string;
   header: ReactNode;
+  unstyledContent?: boolean;
 }
 
 /**
@@ -34,6 +35,7 @@ export default function StickyDetailHeader({
   children,
   className,
   header,
+  unstyledContent = false,
 }: StickyDetailHeaderProps) {
   const rootRef = useRef<HTMLElement>(null);
 
@@ -137,9 +139,13 @@ export default function StickyDetailHeader({
         {header}
       </div>
 
-      <Card className="mt-4">
-        <CardContent className="space-y-4">{children}</CardContent>
-      </Card>
+      {unstyledContent ? (
+        <div className="mt-4 space-y-4">{children}</div>
+      ) : (
+        <Card className="mt-4">
+          <CardContent className="space-y-4">{children}</CardContent>
+        </Card>
+      )}
     </section>
   );
 }

@@ -106,6 +106,7 @@ export default function EditorDashboard() {
       <div className="animate-fade-in-up space-y-6">
         {header}
         <ErrorState
+          error={projectsQuery.error || jobsQuery.error || logsQuery.error}
           onRetry={() => {
             projectsQuery.refetch();
             jobsQuery.refetch();

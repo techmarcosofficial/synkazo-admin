@@ -6,7 +6,6 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import OrganisationProjectSettings from './OrganisationProjectSettings';
@@ -37,20 +36,8 @@ vi.mock('./associations/OrganisationProjectAssociationsPage', () => ({
 vi.mock('./migration/OrganisationProjectMigrationPage', () => ({
   OrganisationProjectMigrationPanel: () => <p>Scoped environments panel</p>,
 }));
-vi.mock('./OrganisationProjectScheduler', () => ({
-  default: () => {
-    const [draft, setDraft] = useState('');
-    return (
-      <div>
-        <p>Scoped scheduler panel</p>
-        <input
-          aria-label="Scheduler draft"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-      </div>
-    );
-  },
+vi.mock('./projects/OrganisationProjectActivitySection', () => ({
+  default: () => <p>Scoped sync activity panel</p>,
 }));
 
 const project: SuperAdminProjectDetail = {
@@ -111,18 +98,22 @@ describe('OrganisationProjectSettings', () => {
       'page',
     );
     expect(screen.getByText('Project information')).toBeInTheDocument();
+    expect(screen.getByText('Project context')).toBeInTheDocument();
     expect(screen.getByText('Support operations')).toBeInTheDocument();
     expect(screen.getByText('Archive project')).toBeInTheDocument();
 
     const general = screen.getByRole('link', { name: /General/ });
-    const scheduler = screen.getByRole('link', { name: /Bulk Scheduler/ });
     const associations = screen.getByRole('link', { name: /Associations/ });
     const environments = screen.getByRole('link', { name: /Environments/ });
+    const activity = screen.getByRole('link', { name: /Sync Activity/ });
 
     expect(general).toBeInTheDocument();
-    expect(scheduler).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Scheduler/ }),
+    ).not.toBeInTheDocument();
     expect(associations).toBeInTheDocument();
     expect(environments).toBeInTheDocument();
+    expect(activity).toBeInTheDocument();
 
     fireEvent.click(associations);
     expect(
@@ -165,22 +156,16 @@ describe('OrganisationProjectSettings', () => {
     );
   });
 
-  it('preserves unsaved scheduler state when switching between sections', async () => {
+  it('opens a deep-linked activity section', async () => {
     renderSettings(
-      '/super-admin/organisations/org-1/projects/project-1?tab=settings',
+      '/super-admin/organisations/org-1/projects/project-1?tab=settings&section=activity',
     );
-    const trigger = screen.getByRole('link', { name: /Bulk Scheduler/ });
-    fireEvent.click(trigger);
-    const draft = await screen.findByRole('textbox', {
-      name: 'Scheduler draft',
-    });
-    fireEvent.change(draft, { target: { value: 'unsaved schedule' } });
-    fireEvent.click(screen.getByRole('link', { name: /General/ }));
-    expect(screen.getByText('Project information')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: /Bulk Scheduler/ }));
     expect(
-      screen.getByRole('textbox', { name: 'Scheduler draft' }),
-    ).toHaveValue('unsaved schedule');
+      await screen.findByText('Scoped sync activity panel'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Sync Activity/ }),
+    ).toHaveAttribute('aria-current', 'page');
   });
 
   it('requires archive impact, exact project name, and an operator reason', async () => {

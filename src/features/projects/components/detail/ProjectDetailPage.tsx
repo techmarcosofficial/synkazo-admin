@@ -18,6 +18,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { projectsApi } from '@/api/projects';
+import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import type { ProjectStatus } from '@/types';
 import { toast } from 'sonner';
 import {
@@ -57,6 +58,9 @@ export default function ProjectDetailPage() {
 
   const projectId = id!;
 
+  const { hasPermission } = useSynkazoAuth();
+  const canViewProject = hasPermission('project.view');
+  const canEditProject = hasPermission('project.edit');
   const detailQuery = useProjectDetailQuery(projectId);
   const { patchProject, setConnections: setConnectionsCache } =
     useProjectDetailCacheHelpers(projectId);
@@ -121,6 +125,7 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (
       loading ||
+      !canEditProject ||
       !detailQuery.data ||
       !project ||
       isUpdatingStatusRef.current
@@ -233,11 +238,26 @@ export default function ProjectDetailPage() {
     );
   }
 
+  if (!canViewProject) {
+    return (
+      <div className="space-y-4">
+        <BackLink label={backLabel} to={backTo} />
+        <ErrorState
+          error={{ response: { status: 403 } }}
+          description="You don't have permission to view this project. Contact your account admin."
+        />
+      </div>
+    );
+  }
+
   if (!project) {
     return (
       <div className="space-y-4">
         <BackLink label={backLabel} to={backTo} />
-        <ErrorState onRetry={() => detailQuery.refetch()} />
+        <ErrorState
+          error={detailQuery.error}
+          onRetry={() => detailQuery.refetch()}
+        />
       </div>
     );
   }

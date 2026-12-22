@@ -1,15 +1,16 @@
-import { AlertCircle, Mail } from 'lucide-react';
+import { AlertCircle, Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
+import GranularCapabilitiesEditor from './GranularCapabilitiesEditor';
 
 import type { ProjectAccessGrant } from '@/api/invitations';
 import FormDialog from '@/components/form/FormDialog';
 import ProjectMultiSelect from '@/components/shared/ProjectMultiSelect';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Field,
   FieldContent,
@@ -18,20 +19,23 @@ import {
   FieldLabel,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { roleLabel } from '@/lib/permissions';
+import { GRANULAR_CAPABILITY_GROUPS, roleLabel } from '@/lib/permissions';
 import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { useCreateInvitationMutation } from '@/queries/useInvitations';
 import { useProjectsQuery } from '@/queries/useProjects';
-import type { UserRole } from '@/types';
+import type { Permission, UserRole } from '@/types';
 
 interface InviteMemberDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-type ProjectPerms = Record<string, { read: boolean; write: boolean }>;
+const DEFAULT_INVITE_PERMISSIONS: Permission[] = [
+  'project.view',
+  'job.view',
+  'job.run',
+];
 
 export default function InviteMemberDialog({
   open,
@@ -45,7 +49,9 @@ export default function InviteMemberDialog({
   const [step, setStep] = useState<1 | 2>(1);
   const [form, setForm] = useState({ email: '', role: 'editor', message: '' });
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
-  const [projectPerms, setProjectPerms] = useState<ProjectPerms>({});
+  const [selectedPerms, setSelectedPerms] = useState<Permission[]>(
+    DEFAULT_INVITE_PERMISSIONS,
+  );
   const [formError, setFormError] = useState('');
 
   const roleOptions =
@@ -56,7 +62,7 @@ export default function InviteMemberDialog({
     setStep(1);
     setForm({ email: '', role: 'editor', message: '' });
     setSelectedProjectIds([]);
-    setProjectPerms({});
+    setSelectedPerms(DEFAULT_INVITE_PERMISSIONS);
     setFormError('');
   };
 
@@ -67,18 +73,12 @@ export default function InviteMemberDialog({
 
   const handleSelectProjects = (ids: string[]) => {
     setSelectedProjectIds(ids);
-    setProjectPerms((prev) => {
-      const next: ProjectPerms = {};
-      for (const id of ids) next[id] = prev[id] ?? { read: true, write: false };
-      return next;
-    });
   };
 
-  const togglePerm = (projectId: string, perm: 'read' | 'write') =>
-    setProjectPerms((prev) => ({
-      ...prev,
-      [projectId]: { ...prev[projectId], [perm]: !prev[projectId]?.[perm] },
-    }));
+  const togglePerm = (perm: Permission) =>
+    setSelectedPerms((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
 
   const validateStep1 = () => {
     if (!form.email || !form.role) return 'Email and role are required.';
@@ -98,16 +98,10 @@ export default function InviteMemberDialog({
   };
 
   const buildProjectAccess = (): ProjectAccessGrant[] =>
-    selectedProjectIds.map((projectId) => {
-      const perms = projectPerms[projectId];
-      const permissions: string[] = [];
-      if (perms?.read) permissions.push('read');
-      if (perms?.write) permissions.push('write');
-      return {
-        projectId,
-        permissions: permissions.length ? permissions : ['read'],
-      };
-    });
+    selectedProjectIds.map((projectId) => ({
+      projectId,
+      permissions: ['read', 'write'],
+    }));
 
   const handleSend = async () => {
     setFormError('');
@@ -122,6 +116,7 @@ export default function InviteMemberDialog({
         role: form.role,
         message: form.message || undefined,
         projectAccess: isEditorInvite ? buildProjectAccess() : undefined,
+        permissions: isEditorInvite ? selectedPerms : undefined,
       });
       toast.success(`Invitation sent to ${form.email}`);
       handleOpenChange(false);
@@ -138,7 +133,7 @@ export default function InviteMemberDialog({
       open={open}
       onOpenChange={handleOpenChange}
       title={showStep2 ? 'Project Permissions' : 'Send Invitation'}
-      size="sm"
+      size={showStep2 ? '2xl' : 'sm'}
       currentStep={isEditorInvite ? step : undefined}
       totalSteps={isEditorInvite ? 2 : undefined}
       stepLabels={isEditorInvite ? ['Invite', 'Permissions'] : undefined}
@@ -244,37 +239,47 @@ export default function InviteMemberDialog({
           </Field>
         </FieldGroup>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <p className="text-muted-foreground text-sm">
-            Choose what {form.email} can do in each project.
+            Choose what {form.email} can do across the assigned projects.
           </p>
-          {selectedProjectIds.map((projectId) => {
-            const project = projects.find((p) => p.id === projectId);
-            const perms = projectPerms[projectId];
-            return (
-              <div key={projectId} className="rounded-3xl border p-3">
-                <p className="mb-2 text-sm font-medium">
-                  {project?.name ?? projectId}
-                </p>
-                <div className="flex gap-4">
-                  <Label className="flex cursor-pointer items-center gap-2 font-normal">
-                    <Checkbox
-                      checked={!!perms?.read}
-                      onCheckedChange={() => togglePerm(projectId, 'read')}
-                    />
-                    <span className="text-sm">Read</span>
-                  </Label>
-                  <Label className="flex cursor-pointer items-center gap-2 font-normal">
-                    <Checkbox
-                      checked={!!perms?.write}
-                      onCheckedChange={() => togglePerm(projectId, 'write')}
-                    />
-                    <span className="text-sm">Write</span>
-                  </Label>
-                </div>
-              </div>
-            );
-          })}
+
+          {selectedProjectIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground mr-1">
+                Projects:
+              </span>
+              {selectedProjectIds.map((projectId) => {
+                const project = projects.find((p) => p.id === projectId);
+                return (
+                  <Badge key={projectId} variant="secondary">
+                    {project?.name ?? projectId}
+                  </Badge>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <Lock className="size-3.5" />
+                Granular Capabilities
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {selectedPerms.length} assigned
+              </span>
+            </div>
+
+            <GranularCapabilitiesEditor
+              selected={selectedPerms}
+              onToggle={togglePerm}
+              groups={GRANULAR_CAPABILITY_GROUPS}
+              columns={3}
+              showRawKeys={false}
+              idPrefix="invite-perm"
+            />
+          </div>
         </div>
       )}
     </FormDialog>

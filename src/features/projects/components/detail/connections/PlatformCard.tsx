@@ -58,11 +58,11 @@ export default function PlatformCard({
   const access = useConnectionAccess();
   const meta = PLATFORM_META[conn.platformId] ?? { label: conn.platformId };
   const envLabel = conn.environment === 'sandbox' ? 'Test' : 'Live';
-  const { hasRole } = useSynkazoAuth();
+  const { hasRole, hasPermission } = useSynkazoAuth();
   const canManage =
     access.audience === 'super_admin'
       ? hasRole('super_admin')
-      : hasRole('org_admin');
+      : hasRole('org_admin') || (hasPermission?.('connection.manage') ?? false);
   const { confirm } = useConfirmDialog();
   const { testing, testResult, handleTest, handleDisconnect } =
     useConnectionTestAndDisconnect(conn, onUpdated, onTestError);

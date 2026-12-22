@@ -8,6 +8,7 @@ export interface Invitation {
   token?: string;
   expiresAt?: string;
   createdAt?: string;
+  permissions?: string[] | null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -26,6 +27,7 @@ export const invitationsApi = {
     role: string;
     message?: string;
     projectAccess?: ProjectAccessGrant[];
+    permissions?: string[];
   }): Promise<Invitation> => apiClient.post('/invitations', data).then(d),
   acceptInvitation: (data: {
     token: string;
