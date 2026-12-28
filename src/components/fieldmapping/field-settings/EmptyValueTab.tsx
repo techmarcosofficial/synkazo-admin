@@ -94,6 +94,7 @@ function EmptyPolicyRows({
 }
 
 export default function EmptyValueTab({
+  initialSection = 'forward',
   destFieldDef,
   isTwoWay,
   onEmpty,
@@ -106,6 +107,7 @@ export default function EmptyValueTab({
   onReverseDefaultValueChange,
   sourceFieldDef,
 }: {
+  initialSection?: 'forward' | 'reverse';
   destFieldDef?: FieldDef;
   sourceFieldDef?: FieldDef;
   isTwoWay: boolean;
@@ -118,7 +120,7 @@ export default function EmptyValueTab({
   reverseDefaultValue: string;
   onReverseDefaultValueChange: (value: string) => void;
 }) {
-  const [section, setSection] = useState<'forward' | 'reverse'>('forward');
+  const [section, setSection] = useState<'forward' | 'reverse'>(initialSection);
   const active = isTwoWay ? section : 'forward';
 
   return (

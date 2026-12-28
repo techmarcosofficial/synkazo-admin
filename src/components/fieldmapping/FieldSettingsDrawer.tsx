@@ -51,7 +51,13 @@ const DRAWER_SIZE_CLASSES: Record<FieldSettingsDrawerSize, string> = {
 };
 
 export type TargetDrawerSection =
-  'all' | 'identity' | 'transforms' | 'fallbacks' | 'skips';
+  | 'all'
+  | 'identity'
+  | 'transforms'
+  | 'fallbacks'
+  | 'constant_fallbacks'
+  | 'reverse_fallbacks'
+  | 'skips';
 
 type SettingsTab = 'matching' | 'cleaning' | 'empty';
 
@@ -61,6 +67,8 @@ const TAB_FOR_SECTION: Record<TargetDrawerSection, SettingsTab> = {
   transforms: 'cleaning',
   skips: 'cleaning',
   fallbacks: 'empty',
+  constant_fallbacks: 'empty',
+  reverse_fallbacks: 'empty',
 };
 
 export interface FieldSettingsDrawerProps {
@@ -140,7 +148,7 @@ export default function FieldSettingsDrawer({
 
   // Load the field's saved settings each time the drawer opens for it.
   useEffect(() => {
-    if (!open || !mapping || !destKey) return;
+    if (!open || !mapping || destKey === null) return;
     setIsMatch(mapping.matchDestKey === destKey);
     setUpdatePolicy(mapping.destUpdatePolicy?.[destKey] ?? 'always');
     setOnEmpty(mapping.destOnEmpty?.[destKey] ?? 'none');
@@ -151,10 +159,29 @@ export default function FieldSettingsDrawer({
     const needsValueMapDraft =
       targetSection === 'transforms' &&
       destFieldDef?.type &&
-      ['enumeration', 'enum', 'picklist', 'select', 'dropdown', 'radio', 'checkbox', 'multicheckbox'].includes(destFieldDef.type) &&
-      !savedRules.some((r) => r.type === 'value_map' || r.type === 'value_mapping');
+      [
+        'enumeration',
+        'enum',
+        'picklist',
+        'select',
+        'dropdown',
+        'radio',
+        'checkbox',
+        'multicheckbox',
+      ].includes(destFieldDef.type) &&
+      !savedRules.some(
+        (r) => r.type === 'value_map' || r.type === 'value_mapping',
+      );
     const initialRules = needsValueMapDraft
-      ? [...savedRules, { type: 'value_map' as const, enabled: true, map: {}, fallback: '' } as Rule]
+      ? [
+          ...savedRules,
+          {
+            type: 'value_map' as const,
+            enabled: true,
+            map: {},
+            fallback: '',
+          } as Rule,
+        ]
       : savedRules;
     setRules(initialRules);
     setCleaningSection(defaultCleaningSection(initialRules, destFieldDef));
@@ -164,7 +191,7 @@ export default function FieldSettingsDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mapping, destKey, targetSection]);
 
-  if (!mapping || !destKey) return null;
+  if (!mapping || destKey === null) return null;
 
   const handleSave = () => {
     setSaveAttempted(true);
@@ -198,8 +225,8 @@ export default function FieldSettingsDrawer({
     onOpenChange(false);
   };
 
-  const sourceName = sourceFieldDef?.label || sourceKey;
-  const destName = destFieldDef?.label || destKey;
+  const sourceName = sourceFieldDef?.label || sourceKey || 'Constant value';
+  const destName = destFieldDef?.label || destKey || 'Constant value';
   const emptyIsSet =
     onEmpty !== 'none' || (isTwoWay && reverseOnEmpty !== 'none');
 
@@ -318,6 +345,12 @@ export default function FieldSettingsDrawer({
               </TabsContent>
               <TabsContent value="empty" data-field-settings-tab="empty">
                 <EmptyValueTab
+                  key={`${sourceKey}:${destKey}:${targetSection}`}
+                  initialSection={
+                    targetSection === 'reverse_fallbacks'
+                      ? 'reverse'
+                      : 'forward'
+                  }
                   destFieldDef={destFieldDef}
                   sourceFieldDef={sourceFieldDef}
                   isTwoWay={isTwoWay}

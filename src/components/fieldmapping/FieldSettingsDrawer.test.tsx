@@ -48,7 +48,9 @@ const openTab = (name: RegExp) =>
   userEvent.click(screen.getByRole('tab', { name }));
 const openSection = (name: string | RegExp) =>
   userEvent.click(
-    screen.getByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name}`) : name }),
+    screen.getByRole('button', {
+      name: typeof name === 'string' ? new RegExp(`^${name}`) : name,
+    }),
   );
 async function choose(label: string, option: string) {
   await userEvent.click(screen.getByRole('combobox', { name: label }));
@@ -85,9 +87,47 @@ describe('FieldSettingsDrawer', () => {
     'opens the tab for targetSection=%s',
     (targetSection, heading) => {
       renderDrawer({ targetSection });
-      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: heading }),
+      ).toBeInTheDocument();
     },
   );
+
+  it('opens Back to source directly for a required source field', async () => {
+    const { onSave } = renderDrawer({
+      isTwoWay: true,
+      targetSection: 'reverse_fallbacks',
+    });
+    expect(
+      screen.getByRole('tab', { name: /Empty Value Policy/ }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Reverse direction' }),
+    ).toBeInTheDocument();
+    await choose('Empty source value', 'Skip the record');
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ reverseOnEmpty: 'skip_record' }),
+    );
+  });
+
+  it('edits the policy on a constant source mapping', async () => {
+    const { onSave } = renderDrawer({
+      mapping: { sourceField: 'name', destField: '' },
+      destKey: '',
+      targetSection: 'constant_fallbacks',
+    });
+    expect(
+      screen.getByRole('heading', {
+        name: 'What happens when the value is empty?',
+      }),
+    ).toBeInTheDocument();
+    await choose('Empty source value', 'Skip the record');
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ destKey: '', onEmpty: 'skip_record' }),
+    );
+  });
 
   it('saves the identifier and update policy', async () => {
     const { onSave, onOpenChange } = renderDrawer();
@@ -97,7 +137,9 @@ describe('FieldSettingsDrawer', () => {
       screen.getByText(/This field is the identifier/),
     ).toBeInTheDocument();
     await openSection('On existing records');
-    expect(screen.getByRole('radio', { name: 'Always overwrite' })).toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: 'Always overwrite' }),
+    ).toBeChecked();
     fireEvent.click(screen.getByRole('radio', { name: 'Create only' }));
     save();
 
@@ -125,7 +167,9 @@ describe('FieldSettingsDrawer', () => {
       target: { value: '80' },
     });
     // Trim + uppercase + length limit are now three applied rules.
-    expect(screen.getByRole('button', { name: /^Applied rules/ })).toHaveTextContent('3');
+    expect(
+      screen.getByRole('button', { name: /^Applied rules/ }),
+    ).toHaveTextContent('3');
 
     fireEvent.click(screen.getByRole('switch', { name: 'Trim whitespace' }));
     save();
@@ -152,16 +196,24 @@ describe('FieldSettingsDrawer', () => {
     await openTab(/Data Cleaning/);
     await openSection('Text');
 
-    expect(screen.getByRole('heading', { name: 'Text rules' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Text rules' }),
+    ).toBeInTheDocument();
     // Trim is already applied, so it can't be added twice.
-    expect(screen.queryByRole('button', { name: 'Add Trim Spaces' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add Trim Spaces' }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Uppercase' }));
     // No input needed: stays on the category, now marked as added.
-    expect(screen.queryByRole('button', { name: 'Add Uppercase' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add Uppercase' }),
+    ).not.toBeInTheDocument();
 
     // A rule that needs a value jumps to Applied rules to fill it in.
     fireEvent.click(screen.getByRole('button', { name: 'Add Add Prefix' }));
-    expect(screen.getByRole('heading', { name: 'Applied rules' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Applied rules' }),
+    ).toBeInTheDocument();
     save();
 
     expect(onSave).not.toHaveBeenCalled();
@@ -181,7 +233,9 @@ describe('FieldSettingsDrawer', () => {
 
     // "Added · View" jumps to where the rule now lives.
     fireEvent.click(screen.getAllByRole('button', { name: /Added/ })[0]);
-    expect(screen.getByRole('heading', { name: 'Applied rules' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Applied rules' }),
+    ).toBeInTheDocument();
   });
 
   it('finds rules across categories by search', async () => {
@@ -223,7 +277,9 @@ describe('FieldSettingsDrawer', () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText(/in 1 rule before saving/)).toBeInTheDocument();
     expect(screen.getByText('Value is required.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Applied rules' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Applied rules' }),
+    ).toBeInTheDocument();
   });
 
   it('saves the empty-value policy with its default', async () => {
@@ -278,7 +334,10 @@ describe('FieldSettingsDrawer live preview', () => {
       mapping: {
         ...mapping,
         destRules: {
-          email: [{ type: 'trim', enabled: true }, { type: 'lowercase', enabled: true }],
+          email: [
+            { type: 'trim', enabled: true },
+            { type: 'lowercase', enabled: true },
+          ],
         },
       },
     });
@@ -326,7 +385,14 @@ describe('FieldSettingsDrawer live preview', () => {
       mapping: {
         ...mapping,
         destRules: {
-          email: [{ type: 'if_starts_with', enabled: true, value: '+1', action: 'US' }],
+          email: [
+            {
+              type: 'if_starts_with',
+              enabled: true,
+              value: '+1',
+              action: 'US',
+            },
+          ],
         },
       },
     });

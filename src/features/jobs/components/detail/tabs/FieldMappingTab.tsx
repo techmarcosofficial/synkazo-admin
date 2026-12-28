@@ -24,7 +24,10 @@ import FieldMappingCanvas, {
   type FieldDef as CanvasFieldDef,
   type MappingRow as CanvasMappingRow,
 } from '@/components/fieldmapping/FieldMappingCanvas';
-import { FieldMappingDraftFooter, FieldMappingWorkspaceHeader } from '@/components/fieldmapping/FieldMappingWorkspaceChrome';
+import {
+  FieldMappingDraftFooter,
+  FieldMappingWorkspaceHeader,
+} from '@/components/fieldmapping/FieldMappingWorkspaceChrome';
 import { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 export { supportsCrossObjectProperties } from '@/components/fieldmapping/supportsCrossObjectProperties';
 import JobFiltersDialog from '@/components/fieldmapping/JobFiltersDialog';
@@ -89,6 +92,83 @@ function normalizeMappings(
 /** A constant mapping — one side deliberately empty (see the FieldMapping entity). */
 const isConstant = (m: { sourceField: string; destField: string }) =>
   !m.sourceField || !m.destField;
+
+export function parseRequiredEmptyPolicyError(data: unknown): {
+  side: 'source' | 'destination';
+  fields: { field: string; label: string }[];
+} | null {
+  if (!data || typeof data !== 'object') return null;
+  const error = data as Record<string, unknown>;
+  if (
+    error.code !== 'ST_REQUIRED_EMPTY_POLICY' ||
+    (error.side !== 'source' && error.side !== 'destination') ||
+    !Array.isArray(error.fields) ||
+    !error.fields.every(
+      (field) =>
+        field &&
+        typeof field.field === 'string' &&
+        typeof field.label === 'string',
+    )
+  )
+    return null;
+  return {
+    side: error.side,
+    fields: error.fields as { field: string; label: string }[],
+  };
+}
+
+export function showRequiredEmptyPolicyToast(
+  error: NonNullable<ReturnType<typeof parseRequiredEmptyPolicyError>>,
+  mappings: {
+    sourceField: string;
+    destField: string;
+    onEmpty?: string;
+    reverseOnEmpty?: string;
+  }[],
+  onReview: () => void,
+  onOpenField: (
+    field: string,
+    side: 'source' | 'destination',
+    constant: boolean,
+  ) => void,
+) {
+  const eligibleMappings = error.fields.flatMap(({ field }) =>
+    mappings.filter((mapping) =>
+      error.side === 'source'
+        ? mapping.sourceField === field &&
+          (mapping.destField
+            ? (mapping.reverseOnEmpty ?? 'none') === 'none'
+            : (mapping.onEmpty ?? 'none') === 'none')
+        : mapping.destField === field && (mapping.onEmpty ?? 'none') === 'none',
+    ),
+  );
+  const firstMapping =
+    eligibleMappings.find(
+      (mapping) => mapping.sourceField && mapping.destField,
+    ) ?? eligibleMappings[0];
+  toast.error('Required ServiceTitan fields need an empty-value policy.', {
+    description: (
+      <ul className="list-disc pl-4">
+        {error.fields.map(({ field, label }) => (
+          <li key={field}>{label}</li>
+        ))}
+      </ul>
+    ),
+    action: {
+      label: firstMapping ? 'Set policy' : 'Review issues',
+      onClick: () => {
+        onReview();
+        if (firstMapping)
+          onOpenField(
+            firstMapping.destField || firstMapping.sourceField,
+            error.side,
+            !firstMapping.sourceField || !firstMapping.destField,
+          );
+      },
+    },
+    duration: 10000,
+  });
+}
 
 const cloneMappings = (mappings: ConsolidatedMapping[]) =>
   JSON.parse(JSON.stringify(mappings)) as ConsolidatedMapping[];
@@ -540,13 +620,22 @@ export default function FieldMappingTab() {
       return dests.flatMap((dk) => {
         const df = destFields.find((f) => f.key === dk);
         if (classifyTypePair(sourceType, df?.type) !== 'value_map') return [];
-        const rules = (m.destRules?.[dk] ?? []) as { type: string; map?: Record<string, string> }[];
+        const rules = (m.destRules?.[dk] ?? []) as {
+          type: string;
+          map?: Record<string, string>;
+        }[];
         const hasPopulated = rules.some(
           (r) => r.type === 'value_map' && Object.keys(r.map || {}).length > 0,
         );
         if (hasPopulated) return [];
         const sf = effectiveSourceFields.find((f) => f.key === m.sourceField);
-        return [{ destKey: dk, destLabel: df?.label ?? dk, sourceLabel: sf?.label ?? m.sourceField }];
+        return [
+          {
+            destKey: dk,
+            destLabel: df?.label ?? dk,
+            sourceLabel: sf?.label ?? m.sourceField,
+          },
+        ];
       });
     });
     if (unmappedEnumDetails.length > 0) {
@@ -619,9 +708,35 @@ export default function FieldMappingTab() {
       return true;
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } } };
-      toast.error(
-        e.response?.data?.message ?? 'Failed to save field mappings.',
-      );
+      const policyError = parseRequiredEmptyPolicyError(e.response?.data);
+      if (policyError) {
+        showRequiredEmptyPolicyToast(
+          policyError,
+          normalized,
+          () => setAttentionSignal((signal) => signal + 1),
+          (field, side, constant) =>
+            setSearchParams(
+              (prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('field', field);
+                next.set(
+                  'action',
+                  constant
+                    ? 'constant_fallbacks'
+                    : side === 'source'
+                      ? 'reverse_fallbacks'
+                      : 'fallbacks',
+                );
+                return next;
+              },
+              { replace: true },
+            ),
+        );
+      } else {
+        toast.error(
+          e.response?.data?.message ?? 'Failed to save field mappings.',
+        );
+      }
       return false;
     }
   };
@@ -863,10 +978,10 @@ export default function FieldMappingTab() {
                     Identifier
                   </Badge>
                   <InfoTip>
-                    Set at least one mapped field (like Email or Record ID) as
-                    a unique identifier, using the key button on any row.
-                    Synkazo uses it to find matching records and update them
-                    instead of creating duplicates.
+                    Set at least one mapped field (like Email or Record ID) as a
+                    unique identifier, using the key button on any row. Synkazo
+                    uses it to find matching records and update them instead of
+                    creating duplicates.
                   </InfoTip>
                 </div>
               </div>
@@ -948,7 +1063,11 @@ export default function FieldMappingTab() {
                   <ShieldCheck className="text-primary size-3.5" />
                   <span>Job Filters</span>
                   {totalFiltersCount > 0 && (
-                    <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                    <Badge
+                      variant="secondary"
+                      size="xs"
+                      className="ml-auto text-[10px]"
+                    >
                       {totalFiltersCount}
                     </Badge>
                   )}
@@ -960,7 +1079,11 @@ export default function FieldMappingTab() {
                   <Sparkles className="text-primary size-3.5" />
                   <span>Default Values</span>
                   {defaultValuesCount > 0 && (
-                    <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                    <Badge
+                      variant="secondary"
+                      size="xs"
+                      className="ml-auto text-[10px]"
+                    >
                       {defaultValuesCount}
                     </Badge>
                   )}
@@ -973,7 +1096,11 @@ export default function FieldMappingTab() {
                     <Link2 className="text-primary size-3.5" />
                     <span>Cross-Object</span>
                     {crossObjectProperties.length > 0 && (
-                      <Badge variant="secondary" size="xs" className="ml-auto text-[10px]">
+                      <Badge
+                        variant="secondary"
+                        size="xs"
+                        className="ml-auto text-[10px]"
+                      >
                         {crossObjectProperties.length}
                       </Badge>
                     )}
@@ -982,9 +1109,7 @@ export default function FieldMappingTab() {
               </>
             }
             isDirty={mappingDirty}
-            sourceFields={
-              effectiveSourceFields as unknown as CanvasFieldDef[]
-            }
+            sourceFields={effectiveSourceFields as unknown as CanvasFieldDef[]}
             destFields={destFields as unknown as CanvasFieldDef[]}
             mappings={fieldMappings as unknown as CanvasMappingRow[]}
             onMappingsChange={

@@ -558,9 +558,6 @@ interface GlowTarget extends PairRef {
 const GLOW_MS = 10000;
 const GLOW_CLASS = 'ring-primary ring-2 ring-offset-2 animate-pulse';
 
-// "Needs your attention" is purely about type mismatches now (cast/value-map)
-// — required-field resolution moved to RequiredFieldDefaults, which is
-// auto-populated and doesn't need a "needs attention" nudge to surface it.
 interface NeedsAttentionItem {
   id: string;
   name: string;
@@ -574,6 +571,7 @@ interface NeedsAttentionItem {
    *  value is silently discarded at write time rather than merely being odd. */
   blocking?: boolean;
   actionType?: 'value_map' | 'cast' | 'open_drawer' | 'identifier';
+  drawerSection?: TargetDrawerSection;
 }
 
 function directionIcon(direction: MappingDirection) {
@@ -1175,10 +1173,11 @@ export default function FieldMappingCanvas({
   const handledTargetRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (
-      !targetField ||
-      (sourceFields.length === 0 && destFields.length === 0)
-    ) {
+    if (!targetField) {
+      handledTargetRef.current = null;
+      return;
+    }
+    if (sourceFields.length === 0 && destFields.length === 0) {
       return;
     }
 
@@ -1191,14 +1190,25 @@ export default function FieldMappingCanvas({
     const normalizedTarget = targetField.toLowerCase().trim();
 
     // 1. Search existing mappings for matching field (source or destination)
-    const matching = mappings.find((m) => {
-      const srcMatch = m.sourceField?.toLowerCase() === normalizedTarget;
+    const matchesDest = (m: MappingRow) => {
       const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
-      const destMatch = dests.some(
-        (df) => df?.toLowerCase() === normalizedTarget,
-      );
-      return srcMatch || destMatch;
-    });
+      return dests.some((df) => df?.toLowerCase() === normalizedTarget);
+    };
+    const matching =
+      (targetSection === 'constant_fallbacks'
+        ? mappings.find(
+            (m) =>
+              isConstantRow(m) &&
+              (m.sourceField?.toLowerCase() === normalizedTarget ||
+                matchesDest(m)),
+          )
+        : targetSection === 'fallbacks' || targetSection === 'reverse_fallbacks'
+          ? mappings.find(matchesDest)
+          : undefined) ??
+      mappings.find((m) => {
+        const srcMatch = m.sourceField?.toLowerCase() === normalizedTarget;
+        return srcMatch || matchesDest(m);
+      });
 
     if (matching) {
       const dests = Array.isArray(matching.destField)
@@ -1221,7 +1231,11 @@ export default function FieldMappingCanvas({
       }
 
       toast.info(
-        `Focused on "${targetField}". Opened ${targetSection || 'settings'} to resolve sync issue.`,
+        targetSection === 'fallbacks' ||
+          targetSection === 'reverse_fallbacks' ||
+          targetSection === 'constant_fallbacks'
+          ? `Opened Empty Value Policy for "${targetField}".`
+          : `Focused on "${targetField}". Opened ${targetSection || 'settings'} to resolve sync issue.`,
       );
       onClearTarget?.();
     } else {
@@ -1361,7 +1375,8 @@ export default function FieldMappingCanvas({
         destRules.some(
           (r) =>
             r.type === 'value_map' &&
-            Object.keys((r as { map?: Record<string, string> }).map || {}).length > 0,
+            Object.keys((r as { map?: Record<string, string> }).map || {})
+              .length > 0,
         )
       )
         return [];
@@ -1399,6 +1414,62 @@ export default function FieldMappingCanvas({
     });
   });
 
+  const requiredPolicyIssues: NeedsAttentionItem[] = showDirectionToggle
+    ? mappings.flatMap((m) => {
+        const sf = sourceFields.find((field) => field.key === m.sourceField);
+        const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
+        return dests.flatMap((dk) => {
+          const df = destFields.find((field) => field.key === dk);
+          const sourceNeedsPolicy =
+            sourcePlatform === 'servicetitan' &&
+            sf?.required &&
+            (dk
+              ? (m.destReverseOnEmpty?.[dk] ?? 'none') === 'none'
+              : (m.destOnEmpty?.[dk] ?? 'none') === 'none');
+          const destNeedsPolicy =
+            destPlatform === 'servicetitan' &&
+            df?.required &&
+            (m.destOnEmpty?.[dk] ?? 'none') === 'none';
+          return [
+            ...(sourceNeedsPolicy
+              ? [
+                  {
+                    id: `required-source-${m.sourceField}-${dk}`,
+                    name: sf.label ?? m.sourceField,
+                    note: 'Required ServiceTitan field needs an empty-value policy',
+                    targetLabel: df?.label ?? 'Constant value',
+                    destKey: dk,
+                    sourceField: m.sourceField,
+                    blocking: true,
+                    actionType: 'open_drawer' as const,
+                    drawerSection: (dk
+                      ? 'reverse_fallbacks'
+                      : 'constant_fallbacks') as TargetDrawerSection,
+                  },
+                ]
+              : []),
+            ...(destNeedsPolicy
+              ? [
+                  {
+                    id: `required-dest-${m.sourceField}-${dk}`,
+                    name: sf?.label ?? m.sourceField,
+                    note: 'Required ServiceTitan field needs an empty-value policy',
+                    targetLabel: df.label ?? dk,
+                    destKey: dk,
+                    sourceField: m.sourceField,
+                    blocking: true,
+                    actionType: 'open_drawer' as const,
+                    drawerSection: (m.sourceField
+                      ? 'fallbacks'
+                      : 'constant_fallbacks') as TargetDrawerSection,
+                  },
+                ]
+              : []),
+          ];
+        });
+      })
+    : [];
+
   const hasIdentifier = mappings.some((m) => Boolean(m.matchDestKey));
   const missingIdentifierIssue: NeedsAttentionItem[] =
     mappings.length >= 2 && !hasIdentifier
@@ -1421,6 +1492,7 @@ export default function FieldMappingCanvas({
   const needsAttention: NeedsAttentionItem[] = [
     ...missingIdentifierIssue,
     ...missingDefaultIssues,
+    ...requiredPolicyIssues,
     ...typeIssues.map(
       ({ mapping: m, destKey, destField: df, issue, sourceType }) => {
         const sf = sourceFields.find((f) => f.key === m.sourceField);
@@ -2140,7 +2212,12 @@ export default function FieldMappingCanvas({
   }) => {
     onMappingsChange(
       mappings.map((m) => {
-        if (m.sourceField !== payload.sourceKey) return m;
+        const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
+        if (
+          m.sourceField !== payload.sourceKey ||
+          !dests.includes(payload.destKey)
+        )
+          return m;
         const nextDestRules = { ...(m.destRules || {}) };
         if (payload.rules.length > 0) {
           nextDestRules[payload.destKey] = payload.rules;
@@ -2887,11 +2964,9 @@ export default function FieldMappingCanvas({
                     )}
                   </Droppable>
                 </DragDropContext>
-              ) : (
-                /* The empty "Choose identifier" select beside this already
+              ) : /* The empty "Choose identifier" select beside this already
                    says there is nothing picked yet. */
-                null
-              )}
+              null}
 
               <Select
                 value=""
@@ -3377,7 +3452,7 @@ export default function FieldMappingCanvas({
                                       openSettingsDrawer(
                                         n.sourceField!,
                                         n.destKey,
-                                        'fallbacks',
+                                        n.drawerSection ?? 'fallbacks',
                                       )
                                     }
                                   >
@@ -3925,7 +4000,8 @@ export default function FieldMappingCanvas({
                                           dk,
                                           primaryIssue.actionType ===
                                             'open_drawer'
-                                            ? 'fallbacks'
+                                            ? (primaryIssue.drawerSection ??
+                                                'fallbacks')
                                             : 'transforms',
                                         );
                                       }
@@ -4140,9 +4216,15 @@ export default function FieldMappingCanvas({
         }}
         mapping={
           settingsDrawer
-            ? (mappings.find(
-                (m) => m.sourceField === settingsDrawer.sourceKey,
-              ) ?? null)
+            ? (mappings.find((m) => {
+                const dests = Array.isArray(m.destField)
+                  ? m.destField
+                  : [m.destField];
+                return (
+                  m.sourceField === settingsDrawer.sourceKey &&
+                  dests.includes(settingsDrawer.destKey)
+                );
+              }) ?? null)
             : null
         }
         destKey={settingsDrawer?.destKey ?? null}
@@ -4150,7 +4232,10 @@ export default function FieldMappingCanvas({
           (f) => f.key === settingsDrawer?.sourceKey,
         )}
         destFieldDef={destFields.find((f) => f.key === settingsDrawer?.destKey)}
-        isTwoWay={showDirectionToggle}
+        isTwoWay={
+          showDirectionToggle &&
+          Boolean(settingsDrawer?.sourceKey && settingsDrawer?.destKey)
+        }
         canUseTransforms={canUseTransforms}
         promptUpgrade={promptUpgrade}
         excludeCondition={excludeConditions?.find(

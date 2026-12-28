@@ -1,12 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { toast } from 'sonner';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getWorkspaceDirtyState,
   mergeDefaultConfiguration,
+  parseRequiredEmptyPolicyError,
+  showRequiredEmptyPolicyToast,
   supportsCrossObjectProperties,
 } from './FieldMappingTab';
 
 import type { ConsolidatedMapping } from '@/features/jobs/hooks';
+
+afterEach(() => vi.restoreAllMocks());
 
 const mapping = (
   sourceField: string,
@@ -73,6 +78,81 @@ describe('mergeDefaultConfiguration', () => {
         destDefaults: { pipeline: 'default' },
       }),
     ]);
+  });
+});
+
+describe('required ServiceTitan empty-value policy save error', () => {
+  it('keeps field keys and labels from the API error', () => {
+    expect(
+      parseRequiredEmptyPolicyError({
+        code: 'ST_REQUIRED_EMPTY_POLICY',
+        side: 'source',
+        fields: [{ field: 'address.city', label: 'Address › City' }],
+      }),
+    ).toEqual({
+      side: 'source',
+      fields: [{ field: 'address.city', label: 'Address › City' }],
+    });
+    expect(
+      parseRequiredEmptyPolicyError({ message: 'Other error' }),
+    ).toBeNull();
+  });
+
+  it('offers a direct action for the first mapped field on the reverse leg', () => {
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id');
+    const onReview = vi.fn();
+    const onOpenField = vi.fn();
+    showRequiredEmptyPolicyToast(
+      {
+        side: 'source',
+        fields: [
+          { field: 'name', label: 'Name' },
+          { field: 'address.city', label: 'Address › City' },
+        ],
+      },
+      [
+        { sourceField: 'name', destField: '' },
+        { sourceField: 'address.city', destField: 'city' },
+      ],
+      onReview,
+      onOpenField,
+    );
+    expect(error).toHaveBeenCalledWith(
+      'Required ServiceTitan fields need an empty-value policy.',
+      expect.objectContaining({
+        action: expect.objectContaining({ label: 'Set policy' }),
+      }),
+    );
+    const options = error.mock.calls[0][1];
+    expect(options?.description).toBeTruthy();
+    const action = options?.action;
+    expect(action).toEqual(expect.objectContaining({ label: 'Set policy' }));
+    if (action && typeof action === 'object' && 'onClick' in action) {
+      action.onClick(undefined as never);
+    }
+    expect(onReview).toHaveBeenCalledOnce();
+    expect(onOpenField).toHaveBeenCalledWith('city', 'source', false);
+    error.mockRestore();
+  });
+
+  it('opens a constant mapping when it is the only affected field', () => {
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id');
+    const onOpenField = vi.fn();
+    showRequiredEmptyPolicyToast(
+      {
+        side: 'source',
+        fields: [{ field: 'name', label: 'Name' }],
+      },
+      [{ sourceField: 'name', destField: '' }],
+      vi.fn(),
+      onOpenField,
+    );
+    const action = error.mock.calls[0][1]?.action;
+    if (action && typeof action === 'object' && 'onClick' in action) {
+      action.onClick(undefined as never);
+    }
+    expect(onOpenField).toHaveBeenCalledWith('name', 'source', true);
+    error.mockRestore();
   });
 });
 
