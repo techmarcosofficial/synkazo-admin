@@ -1,5 +1,5 @@
 import { CheckCircle2, CircleHelp } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { PlatformIcon } from '@/components/platform';
@@ -48,6 +48,7 @@ export default function SourceSetupDialog() {
   const location = useLocation();
   const canManage = hasRole('org_admin');
   const guidePaused = useGuideStore((s) => s.paused);
+  const setSourceSetupOpen = useGuideStore((s) => s.setSourceSetupOpen);
   const checkoutParams = new URLSearchParams(location.search);
   const billingTourStarting =
     location.pathname.startsWith('/organization/billing') &&
@@ -71,6 +72,12 @@ export default function SourceSetupDialog() {
       ),
     [projects, completedProjectIds],
   );
+  const showDialog =
+    canManage && !!pendingProject && !guidePaused && !billingTourStarting;
+  useEffect(() => {
+    setSourceSetupOpen(showDialog);
+    return () => setSourceSetupOpen(false);
+  }, [showDialog, setSourceSetupOpen]);
 
   const platformOptions = useMemo(
     () => platforms.map((p) => ({ platformId: p.platformId, label: p.label })),
@@ -87,8 +94,7 @@ export default function SourceSetupDialog() {
     return [hubspot ?? { platformId: 'hubspot' as const, label: 'HubSpot' }];
   }, [platformOptions]);
 
-  if (!canManage || !pendingProject || guidePaused || billingTourStarting)
-    return null;
+  if (!showDialog || !pendingProject) return null;
 
   const handleFinish = () => {
     if (!source || !syncMode) return;

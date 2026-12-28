@@ -10,9 +10,8 @@ import { useSynkazoAuth } from '@/lib/synkazoAuth';
 import { useProjectsQuery } from '@/queries/useProjects';
 
 /**
- * Starts the first-run guide for an organisation with no projects, keeps it
- * pointed at the project it's following, and owns the one hint that lives
- * outside any page: the Projects item in the sidebar.
+ * Starts the first-run guide for an organisation with no projects, resumes a
+ * server-bound Marketplace guide, and owns the Projects sidebar hint.
  */
 export default function GuideController() {
   const location = useLocation();
@@ -57,7 +56,17 @@ export default function GuideController() {
     // Wait for fresh data: right after a project is created the cached list is
     // still empty, and acting on it would un-follow the new project.
     if (!projects || isFetching) return;
-    // New means no projects at all. Anyone arriving with projects never sees it.
+    // bindUser runs earlier in this effect cycle. Do not let the stale render
+    // start an idle guide over the server's active/done onboarding state.
+    const bound = useGuideStore.getState();
+    if (
+      !currentUser?.id ||
+      bound.userId !== currentUser.id ||
+      bound.status !== status
+    )
+      return;
+    // A seeded Marketplace project starts from its server-bound state above.
+    // The local zero-project path remains for ordinary signups.
     if (status === 'idle') {
       if (projects.length === 0 && canCreate) start();
       return;
@@ -69,7 +78,16 @@ export default function GuideController() {
     // first project, or go back to "create one".
     const fallback = projects[0]?.id ?? null;
     if (fallback !== projectId) setProject(fallback);
-  }, [projects, isFetching, status, projectId, canCreate, start, setProject]);
+  }, [
+    projects,
+    isFetching,
+    status,
+    projectId,
+    canCreate,
+    start,
+    setProject,
+    currentUser?.id,
+  ]);
 
   const onProjectsList = location.pathname === '/projects';
   const search = new URLSearchParams(location.search);

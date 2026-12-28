@@ -3,13 +3,14 @@ import {
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import SourceSetupDialog from './SourceSetupDialog';
-import { useGuideStore } from '@/features/guide';
+import { useGuideStore, useIsGuidedProject } from '@/features/guide';
 
 vi.stubGlobal(
   'ResizeObserver',
@@ -88,7 +89,7 @@ describe('SourceSetupDialog', () => {
     vi.clearAllMocks();
     mocks.pathname = '/dashboard';
     mocks.search = '';
-    useGuideStore.setState({ paused: false });
+    useGuideStore.setState({ paused: false, sourceSetupOpen: false });
     mocks.mutate.mockImplementation((_payload, opts) => {
       opts?.onSuccess?.();
     });
@@ -158,6 +159,32 @@ describe('SourceSetupDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     act(() => useGuideStore.getState().setPaused(false));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('hides the project guide until the required source picker is completed', () => {
+    useGuideStore.setState({
+      status: 'active',
+      projectId: 'proj-123',
+      jobId: null,
+    });
+    const guided = renderHook(() => useIsGuidedProject('proj-123'));
+    render(
+      <TooltipProvider>
+        <SourceSetupDialog />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(useGuideStore.getState().sourceSetupOpen).toBe(true);
+    expect(guided.result.current).toBe(false);
+
+    fireEvent.click(screen.getByText('ServiceTitan'));
+    fireEvent.click(screen.getByText('Source → HubSpot'));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(useGuideStore.getState().sourceSetupOpen).toBe(false);
+    expect(guided.result.current).toBe(true);
+    guided.unmount();
   });
 
   it('stays hidden on the first checkout return before the tour pause effect runs', () => {

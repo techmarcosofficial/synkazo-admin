@@ -60,6 +60,8 @@ interface GuideState {
 
   /** Session-only: hides the layer while another walkthrough (billing tour) owns the screen. */
   paused: boolean;
+  /** Session-only: the required Marketplace source picker owns the screen. */
+  sourceSetupOpen: boolean;
   /** Session-only: hint cards the user collapsed with "Got it". The ring stays. */
   collapsed: Record<string, true>;
   /** Session-only: spots mounted by the pages, latest on top. */
@@ -69,13 +71,18 @@ interface GuideState {
 
   bindUser: (
     userId: string,
-    serverState?: { status: GuideStatus; projectId: string | null; jobId: string | null },
+    serverState?: {
+      status: GuideStatus;
+      projectId: string | null;
+      jobId: string | null;
+    },
   ) => void;
   start: () => void;
   finish: () => void;
   setProject: (projectId: string | null) => void;
   setJob: (jobId: string | null) => void;
   setPaused: (paused: boolean) => void;
+  setSourceSetupOpen: (open: boolean) => void;
   collapse: (spotId: string) => void;
   pushSpot: (spot: RegisteredSpot) => void;
   removeSpot: (key: number) => void;
@@ -90,13 +97,22 @@ export const useGuideStore = create<GuideState>()(
       projectId: null,
       jobId: null,
       paused: false,
+      sourceSetupOpen: false,
       collapsed: {},
       spots: [],
       currentStep: null,
 
       bindUser: (userId, serverState) =>
         set((s) => {
-          if (s.userId === userId) return s;
+          if (s.userId === userId) {
+            // The server may have activated a guide during Marketplace OAuth
+            // while this browser still holds an idle state for the same user.
+            if (s.status === 'idle' && serverState?.status === 'active')
+              return { ...s, ...serverState };
+            if (s.status !== 'done' && serverState?.status === 'done')
+              return { ...s, ...serverState };
+            return s;
+          }
           if (serverState) {
             return {
               userId,
@@ -112,6 +128,7 @@ export const useGuideStore = create<GuideState>()(
       setProject: (projectId) => set({ projectId, jobId: null }),
       setJob: (jobId) => set({ jobId }),
       setPaused: (paused) => set({ paused }),
+      setSourceSetupOpen: (sourceSetupOpen) => set({ sourceSetupOpen }),
       collapse: (spotId) =>
         set((s) => ({ collapsed: { ...s.collapsed, [spotId]: true } })),
       pushSpot: (spot) =>
@@ -137,7 +154,11 @@ export const useGuideStore = create<GuideState>()(
 /** True when the guide is running and following this project. */
 export function useIsGuidedProject(projectId: string | null | undefined) {
   return useGuideStore(
-    (s) => s.status === 'active' && !!projectId && s.projectId === projectId,
+    (s) =>
+      s.status === 'active' &&
+      !s.sourceSetupOpen &&
+      !!projectId &&
+      s.projectId === projectId,
   );
 }
 

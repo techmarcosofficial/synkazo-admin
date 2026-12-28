@@ -61,6 +61,7 @@ function isHidden(el: Element, box: Box) {
 export default function GuideLayer() {
   const status = useGuideStore((s) => s.status);
   const paused = useGuideStore((s) => s.paused);
+  const sourceSetupOpen = useGuideStore((s) => s.sourceSetupOpen);
   const spot = useGuideStore((s) => s.spots[s.spots.length - 1] ?? null);
   const collapsed = useGuideStore((s) =>
     spot ? Boolean(s.collapsed[spot.id]) : false,
@@ -68,7 +69,8 @@ export default function GuideLayer() {
   const collapse = useGuideStore((s) => s.collapse);
   const finish = useGuideStore((s) => s.finish);
 
-  const active = status === 'active' && !paused && Boolean(spot);
+  const active =
+    status === 'active' && !paused && !sourceSetupOpen && Boolean(spot);
 
   const [box, setBox] = useState<Box | null>(null);
   const [avoid, setAvoid] = useState<Box | null>(null);
@@ -181,7 +183,10 @@ export default function GuideLayer() {
           onClick={() => setExpanded(true)}
           aria-label={`Show hint: ${spot.title}`}
           className="guide-chip bg-primary text-primary-foreground focus-visible:ring-primary/50 pointer-events-auto fixed z-[71] flex size-6 cursor-pointer items-center justify-center rounded-full shadow-md outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-          style={{ top: box.top - CHIP_OFFSET - 6, left: box.left + box.width - CHIP_OFFSET }}
+          style={{
+            top: box.top - CHIP_OFFSET - 6,
+            left: box.left + box.width - CHIP_OFFSET,
+          }}
         >
           <Lightbulb className="size-3.5" aria-hidden="true" />
         </button>
@@ -197,7 +202,10 @@ export default function GuideLayer() {
           className="z-[71]"
           icon={
             !hasTarget && (
-              <CircleCheck className="text-primary mb-2 size-7" aria-hidden="true" />
+              <CircleCheck
+                className="text-primary mb-2 size-7"
+                aria-hidden="true"
+              />
             )
           }
           title={spot.title}
