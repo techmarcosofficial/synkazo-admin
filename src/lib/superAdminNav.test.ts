@@ -20,6 +20,19 @@ describe('SUPER_ADMIN_NAV', () => {
     const urls = SUPER_ADMIN_NAV.flatMap((g) => g.items.map((i) => i.url));
     expect(urls.every((u) => u.startsWith('/super-admin/'))).toBe(true);
   });
+
+  it('places global Subscriptions under Billing for Super Admins', () => {
+    const billing = SUPER_ADMIN_NAV.find((group) => group.label === 'Billing');
+    expect(billing?.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Subscriptions',
+          url: '/super-admin/subscriptions',
+          minRole: 'super_admin',
+        }),
+      ]),
+    );
+  });
 });
 
 describe('findSuperAdminNavItem', () => {

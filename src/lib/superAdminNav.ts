@@ -6,6 +6,7 @@ import {
   Activity,
   Megaphone,
   Percent,
+  ReceiptText,
   Settings,
   Settings2,
   Tag,
@@ -61,6 +62,12 @@ export const SUPER_ADMIN_NAV: NavGroup[] = [
   {
     label: 'Billing',
     items: [
+      {
+        title: 'Subscriptions',
+        url: '/super-admin/subscriptions',
+        icon: ReceiptText,
+        minRole: 'super_admin',
+      },
       {
         title: 'Plans',
         url: '/super-admin/plans',
