@@ -87,7 +87,11 @@ import {
   validateRule,
   validateRules,
 } from '@/lib/ruleValidation';
-import { ValueMapPassThroughToggle } from './RuleCardParts';
+import {
+  ValueMapEditor,
+  ValueMapPassThroughToggle,
+  ValueMappingEditor,
+} from './RuleCardParts';
 import type { FieldMapping } from '@/types';
 
 const NUMERIC_VALUE_RULES = new Set([
@@ -172,255 +176,6 @@ function isParamNumeric(ruleType: string, paramKey: string): boolean {
  * right whenever the destination field publishes its allowed options, since
  * anything outside that list is dropped silently at write time.
  */
-function ValueMapEditor({
-  rule,
-  destOptions,
-  onUpdate,
-  showErrors,
-}: {
-  rule: Rule;
-  destOptions?: { value: string; label: string }[];
-  onUpdate: (rule: Rule) => void;
-  showErrors: boolean;
-}) {
-  const map = (rule.map ?? {}) as Record<string, string>;
-  const entries = Object.entries(map);
-
-  const writeEntries = (next: [string, string][]) =>
-    onUpdate({ ...rule, map: Object.fromEntries(next) });
-
-  const renameKey = (index: number, key: string) => {
-    const next = entries.map((e, i) => (i === index ? [key, e[1]] : e)) as [
-      string,
-      string,
-    ][];
-    writeEntries(next);
-  };
-
-  const setValue = (index: number, value: string) => {
-    const next = entries.map((e, i) => (i === index ? [e[0], value] : e)) as [
-      string,
-      string,
-    ][];
-    writeEntries(next);
-  };
-
-  return (
-    <div className="flex flex-col gap-2 px-14 pt-1 pb-3">
-      <p className="text-muted-foreground text-xs">
-        Source value <span className="text-destructive">*</span> → Destination
-        value (optional)
-      </p>
-      {entries.length === 0 && (
-        <p className="text-muted-foreground text-xs">
-          {rule.passThrough
-            ? 'Unmapped values will pass through as-is. Add pairs below only to rename specific values.'
-            : 'No values mapped yet — add one for each source value this field can hold.'}
-        </p>
-      )}
-      {entries.map(([from, to], i) => (
-        <div key={i} className="flex items-center gap-2">
-          <Input
-            value={from}
-            onChange={(e) => renameKey(i, e.target.value)}
-            placeholder="Source value"
-            className="flex-1 font-mono"
-            aria-invalid={showErrors && !from.trim()}
-          />
-          <ArrowRight className="text-muted-foreground size-3 shrink-0" />
-          {destOptions?.length ? (
-            <Select value={to} onValueChange={(v) => setValue(i, v)}>
-              <SelectTrigger size="sm" className="flex-1">
-                <SelectValue placeholder="Destination value" />
-              </SelectTrigger>
-              <SelectContent>
-                {destOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label || o.value}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              value={to}
-              onChange={(e) => setValue(i, e.target.value)}
-              placeholder="Destination value"
-              className="flex-1 font-mono"
-            />
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Remove value mapping"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() =>
-              writeEntries(
-                entries.filter((_, j) => j !== i) as [string, string][],
-              )
-            }
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ))}
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        onClick={() =>
-          writeEntries([...entries, ['', '']] as [string, string][])
-        }
-      >
-        <Plus /> Add value
-      </Button>
-    </div>
-  );
-}
-
-/**
- * Editor for the Map Values (Normalized) rule: the same source/destination
- * pair list as ValueMapEditor, plus normalization toggles applied to both
- * the input and the map's own keys before lookup, and a default value used
- * when nothing matches (including null/empty/whitespace-only input).
- */
-function ValueMappingEditor({
-  rule,
-  destOptions,
-  onUpdate,
-  showErrors,
-}: {
-  rule: Rule;
-  destOptions?: { value: string; label: string }[];
-  onUpdate: (rule: Rule) => void;
-  showErrors: boolean;
-}) {
-  const map = (rule.map ?? {}) as Record<string, string>;
-  const entries = Object.entries(map);
-  const norm = rule.normalization ?? {};
-
-  const writeEntries = (next: [string, string][]) =>
-    onUpdate({ ...rule, map: Object.fromEntries(next) });
-
-  const renameKey = (index: number, key: string) => {
-    const next = entries.map((e, i) => (i === index ? [key, e[1]] : e)) as [
-      string,
-      string,
-    ][];
-    writeEntries(next);
-  };
-
-  const setValue = (index: number, value: string) => {
-    const next = entries.map((e, i) => (i === index ? [e[0], value] : e)) as [
-      string,
-      string,
-    ][];
-    writeEntries(next);
-  };
-
-  const setNorm = (patch: Partial<typeof norm>) =>
-    onUpdate({ ...rule, normalization: { ...norm, ...patch } });
-
-  return (
-    <div className="flex flex-col gap-2 px-14 pt-1 pb-3">
-      <div className="flex flex-wrap items-center gap-4 pb-1">
-        <label className="flex items-center gap-1.5">
-          <Switch
-            checked={!!norm.trim}
-            onCheckedChange={(v) => setNorm({ trim: v })}
-          />
-          <span className="text-muted-foreground text-xs">Trim whitespace</span>
-        </label>
-        <label className="flex items-center gap-1.5">
-          <Switch
-            checked={!!norm.lowercase}
-            onCheckedChange={(v) => setNorm({ lowercase: v })}
-          />
-          <span className="text-muted-foreground text-xs">Lowercase</span>
-        </label>
-        <label className="flex items-center gap-1.5">
-          <Switch
-            checked={!!norm.replaceUnderscoreAndHyphenWithSpace}
-            onCheckedChange={(v) =>
-              setNorm({ replaceUnderscoreAndHyphenWithSpace: v })
-            }
-          />
-          <span className="text-muted-foreground text-xs">
-            Treat _ / - as space
-          </span>
-        </label>
-      </div>
-      {entries.length === 0 && (
-        <p className="text-muted-foreground text-xs">
-          No values mapped yet — add one for each source value this field can
-          hold.
-        </p>
-      )}
-      {entries.map(([from, to], i) => (
-        <div key={i} className="flex items-center gap-2">
-          <Input
-            value={from}
-            onChange={(e) => renameKey(i, e.target.value)}
-            placeholder="Source value"
-            className="flex-1 font-mono"
-            aria-invalid={showErrors && !from.trim()}
-          />
-          <ArrowRight className="text-muted-foreground size-3 shrink-0" />
-          {destOptions?.length ? (
-            <Select value={to} onValueChange={(v) => setValue(i, v)}>
-              <SelectTrigger
-                size="sm"
-                className="flex-1"
-                aria-invalid={showErrors && !to.trim()}
-              >
-                <SelectValue placeholder="Destination value" />
-              </SelectTrigger>
-              <SelectContent>
-                {destOptions.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label || o.value}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input
-              value={to}
-              onChange={(e) => setValue(i, e.target.value)}
-              placeholder="Destination value"
-              className="flex-1 font-mono"
-              aria-invalid={showErrors && !to.trim()}
-            />
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Remove value mapping"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() =>
-              writeEntries(
-                entries.filter((_, j) => j !== i) as [string, string][],
-              )
-            }
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      ))}
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        onClick={() =>
-          writeEntries([...entries, ['', '']] as [string, string][])
-        }
-      >
-        <Plus /> Add value
-      </Button>
-    </div>
-  );
-}
-
 function ActiveRule({
   rule,
   index,
@@ -536,66 +291,119 @@ function ActiveRule({
         </div>
       </div>
 
-      {isValueMap && isEnabled && (
-        <ValueMapPassThroughToggle
-          paddingClass="px-12 pb-2.5"
-          checked={rule.passThrough === true}
-          onCheckedChange={(checked) =>
-            onUpdate(index, {
-              ...rule,
-              passThrough: checked,
-              ...(checked ? { fallback: '' } : {}),
-            })
-          }
-        />
-      )}
+      {(isValueMap || isValueMapping) && isEnabled ? (
+        <div className="border-border/50 space-y-3 border-t px-4 py-3">
+          {isValueMap && (
+            <div className="space-y-2.5">
+              <p className="text-muted-foreground text-[11px] font-medium">
+                Unmapped values
+              </p>
+              <ValueMapPassThroughToggle
+                checked={rule.passThrough === true}
+                onCheckedChange={(checked) =>
+                  onUpdate(index, {
+                    ...rule,
+                    passThrough: checked,
+                    ...(checked ? { fallback: '' } : {}),
+                  })
+                }
+              />
+              {rule.passThrough !== true && (
+                <label className="block min-w-0 space-y-1">
+                  <span className="text-muted-foreground text-xs font-medium">
+                    {PARAM_LABELS.fallback || 'fallback'}{' '}
+                    {(REQUIRED_RULE_PARAMS[rule.type] || []).includes(
+                      'fallback',
+                    ) && <span className="text-destructive">*</span>}
+                  </span>
+                  <Input
+                    value={(rule.fallback as string) || ''}
+                    onChange={(e) =>
+                      handleParamChange('fallback', e.target.value)
+                    }
+                    placeholder="Required"
+                    onClick={(e) => e.stopPropagation()}
+                    aria-invalid={ruleErrors.includes('fallback')}
+                    uiSize="sm"
+                    className="w-full font-mono"
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
-      {hasParams && isEnabled && !(isValueMap && rule.passThrough === true) && (
-        <div className="grid gap-2 px-12 pb-2.5 sm:grid-cols-2">
-          {(isValueMap ? ['fallback'] : inlineParams).map((p) => {
-            const isRequired = (REQUIRED_RULE_PARAMS[rule.type] || []).includes(
-              p,
-            );
-            const isNum = isParamNumeric(rule.type, p);
-            const showError = isRequired && ruleErrors.includes(p);
-            return (
-              <label key={p} className="min-w-0 space-y-1">
-                <span className="text-muted-foreground text-xs font-medium">
-                  {PARAM_LABELS[p] || p}{' '}
-                  {isRequired && <span className="text-destructive">*</span>}
-                </span>
-                <Input
-                  value={(rule[p] as string) || ''}
-                  onChange={(e) => handleParamChange(p, e.target.value)}
-                  placeholder={isRequired ? 'Required' : 'Optional'}
-                  inputMode={isNum ? 'decimal' : 'text'}
-                  onClick={(e) => e.stopPropagation()}
-                  aria-invalid={showError}
-                  uiSize="sm"
-                  className="w-full font-mono"
-                />
-              </label>
-            );
-          })}
+          {isValueMapping && (
+            <label className="block min-w-0 space-y-1">
+              <span className="text-muted-foreground text-xs font-medium">
+                {PARAM_LABELS.defaultValue || 'defaultValue'}
+              </span>
+              <Input
+                value={(rule.defaultValue as string) || ''}
+                onChange={(e) =>
+                  handleParamChange('defaultValue', e.target.value)
+                }
+                placeholder="Optional"
+                onClick={(e) => e.stopPropagation()}
+                uiSize="sm"
+                className="w-full font-mono"
+              />
+            </label>
+          )}
+
+          <div className="border-border/50 border-t pt-3">
+            {isValueMap ? (
+              <ValueMapEditor
+                rule={rule}
+                destOptions={destOptions}
+                onUpdate={(next) => onUpdate(index, next)}
+                showErrors={ruleErrors.includes('map')}
+              />
+            ) : (
+              <ValueMappingEditor
+                rule={rule}
+                destOptions={destOptions}
+                onUpdate={(next) => onUpdate(index, next)}
+                showErrors={ruleErrors.includes('map')}
+              />
+            )}
+          </div>
         </div>
-      )}
-
-      {isValueMap && isEnabled && (
-        <ValueMapEditor
-          rule={rule}
-          destOptions={destOptions}
-          onUpdate={(next) => onUpdate(index, next)}
-          showErrors={ruleErrors.includes('map')}
-        />
-      )}
-
-      {isValueMapping && isEnabled && (
-        <ValueMappingEditor
-          rule={rule}
-          destOptions={destOptions}
-          onUpdate={(next) => onUpdate(index, next)}
-          showErrors={ruleErrors.includes('map')}
-        />
+      ) : (
+        hasParams &&
+        isEnabled && (
+          <div
+            className={cn(
+              'grid gap-2 px-12 pb-2.5',
+              inlineParams.length > 1 && 'sm:grid-cols-2',
+            )}
+          >
+            {inlineParams.map((p) => {
+              const isRequired = (REQUIRED_RULE_PARAMS[rule.type] || []).includes(
+                p,
+              );
+              const isNum = isParamNumeric(rule.type, p);
+              const showError = isRequired && ruleErrors.includes(p);
+              return (
+                <label key={p} className="min-w-0 space-y-1">
+                  <span className="text-muted-foreground text-xs font-medium">
+                    {PARAM_LABELS[p] || p}{' '}
+                    {isRequired && <span className="text-destructive">*</span>}
+                  </span>
+                  <Input
+                    value={(rule[p] as string) || ''}
+                    onChange={(e) => handleParamChange(p, e.target.value)}
+                    placeholder={isRequired ? 'Required' : 'Optional'}
+                    inputMode={isNum ? 'decimal' : 'text'}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-invalid={showError}
+                    uiSize="sm"
+                    className="w-full font-mono"
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )
       )}
 
       {hasError && (

@@ -390,7 +390,7 @@ export default function CredentialsModal({
               ) : verifyError ? (
                 'Retry verification'
               ) : (
-                'Submit'
+                'Connect'
               )}
             </Button>
           </>

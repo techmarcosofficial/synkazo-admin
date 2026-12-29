@@ -1228,7 +1228,7 @@ try {
         expression: `(() => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; for (const [placeholder, value] of [['Enter your client ID', 'fixture-client'], ['Enter your client secret', 'fixture-secret'], ['Enter your application key', 'fixture-key'], ['e.g. 1234567', '1234']]) { const el = document.querySelector('input[placeholder="' + placeholder + '"]'); set.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); } })()`,
       });
       await cdp.send('Runtime.evaluate', {
-        expression: `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent === 'Submit').click()`,
+        expression: `[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent === 'Connect').click()`,
       });
       await waitForExpression(
         `!document.querySelector('[role="dialog"]') && !![...document.querySelectorAll('main button')].find(b => b.textContent.includes('Connect HubSpot') && !b.disabled)`,

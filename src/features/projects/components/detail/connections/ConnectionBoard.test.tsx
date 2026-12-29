@@ -135,7 +135,7 @@ describe('ConnectionBoard credential journey', () => {
       await screen.findByRole('button', { name: 'Connect ServiceTitan' }),
     );
     fillServiceTitanCredentials();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     expect(
       await screen.findByText('ServiceTitan rejected the client ID'),
@@ -200,7 +200,7 @@ describe('ConnectionBoard credential journey', () => {
       await screen.findByRole('button', { name: 'Connect ServiceTitan' }),
     );
     fillServiceTitanCredentials();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     expect(
       await screen.findByText('ServiceTitan is temporarily unreachable'),
     ).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe('ConnectionBoard credential journey', () => {
       await screen.findByRole('button', { name: 'Connect ServiceTitan' }),
     );
     fillServiceTitanCredentials();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
     await waitFor(() =>
       expect(sourceCard()).toHaveAttribute('data-border-state', 'testing'),

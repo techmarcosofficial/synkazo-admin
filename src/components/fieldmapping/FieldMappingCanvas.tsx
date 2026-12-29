@@ -118,6 +118,7 @@ import {
   type MatchableField,
 } from '@/lib/fieldMatching';
 import { suggestCastRule, type Rule } from '@/lib/ruleEngine';
+import { isValueMapRuleConfigured } from '@/lib/ruleValidation';
 import { combineMappingName, type CombineConfig } from '@/lib/combineFields';
 import {
   isReversibleTransform,
@@ -1372,14 +1373,10 @@ export default function FieldMappingCanvas({
       if (issue === 'cast' && destRules.length > 0) return [];
       if (
         issue === 'value_map' &&
-        destRules.some(
-          (r) =>
-            r.type === 'value_map' &&
-            Object.keys((r as { map?: Record<string, string> }).map || {})
-              .length > 0,
-        )
-      )
+        isValueMapRuleConfigured(destRules as Rule[])
+      ) {
         return [];
+      }
       return [{ mapping: m, destKey: dk, destField: df, issue, sourceType }];
     });
   });

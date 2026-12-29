@@ -49,6 +49,8 @@ import {
 import { recordMatchesExcludeConditions } from '@/lib/excludeConditions';
 import { useGuideSpot, useIsGuidedJob, type GuideSpot } from '@/features/guide';
 import { classifyTypePair } from '@/lib/fieldMatching';
+import type { Rule } from '@/lib/ruleEngine';
+import { isValueMapRuleConfigured } from '@/lib/ruleValidation';
 import type { Connection, FieldMapping } from '@/types';
 import type {
   DestinationSkipCondition,
@@ -56,6 +58,32 @@ import type {
 } from '@/types/conditions';
 
 type ExtConnection = Connection & { connectionType?: string };
+
+export function findUnmappedEnumDetails(
+  mappings: ConsolidatedMapping[],
+  sourceFields: Array<{ key: string; label?: string; type?: string }>,
+  destFields: Array<{ key: string; label?: string; type?: string }>,
+) {
+  return mappings.flatMap((m) => {
+    if (m.dismissed) return [];
+    const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
+    const sourceType = sourceFields.find((f) => f.key === m.sourceField)?.type;
+    return dests.flatMap((dk) => {
+      const df = destFields.find((f) => f.key === dk);
+      if (classifyTypePair(sourceType, df?.type) !== 'value_map') return [];
+      const rules = (m.destRules?.[dk] ?? []) as Rule[];
+      if (isValueMapRuleConfigured(rules)) return [];
+      const sf = sourceFields.find((f) => f.key === m.sourceField);
+      return [
+        {
+          destKey: dk,
+          destLabel: df?.label ?? dk,
+          sourceLabel: sf?.label ?? m.sourceField,
+        },
+      ];
+    });
+  });
+}
 
 function normalizeMappings(
   mappings: ConsolidatedMapping[] | undefined | null,
@@ -611,33 +639,11 @@ export default function FieldMappingTab() {
       return false;
     }
 
-    const unmappedEnumDetails = toSave.flatMap((m) => {
-      if (m.dismissed) return [];
-      const dests = Array.isArray(m.destField) ? m.destField : [m.destField];
-      const sourceType = effectiveSourceFields.find(
-        (f) => f.key === m.sourceField,
-      )?.type;
-      return dests.flatMap((dk) => {
-        const df = destFields.find((f) => f.key === dk);
-        if (classifyTypePair(sourceType, df?.type) !== 'value_map') return [];
-        const rules = (m.destRules?.[dk] ?? []) as {
-          type: string;
-          map?: Record<string, string>;
-        }[];
-        const hasPopulated = rules.some(
-          (r) => r.type === 'value_map' && Object.keys(r.map || {}).length > 0,
-        );
-        if (hasPopulated) return [];
-        const sf = effectiveSourceFields.find((f) => f.key === m.sourceField);
-        return [
-          {
-            destKey: dk,
-            destLabel: df?.label ?? dk,
-            sourceLabel: sf?.label ?? m.sourceField,
-          },
-        ];
-      });
-    });
+    const unmappedEnumDetails = findUnmappedEnumDetails(
+      toSave,
+      effectiveSourceFields,
+      destFields,
+    );
     if (unmappedEnumDetails.length > 0) {
       const firstUnmapped = unmappedEnumDetails[0];
       setAttentionSignal((s) => s + 1);

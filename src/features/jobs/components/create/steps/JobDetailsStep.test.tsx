@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import SyncDirectionFields from '@/features/jobs/components/SyncDirectionFields';
 import JobDetailsStep from './JobDetailsStep';
 
 vi.mock('@/lib/synkazoAuth', () => ({
@@ -124,5 +126,70 @@ describe('JobDetailsStep Recipes', () => {
     expect(screen.getByText('Customers → Companies')).toBeInTheDocument();
     expect(screen.getByText('Jobs → Deals')).toBeInTheDocument();
     expect(screen.queryByText('Invoices → Deals')).not.toBeInTheDocument();
+  });
+
+  it('shows an accessible InfoTip next to "Records to sync" in compact modal mode without nesting interactive elements', async () => {
+    const user = userEvent.setup();
+    render(
+      <TooltipProvider>
+        <JobDetailsStep {...defaultProps} compact />
+      </TooltipProvider>,
+    );
+
+    const labelText = screen.getByText('Records to sync');
+    const infoButton = screen.getByRole('button', {
+      name: 'About Records to sync',
+    });
+    expect(labelText.closest('label')).not.toContainElement(infoButton);
+
+    await user.hover(infoButton);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(/scheduled sync runs/i);
+    expect(tooltip).toHaveTextContent(/New Records:/i);
+    expect(tooltip).toHaveTextContent(/Updated Records:/i);
+    expect(tooltip).toHaveTextContent(/New & Updated:/i);
+    expect(tooltip).toHaveTextContent(/Sync All/i);
+  });
+
+  it('preserves non-compact Job Behavior descriptions and readOnly display on SyncDirectionFields', () => {
+    const sharedProps = {
+      syncDirection: 'one_way',
+      sourceOfTruth: 'source',
+      deleteHandling: 'ignore',
+      hubspotWebhookEnabled: false,
+      syncTrigger: 'both',
+      sourcePlatform: 'servicetitan',
+      destPlatform: 'hubspot',
+      availablePlatforms: defaultProps.availablePlatforms,
+      sourceConnection: undefined,
+      destConnection: undefined,
+      projectId: 'proj-1',
+      onSyncDirectionChange: vi.fn(),
+      onSourceOfTruthChange: vi.fn(),
+      onDeleteHandlingChange: vi.fn(),
+      onHubspotWebhookEnabledChange: vi.fn(),
+      onSyncTriggerChange: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <TooltipProvider>
+        <SyncDirectionFields {...sharedProps} />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByText('Job Behavior')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'About Records to sync' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Only records created after the job starts'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <TooltipProvider>
+        <SyncDirectionFields {...sharedProps} readOnly />
+      </TooltipProvider>,
+    );
+    expect(screen.getByText('New & Updated')).toBeInTheDocument();
   });
 });

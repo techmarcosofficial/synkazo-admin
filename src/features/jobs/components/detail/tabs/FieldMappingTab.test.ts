@@ -2,6 +2,7 @@ import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  findUnmappedEnumDetails,
   getWorkspaceDirtyState,
   mergeDefaultConfiguration,
   parseRequiredEmptyPolicyError,
@@ -205,5 +206,71 @@ describe('cross-object tab availability', () => {
       ),
     ).toBe(true);
     expect(supportsCrossObjectProperties('hubspot')).toBe(false);
+  });
+});
+
+describe('findUnmappedEnumDetails', () => {
+  const sourceFields = [{ key: 'type', label: 'Type', type: 'string' }];
+  const destFields = [{ key: 'type', label: 'Type', type: 'enumeration' }];
+
+  it('clears the unmapped dropdown requirement when value_map passThrough is enabled', () => {
+    expect(
+      findUnmappedEnumDetails(
+        [
+          mapping('type', 'type', {
+            destRules: {
+              type: [
+                {
+                  type: 'value_map',
+                  enabled: true,
+                  map: {},
+                  fallback: '',
+                  passThrough: true,
+                },
+              ],
+            },
+          }),
+        ],
+        sourceFields,
+        destFields,
+      ),
+    ).toEqual([]);
+  });
+
+  it('still flags enum pairs with no passThrough and no explicit pairs or with disabled rules', () => {
+    expect(
+      findUnmappedEnumDetails(
+        [
+          mapping('type', 'type', {
+            destRules: {
+              type: [{ type: 'value_map', enabled: true, map: {}, fallback: '' }],
+            },
+          }),
+        ],
+        sourceFields,
+        destFields,
+      ),
+    ).toEqual([{ destKey: 'type', destLabel: 'Type', sourceLabel: 'Type' }]);
+
+    expect(
+      findUnmappedEnumDetails(
+        [
+          mapping('type', 'type', {
+            destRules: {
+              type: [
+                {
+                  type: 'value_map',
+                  enabled: false,
+                  map: {},
+                  passThrough: true,
+                },
+              ],
+            },
+          }),
+        ],
+        sourceFields,
+        destFields,
+      ),
+    ).toEqual([{ destKey: 'type', destLabel: 'Type', sourceLabel: 'Type' }]);
   });
 });

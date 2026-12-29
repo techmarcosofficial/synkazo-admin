@@ -81,7 +81,7 @@ describe('CredentialsModal In-Modal Verification', () => {
     });
 
     // Click verify
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     // Verify modal does NOT close
     await waitFor(() => {
@@ -157,7 +157,7 @@ describe('CredentialsModal In-Modal Verification', () => {
       screen.getByPlaceholderText('Enter your company service code'),
       { target: { value: 'service-1' } },
     );
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     expect(
       await screen.findByRole('button', { name: /validating/i }),
@@ -278,7 +278,7 @@ describe('CredentialsModal In-Modal Verification', () => {
       target: { value: '1293100835' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     expect(await screen.findByText('Verification Failed')).toBeInTheDocument();
     expect(
@@ -351,7 +351,7 @@ describe('CredentialsModal In-Modal Verification', () => {
       target: { value: '12345' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     await waitFor(() => {
       expect(onCloseMock).toHaveBeenCalledTimes(1);
@@ -399,7 +399,7 @@ describe('CredentialsModal In-Modal Verification', () => {
       { target: { value: 'service-1' } },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     await waitFor(() => {
       expect(onCloseMock).toHaveBeenCalledTimes(1);
@@ -449,7 +449,7 @@ describe('CredentialsModal In-Modal Verification', () => {
       { target: { value: 'service-1' } },
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }));
 
     expect(
       await screen.findByText('Test connections ready'),
@@ -497,5 +497,44 @@ describe('CredentialsModal In-Modal Verification', () => {
     expect(
       screen.queryByPlaceholderText('Enter your HubSpot access token'),
     ).not.toBeInTheDocument();
+  });
+
+  it('uses "Connect" as the primary button label in both create and edit modes', () => {
+    const { rerender } = render(
+      <CredentialsModal
+        projectId="proj-1"
+        conn={{
+          platformId: 'servicetitan',
+          connectionType: 'source',
+          environment: 'sandbox',
+        }}
+        onClose={onCloseMock}
+        onSaved={onSavedMock}
+      />,
+    );
+    expect(screen.getByText('Connect ServiceTitan')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^connect$/i }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <CredentialsModal
+        projectId="proj-1"
+        conn={{
+          id: 'conn-1',
+          platformId: 'servicetitan',
+          connectionType: 'source',
+          environment: 'sandbox',
+        }}
+        onClose={onCloseMock}
+        onSaved={onSavedMock}
+      />,
+    );
+    expect(
+      screen.getByText('Edit ServiceTitan Connection'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^connect$/i }),
+    ).toBeInTheDocument();
   });
 });

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import TwoWayAuthNotice from './TwoWayAuthNotice';
 
 import { ChoiceCardItem } from '@/components/form/ChoiceCard';
+import InfoTip from '@/components/shared/InfoTip';
 import { MOST_RECENT } from '@/features/jobs/lib/conflictStrategy';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -424,7 +425,39 @@ export default function SyncDirectionFields({
       )}
 
       <Field>
-        <FieldLabel>{compact ? 'Records to sync' : 'Job Behavior'}</FieldLabel>
+        {compact ? (
+          <div className="flex items-center gap-1.5">
+            <FieldLabel>Records to sync</FieldLabel>
+            <InfoTip label="About Records to sync" side="top">
+              <div className="space-y-1.5">
+                <p>
+                  Controls which ongoing changes scheduled sync runs pick up
+                  after this job starts:
+                </p>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>
+                    <strong>New Records:</strong> only records created after
+                    the job starts.
+                  </li>
+                  <li>
+                    <strong>Updated Records:</strong> only records updated
+                    after the job starts.
+                  </li>
+                  <li>
+                    <strong>New &amp; Updated:</strong> both newly created and
+                    updated records.
+                  </li>
+                </ul>
+                <p className="opacity-85">
+                  To include older/existing records, run a manual{' '}
+                  <strong>Sync All</strong> anytime.
+                </p>
+              </div>
+            </InfoTip>
+          </div>
+        ) : (
+          <FieldLabel>Job Behavior</FieldLabel>
+        )}
         {readOnly ? (
           <LockedValue>
             {TRIGGER_LABELS[syncTrigger] ?? syncTrigger}

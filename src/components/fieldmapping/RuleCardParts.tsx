@@ -1,6 +1,7 @@
-import { ArrowRight, CircleSlash, Info, Wand2 } from 'lucide-react';
+import { ArrowRight, CircleSlash, Info, Plus, Trash2, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import type { Rule } from '@/lib/ruleEngine';
 import { paramGuide } from '@/lib/ruleGuide';
 import {
@@ -33,7 +35,7 @@ export function ShownValue({ value }: { value: string }) {
   );
 }
 
-/** One input of a rule, with its placeholder, hint and fixed choices. */
+/** One input of a rule, with its placeholder, hint and fixed or dynamic choices. */
 export function RuleParamInput({
   ruleType,
   param,
@@ -42,6 +44,9 @@ export function RuleParamInput({
   required,
   invalid,
   onChange,
+  choices,
+  allowCustomChoice = false,
+  idSuffix,
 }: {
   ruleType: string;
   param: string;
@@ -50,20 +55,26 @@ export function RuleParamInput({
   required: boolean;
   invalid: boolean;
   onChange: (value: string) => void;
+  choices?: { value: string; label?: string }[];
+  allowCustomChoice?: boolean;
+  idSuffix?: string;
 }) {
   const guide = paramGuide(ruleType, param);
-  const id = `rule-${ruleType}-${param}`;
-  const inList = guide.options?.some((o) => o.value === value);
+  const id = `rule-${ruleType}-${param}${idSuffix ? `-${idSuffix}` : ''}`;
+  const hasChoices = Boolean(choices?.length);
+  const selectOptions = hasChoices ? choices : guide.options;
+  const canUseCustom = hasChoices ? allowCustomChoice : Boolean(guide.allowCustom);
+  const inList = selectOptions?.some((o) => o.value === value);
   const [custom, setCustom] = useState(
-    Boolean(guide.allowCustom && value && !inList),
+    Boolean(canUseCustom && value && !inList),
   );
 
   return (
     <div className="min-w-0 space-y-1">
-      <label htmlFor={id} className="text-muted-foreground text-[11px] font-medium">
+      <label htmlFor={id} className="text-muted-foreground block text-[11px] font-medium">
         {label} {required && <span className="text-destructive">*</span>}
       </label>
-      {guide.options && !custom ? (
+      {selectOptions && !custom ? (
         <Select
           value={inList ? value : ''}
           onValueChange={(next) => {
@@ -80,16 +91,20 @@ export function RuleParamInput({
             className="h-8 w-full text-xs"
             aria-invalid={invalid}
           >
-            <SelectValue placeholder="Choose…" />
+            <SelectValue
+              placeholder={
+                hasChoices ? 'Choose destination option…' : 'Choose…'
+              }
+            />
           </SelectTrigger>
           <SelectContent>
-            {guide.options.map((option) => (
+            {selectOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
-                {option.label}
+                {option.label || option.value}
               </SelectItem>
             ))}
-            {guide.allowCustom && (
-              <SelectItem value={CUSTOM}>Custom…</SelectItem>
+            {canUseCustom && (
+              <SelectItem value={CUSTOM}>Custom value…</SelectItem>
             )}
           </SelectContent>
         </Select>
@@ -105,12 +120,18 @@ export function RuleParamInput({
                   : e.target.value,
               )
             }
-            placeholder={guide.placeholder ? `e.g. ${guide.placeholder}` : undefined}
+            placeholder={
+              guide.placeholder
+                ? `e.g. ${guide.placeholder}`
+                : required
+                  ? 'Required'
+                  : undefined
+            }
             inputMode={guide.numeric ? 'decimal' : 'text'}
             className="h-8 font-mono text-xs"
             aria-invalid={invalid}
           />
-          {custom && guide.options && (
+          {custom && selectOptions && (
             <Button
               type="button"
               variant="ghost"
@@ -118,7 +139,7 @@ export function RuleParamInput({
               className="h-8 shrink-0 px-2 text-[11px]"
               onClick={() => setCustom(false)}
             >
-              Presets
+              {hasChoices ? 'Options' : 'Presets'}
             </Button>
           )}
         </div>
@@ -329,11 +350,23 @@ export function LegacyConditionNotice({ onConvert }: { onConvert: () => void }) 
   );
 }
 
-/** "before → after" for one rule, from the live preview. */
-export function StepResult({ step }: { step?: PipelineStep }) {
+/** "before → after" for one rule, shown as a subtle footer strip on the card. */
+export function StepResult({
+  step,
+  className,
+}: {
+  step?: PipelineStep;
+  className?: string;
+}) {
   if (!step || !step.enabled) return null;
   return (
-    <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 px-8 pb-2.5 text-[11px]">
+    <div
+      className={cn(
+        'border-border/60 bg-muted/25 text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 rounded-b-xl border-t px-3.5 py-2 text-[11px]',
+        className,
+      )}
+    >
+      <span className="text-foreground/75 font-medium">Result:</span>
       {step.notReached ? (
         <span className="italic">Not reached: an earlier rule stopped the value.</span>
       ) : step.skip ? (
@@ -368,16 +401,16 @@ export function StepResult({ step }: { step?: PipelineStep }) {
 export function ValueMapPassThroughToggle({
   checked,
   onCheckedChange,
-  paddingClass = 'px-8 pb-2.5',
+  paddingClass = '',
 }: {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   paddingClass?: string;
 }) {
   return (
-    <div className={paddingClass}>
+    <div className={paddingClass || undefined}>
       <label
-        className="border-border/70 bg-muted/30 flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 text-xs"
+        className="border-border/70 bg-muted/30 hover:bg-muted/45 flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs transition-colors"
         onClick={(e) => e.stopPropagation()}
       >
         <Checkbox
@@ -397,5 +430,324 @@ export function ValueMapPassThroughToggle({
         </span>
       </label>
     </div>
+  );
+}
+
+const MAX_VISIBLE_DEST_OPTIONS = 10;
+
+function DestinationOptionsSummary({
+  destOptions,
+}: {
+  destOptions?: { value: string; label: string }[];
+}) {
+  if (!destOptions?.length) return null;
+  const visible = destOptions.slice(0, MAX_VISIBLE_DEST_OPTIONS);
+  const hiddenCount = destOptions.length - visible.length;
+  return (
+    <div className="bg-muted/20 border-border/60 space-y-1.5 rounded-lg border px-3 py-2">
+      <p className="text-muted-foreground text-[11px] font-medium">
+        Available destination options ({destOptions.length})
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {visible.map((option) => (
+          <Badge
+            key={option.value}
+            variant="secondary"
+            className="h-5 px-1.5 text-[11px] font-normal"
+            title={
+              option.label && option.label !== option.value
+                ? `${option.label} (${option.value})`
+                : option.value
+            }
+          >
+            {option.label || option.value}
+          </Badge>
+        ))}
+        {hiddenCount > 0 && (
+          <Badge
+            variant="outline"
+            className="text-muted-foreground h-5 px-1.5 text-[11px] font-normal"
+            title={destOptions
+              .slice(MAX_VISIBLE_DEST_OPTIONS)
+              .map((o) => o.label || o.value)
+              .join(', ')}
+          >
+            +{hiddenCount} more
+          </Badge>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Shared source → destination pair table used by both ValueMapEditor and ValueMappingEditor. */
+function ValuePairEditorCore({
+  rule,
+  destOptions,
+  onUpdate,
+  showErrors,
+  requireDestination,
+  emptyMessage,
+  subtitle,
+  headerSlot,
+}: {
+  rule: Rule;
+  destOptions?: { value: string; label: string }[];
+  onUpdate: (rule: Rule) => void;
+  showErrors: boolean;
+  requireDestination: boolean;
+  emptyMessage: string;
+  subtitle: string;
+  headerSlot?: React.ReactNode;
+}) {
+  const map = (rule.map ?? {}) as Record<string, string>;
+  const entries = Object.entries(map);
+
+  const writeEntries = (next: [string, string][]) =>
+    onUpdate({ ...rule, map: Object.fromEntries(next) });
+
+  const renameKey = (index: number, key: string) => {
+    const next = entries.map((e, i) => (i === index ? [key, e[1]] : e)) as [
+      string,
+      string,
+    ][];
+    writeEntries(next);
+  };
+
+  const setValue = (index: number, value: string) => {
+    const next = entries.map((e, i) => (i === index ? [e[0], value] : e)) as [
+      string,
+      string,
+    ][];
+    writeEntries(next);
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {headerSlot}
+      <DestinationOptionsSummary destOptions={destOptions} />
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-1.5">
+          <span className="text-foreground text-xs font-medium">
+            Explicit value pairs
+          </span>
+          {entries.length > 0 && (
+            <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+              {entries.length}
+            </Badge>
+          )}
+        </div>
+        <p className="text-muted-foreground text-[11px] leading-4">
+          {subtitle}
+        </p>
+      </div>
+
+      {entries.length === 0 ? (
+        <p className="border-border/70 bg-muted/20 text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-xs">
+          {emptyMessage}
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)_28px] items-center gap-2 text-[11px] font-medium">
+            <span>
+              Source value <span className="text-destructive">*</span>
+            </span>
+            <span />
+            <span>
+              Destination value{' '}
+              {requireDestination ? (
+                <span className="text-destructive">*</span>
+              ) : (
+                <span className="font-normal">(optional)</span>
+              )}
+            </span>
+            <span />
+          </div>
+          {entries.map(([from, to], i) => {
+            const hasUnknownDestValue =
+              Boolean(to) &&
+              Boolean(destOptions?.length) &&
+              !destOptions?.some((o) => o.value === to);
+            return (
+              <div
+                key={i}
+                className="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)_28px] items-center gap-2"
+              >
+                <Input
+                  value={from}
+                  onChange={(e) => renameKey(i, e.target.value)}
+                  placeholder="Source value"
+                  className="h-8 font-mono text-xs"
+                  aria-invalid={showErrors && !from.trim()}
+                />
+                <ArrowRight
+                  className="text-muted-foreground size-3.5 justify-self-center"
+                  aria-hidden="true"
+                />
+                {destOptions?.length ? (
+                  <Select value={to} onValueChange={(v) => setValue(i, v)}>
+                    <SelectTrigger
+                      size="sm"
+                      className="h-8 w-full text-xs"
+                      aria-invalid={
+                        requireDestination && showErrors && !to.trim()
+                      }
+                    >
+                      <SelectValue
+                        placeholder={
+                          requireDestination
+                            ? 'Destination value'
+                            : 'Destination option'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {hasUnknownDestValue && (
+                        <SelectItem value={to}>{to}</SelectItem>
+                      )}
+                      {destOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label || o.value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={to}
+                    onChange={(e) => setValue(i, e.target.value)}
+                    placeholder="Destination value"
+                    className="h-8 font-mono text-xs"
+                    aria-invalid={
+                      requireDestination && showErrors && !to.trim()
+                    }
+                  />
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Remove value mapping"
+                  className="text-muted-foreground hover:text-destructive size-7"
+                  onClick={() =>
+                    writeEntries(
+                      entries.filter((_, j) => j !== i) as [string, string][],
+                    )
+                  }
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="h-7 self-start text-xs"
+        onClick={() =>
+          writeEntries([...entries, ['', '']] as [string, string][])
+        }
+      >
+        <Plus className="mr-1 size-3" /> Add Value Pair
+      </Button>
+    </div>
+  );
+}
+
+/** Editor for `value_map` rules, shared between Data Cleaning drawer and Rule Builder modal. */
+export function ValueMapEditor({
+  rule,
+  destOptions,
+  onUpdate,
+  showErrors,
+}: {
+  rule: Rule;
+  destOptions?: { value: string; label: string }[];
+  onUpdate: (rule: Rule) => void;
+  showErrors: boolean;
+}) {
+  return (
+    <ValuePairEditorCore
+      rule={rule}
+      destOptions={destOptions}
+      onUpdate={onUpdate}
+      showErrors={showErrors}
+      requireDestination={false}
+      subtitle={
+        rule.passThrough
+          ? 'Optional — add pairs only to rename specific source values.'
+          : 'Map each source value to its target destination value.'
+      }
+      emptyMessage={
+        rule.passThrough
+          ? 'Unmapped values will pass through as-is. Add pairs below only to rename specific values.'
+          : 'No values mapped yet. Add a pair for each source value to convert.'
+      }
+    />
+  );
+}
+
+/** Editor for `value_mapping` (normalized) rules, shared across rule editors. */
+export function ValueMappingEditor({
+  rule,
+  destOptions,
+  onUpdate,
+  showErrors,
+}: {
+  rule: Rule;
+  destOptions?: { value: string; label: string }[];
+  onUpdate: (rule: Rule) => void;
+  showErrors: boolean;
+}) {
+  const norm = rule.normalization ?? {};
+  const setNorm = (patch: Partial<typeof norm>) =>
+    onUpdate({ ...rule, normalization: { ...norm, ...patch } });
+
+  return (
+    <ValuePairEditorCore
+      rule={rule}
+      destOptions={destOptions}
+      onUpdate={onUpdate}
+      showErrors={showErrors}
+      requireDestination
+      subtitle="Normalize input and lookup keys before matching each pair."
+      emptyMessage="No values mapped yet — add one for each source value this field can hold."
+      headerSlot={
+        <div className="bg-muted/25 border-border/60 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-xs">
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <Switch
+              checked={!!norm.trim}
+              onCheckedChange={(v) => setNorm({ trim: v })}
+              className="scale-90"
+            />
+            <span className="text-muted-foreground text-[11px]">Trim</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <Switch
+              checked={!!norm.lowercase}
+              onCheckedChange={(v) => setNorm({ lowercase: v })}
+              className="scale-90"
+            />
+            <span className="text-muted-foreground text-[11px]">Lowercase</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5">
+            <Switch
+              checked={!!norm.replaceUnderscoreAndHyphenWithSpace}
+              onCheckedChange={(v) =>
+                setNorm({ replaceUnderscoreAndHyphenWithSpace: v })
+              }
+              className="scale-90"
+            />
+            <span className="text-muted-foreground text-[11px]">
+              _ / - to space
+            </span>
+          </label>
+        </div>
+      }
+    />
   );
 }

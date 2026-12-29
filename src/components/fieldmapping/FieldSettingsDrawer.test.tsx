@@ -52,7 +52,7 @@ const openSection = (name: string | RegExp) =>
       name: typeof name === 'string' ? new RegExp(`^${name}`) : name,
     }),
   );
-async function choose(label: string, option: string) {
+async function choose(label: string | RegExp, option: string) {
   await userEvent.click(screen.getByRole('combobox', { name: label }));
   await userEvent.click(await screen.findByRole('option', { name: option }));
 }
@@ -433,6 +433,67 @@ describe('FieldSettingsDrawer quick presets', () => {
 
     expect(onSave.mock.calls[0][0].rules).toEqual([
       expect.objectContaining({ type: 'remove_spaces' }),
+    ]);
+  });
+});
+
+describe('FieldSettingsDrawer Map Values workflow & UI', () => {
+  const enumMapping: MappingRow = {
+    sourceField: 'type',
+    destField: 'type',
+    destRules: {},
+    destOnEmpty: { type: 'none' },
+    destUpdatePolicy: { type: 'always' },
+  };
+  const enumDestField = {
+    key: 'type',
+    label: 'Type',
+    type: 'enumeration',
+    options: [
+      { value: 'PARTNER', label: 'Partner' },
+      { value: 'PROSPECT', label: 'Prospect' },
+    ],
+  };
+
+  it('shows destination options, allows selecting a destination fallback option, and supports pass-through save', async () => {
+    const { onSave } = renderDrawer({
+      mapping: enumMapping,
+      destKey: 'type',
+      targetSection: 'transforms',
+      sourceFieldDef: { key: 'type', label: 'Type', type: 'string' },
+      destFieldDef: enumDestField,
+    });
+
+    expect(
+      screen.getByText('Available destination options (2)'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Partner')).toBeInTheDocument();
+    expect(screen.getByText('Prospect')).toBeInTheDocument();
+
+    // If not listed exposes destination dropdown choices when pass-through is off.
+    await choose(/^If not listed/i, 'Partner');
+    expect(screen.getByText(/^Result:/)).toBeInTheDocument();
+
+    // Checking pass-through saves cleanly with empty map and empty fallback.
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: /Pass source values as-is/i,
+      }),
+    );
+    expect(
+      screen.queryByRole('combobox', { name: /^If not listed/i }),
+    ).not.toBeInTheDocument();
+
+    save();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0].rules).toEqual([
+      {
+        type: 'value_map',
+        enabled: true,
+        map: {},
+        fallback: '',
+        passThrough: true,
+      },
     ]);
   });
 });

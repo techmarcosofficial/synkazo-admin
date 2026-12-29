@@ -94,3 +94,23 @@ export function validateRules(rules: Rule[]): Record<number, string[]> {
   });
   return errors;
 }
+
+/**
+ * Whether an ordered rule list satisfies an enum/dropdown `value_map` mapping
+ * requirement (an enabled `value_map` rule with pass-through enabled or
+ * explicit pairs, or an enabled `value_mapping` rule with explicit pairs).
+ */
+export function isValueMapRuleConfigured(rules: Rule[]): boolean {
+  return rules.some((rule) => {
+    if (rule.enabled === false) return false;
+    if (rule.type === 'value_map') {
+      return (
+        rule.passThrough === true || Object.keys(rule.map ?? {}).length > 0
+      );
+    }
+    if (rule.type === 'value_mapping') {
+      return Object.keys(rule.map ?? {}).length > 0;
+    }
+    return false;
+  });
+}

@@ -5,6 +5,7 @@ import {
   RULE_DEFINITIONS,
   type Rule,
 } from '@/lib/ruleEngine';
+import { isValueMapRuleConfigured, validateRules } from '@/lib/ruleValidation';
 
 describe('ruleEngine — value_map (existing rule, unaffected)', () => {
   it('maps an exact match and falls back otherwise', () => {
@@ -119,5 +120,36 @@ describe('ruleEngine — validation', () => {
         { type: 'prefix', value: 'saved:' },
       ]),
     ).toBe('saved:a@example.com');
+  });
+});
+
+describe('ruleValidation — isValueMapRuleConfigured', () => {
+  it('treats an enabled value_map with passThrough enabled as configured even when map and fallback are empty', () => {
+    const rules: Rule[] = [
+      { type: 'value_map', enabled: true, map: {}, fallback: '', passThrough: true },
+    ];
+    expect(isValueMapRuleConfigured(rules)).toBe(true);
+    expect(validateRules(rules)).toEqual({});
+  });
+
+  it('requires explicit pairs or passThrough for enabled value_map and ignores disabled rules', () => {
+    expect(
+      isValueMapRuleConfigured([{ type: 'value_map', enabled: true, map: {} }]),
+    ).toBe(false);
+    expect(
+      isValueMapRuleConfigured([
+        { type: 'value_map', enabled: false, passThrough: true, map: { a: 'b' } },
+      ]),
+    ).toBe(false);
+    expect(
+      isValueMapRuleConfigured([
+        { type: 'value_map', enabled: true, map: { Commercial: 'COMMERCIAL' } },
+      ]),
+    ).toBe(true);
+    expect(
+      isValueMapRuleConfigured([
+        { type: 'value_mapping', enabled: true, map: { paid: 'closed' } },
+      ]),
+    ).toBe(true);
   });
 });

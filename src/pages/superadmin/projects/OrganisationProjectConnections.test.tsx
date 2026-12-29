@@ -190,7 +190,7 @@ describe('Super Admin project Connections', () => {
       ),
       { target: { value: 'new-secret' } },
     );
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(`${root}/source-1/test`),
     );
