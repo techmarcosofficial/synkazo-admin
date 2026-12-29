@@ -81,7 +81,7 @@ function FeatureFlagDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>
             {editing ? `Edit flag: ${existing?.key}` : 'New feature flag'}
@@ -93,7 +93,7 @@ function FeatureFlagDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {editing ? null : (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="ff-key">Key</Label>
@@ -141,6 +141,7 @@ function FeatureFlagDialog({
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
               maxLength={500}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="What does this flag gate?"
             />
           </div>
@@ -157,6 +158,7 @@ function FeatureFlagDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Why is this flag being changed?"
               aria-invalid={reason.length > 0 && !reasonValid}
             />

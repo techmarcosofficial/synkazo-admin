@@ -113,12 +113,12 @@ export default function ProvisionOrganisationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Provision a new organisation</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="provision-name">
               Organisation name
@@ -168,6 +168,7 @@ export default function ProvisionOrganisationDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Short label so operators can distinguish this org later"
             />
           </div>
@@ -218,6 +219,7 @@ export default function ProvisionOrganisationDialog({
                 value={invitationMessage}
                 onChange={(e) => setInvitationMessage(e.target.value)}
                 rows={2}
+                className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
                 placeholder="Note attached to the invite email"
               />
             </div>
@@ -236,6 +238,7 @@ export default function ProvisionOrganisationDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Why is this organisation being provisioned?"
               required
               aria-invalid={reason.length > 0 && !reasonValid}

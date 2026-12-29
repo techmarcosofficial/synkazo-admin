@@ -72,12 +72,12 @@ export default function EditOrganisationMetadataDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Edit organisation</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="edit-org-name">Name</Label>
             <Input
@@ -102,6 +102,7 @@ export default function EditOrganisationMetadataDialog({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               maxLength={2000}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               aria-invalid={description.length > 0 && !descriptionValid}
             />
             <div className="text-muted-foreground text-xs">

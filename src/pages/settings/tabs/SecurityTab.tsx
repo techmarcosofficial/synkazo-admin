@@ -32,6 +32,7 @@ const errorMessage = (err: unknown, fallback: string) =>
  */
 export default function SecurityTab() {
   const { currentUser, logout, refreshUser } = useSynkazoAuth();
+  const isSuperAdmin = currentUser?.role === 'super_admin';
   const hasPassword = currentUser?.hasPassword !== false;
   const changePasswordMutation = useChangePasswordMutation();
   const deactivateMeMutation = useDeactivateMeMutation();
@@ -165,32 +166,34 @@ export default function SecurityTab() {
         </CardContent>
       </Card>
 
-      <Card className="border-destructive/30 lg:col-span-2">
-        <CardHeader visualLevel="section">
-          <CardTitle className="text-destructive flex items-center gap-2">
-            <ShieldAlert className="size-4" /> Danger Zone
-          </CardTitle>
-          <CardDescription>Manage access to your account.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="border-destructive/20 bg-destructive/5 flex flex-col gap-3 rounded-3xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-            <HeadingPair
-              level="h3"
-              visualLevel="item"
-              title="Delete Account"
-              subtitle="Sign out and remove your account. An administrator can restore it later."
-            />
-            <Button
-              className="w-fit shrink-0"
-              variant="destructive"
-              onClick={handleDeleteAccount}
-              loading={deactivateMeMutation.isPending}
-            >
-              Delete Account
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      {!isSuperAdmin && (
+        <Card className="border-destructive/30 lg:col-span-2">
+          <CardHeader visualLevel="section">
+            <CardTitle className="text-destructive flex items-center gap-2">
+              <ShieldAlert className="size-4" /> Danger Zone
+            </CardTitle>
+            <CardDescription>Manage access to your account.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="border-destructive/20 bg-destructive/5 flex flex-col gap-3 rounded-3xl border p-4 sm:flex-row sm:items-center sm:justify-between">
+              <HeadingPair
+                level="h3"
+                visualLevel="item"
+                title="Delete Account"
+                subtitle="Sign out and remove your account. An administrator can restore it later."
+              />
+              <Button
+                className="w-fit shrink-0"
+                variant="destructive"
+                onClick={handleDeleteAccount}
+                loading={deactivateMeMutation.isPending}
+              >
+                Delete Account
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }

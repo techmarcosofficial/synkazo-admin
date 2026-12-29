@@ -83,9 +83,6 @@ const PlanManagementPage = lazy(
 const DiscountManagementPage = lazy(
   () => import('@/pages/admin/DiscountManagementPage'),
 );
-const FailedPaymentsPage = lazy(
-  () => import('@/pages/superadmin/FailedPaymentsPage'),
-);
 const SubscriptionsPage = lazy(
   () => import('@/pages/superadmin/SubscriptionsPage'),
 );
@@ -467,10 +464,6 @@ function App() {
                   <Route
                     path="discounts"
                     element={<DiscountManagementPage />}
-                  />
-                  <Route
-                    path="failed-payments"
-                    element={<FailedPaymentsPage />}
                   />
                   <Route path="system" element={<SystemSettingsPage />} />
                   <Route path="audit-log" element={<PlatformAuditPage />} />

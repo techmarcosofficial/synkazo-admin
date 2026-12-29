@@ -87,7 +87,7 @@ export default function RunJobDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Run {jobName}</DialogTitle>
           <DialogDescription>
@@ -97,7 +97,7 @@ export default function RunJobDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex items-start gap-3">
             <Checkbox
               id="run-full-sync"

@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { CreditCard, Flag, Gauge, Lock, Store, Webhook } from 'lucide-react';
+import {
+  CreditCard,
+  Flag,
+  Gauge,
+  Lock,
+  SlidersHorizontal,
+  Store,
+  Webhook,
+} from 'lucide-react';
 
 import FeatureFlagsCard from './FeatureFlagsCard';
 import HubspotWebhookSettingsCard from './HubspotWebhookSettingsCard';
@@ -9,8 +17,8 @@ import ManageAuthPagesCard from './ManageAuthPagesCard';
 import BillingRecoveryCard from './BillingRecoveryCard';
 import PaymentGatewaySettingsCard from './PaymentGatewaySettingsCard';
 
+import HeadingPair from '@/components/shared/HeadingPair';
 import InfoTip from '@/components/shared/InfoTip';
-import PageHeader from '@/components/shared/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 type TabId =
@@ -101,15 +109,25 @@ export default function SystemSettingsPage() {
   ];
 
   return (
-    <div className="animate-fade-in-up space-y-6">
-      <PageHeader
-        backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
-        title="Platform Settings"
-        description="Configure sync schedules, payment gateways, billing recovery, webhooks, authentication pages, feature flags, and marketplace catalog."
-      />
+    <div className="animate-fade-in-up w-full space-y-4">
+      <div
+        data-layout-surface="outer"
+        className="bg-card border-border/70 flex items-start gap-3 rounded-3xl border px-3 py-3 sm:px-4"
+      >
+        <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
+          <SlidersHorizontal className="size-4" aria-hidden />
+        </span>
+        <HeadingPair
+          level="h1"
+          visualLevel="page"
+          title="Platform Settings"
+          subtitle="Configure sync schedules, payment gateways, billing recovery, webhooks, and authentication pages."
+        />
+      </div>
 
       <Tabs
         value={activeTab}
+        className="space-y-4"
         onValueChange={(val) => {
           const next = val as TabId;
           setActiveTab(next);
@@ -120,7 +138,7 @@ export default function SystemSettingsPage() {
           }
         }}
       >
-        <TabsList className="flex h-auto w-full flex-wrap">
+        <TabsList className="h-auto flex-wrap gap-1">
           {tabs.map((tab) => {
             const isDisabled = DISABLED_TAB_IDS.includes(tab.id);
 
@@ -132,7 +150,7 @@ export default function SystemSettingsPage() {
                 <div
                   key={tab.id}
                   aria-disabled="true"
-                  className="text-foreground/40 flex flex-1 cursor-not-allowed items-center justify-center gap-2 rounded-md border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap select-none"
+                  className="text-foreground/40 flex cursor-not-allowed items-center justify-center gap-2 rounded-full border border-transparent px-3 py-1 text-sm font-medium whitespace-nowrap select-none"
                 >
                   {tab.icon}
                   {tab.label}

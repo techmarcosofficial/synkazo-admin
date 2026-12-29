@@ -93,7 +93,7 @@ function CatalogEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>
             {editing
@@ -107,7 +107,7 @@ function CatalogEntryDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           {editing ? null : (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="mc-slug">Slug</Label>
@@ -155,6 +155,7 @@ function CatalogEntryDialog({
               onChange={(e) => setShortDescription(e.target.value)}
               rows={2}
               maxLength={500}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
             />
           </div>
 
@@ -203,6 +204,7 @@ function CatalogEntryDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               aria-invalid={reason.length > 0 && !reasonValid}
             />
             <div className="text-muted-foreground text-xs">

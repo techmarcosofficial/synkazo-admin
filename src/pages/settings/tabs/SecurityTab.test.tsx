@@ -11,6 +11,7 @@ import SecurityTab from './SecurityTab';
 
 const mocks = vi.hoisted(() => ({
   hasPassword: false,
+  role: 'org_admin' as string,
   changePassword: vi.fn().mockResolvedValue(undefined),
   refreshUser: vi.fn().mockResolvedValue(undefined),
 }));
@@ -19,7 +20,7 @@ vi.mock('@/lib/synkazoAuth', () => ({
   useSynkazoAuth: () => ({
     currentUser: {
       id: 'user-1',
-      role: 'org_admin',
+      role: mocks.role,
       hasPassword: mocks.hasPassword,
     },
     refreshUser: mocks.refreshUser,
@@ -44,6 +45,7 @@ describe('SecurityTab password setup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.hasPassword = false;
+    mocks.role = 'org_admin';
   });
   afterEach(cleanup);
 
@@ -90,5 +92,21 @@ describe('SecurityTab password setup', () => {
         newPassword: 'StrongPass123!',
       }),
     );
+  });
+
+  it('hides the Danger Zone Delete Account section for super admins while keeping it for regular users', () => {
+    mocks.role = 'org_admin';
+    const view = render(<SecurityTab />);
+    expect(screen.getByText('Danger Zone')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete Account' }),
+    ).toBeInTheDocument();
+
+    mocks.role = 'super_admin';
+    view.rerender(<SecurityTab />);
+    expect(screen.queryByText('Danger Zone')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Delete Account' }),
+    ).not.toBeInTheDocument();
   });
 });

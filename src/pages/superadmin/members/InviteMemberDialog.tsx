@@ -80,7 +80,7 @@ export default function InviteMemberDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Invite a member</DialogTitle>
           <DialogDescription>
@@ -90,7 +90,7 @@ export default function InviteMemberDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="invite-email">Email</Label>
             <Input
@@ -133,6 +133,7 @@ export default function InviteMemberDialog({
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={3}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Add any context the invitee should see"
             />
           </div>
@@ -149,6 +150,7 @@ export default function InviteMemberDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Why is this invitation being sent by the operator?"
               aria-invalid={reason.length > 0 && !reasonOk}
             />

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import PageHeader from '@/components/shared/PageHeader';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
 import SkeletonTable from '@/components/shared/skeletons/SkeletonTable';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { Badge } from '@/components/ui/badge';
@@ -253,20 +253,19 @@ function CouponDialog({ coupon }: { coupon?: Coupon }) {
     }));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        {isEdit ? (
-          <Button size="icon-sm" variant="ghost">
-            <PenBox />
-          </Button>
-        ) : (
-          <Button>
-            <Plus className="size-4" /> New coupon
-          </Button>
-        )}
-      </DialogTrigger>
+    <>
+      {isEdit ? (
+        <Button size="icon-sm" variant="ghost" onClick={() => onOpenChange(true)}>
+          <PenBox />
+        </Button>
+      ) : (
+        <Button onClick={() => onOpenChange(true)}>
+          <Plus className="size-4" /> New coupon
+        </Button>
+      )}
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[85vh] max-w-2xl overflow-y-auto"
+        className="max-h-[85vh] max-w-2xl grid-cols-[minmax(0,1fr)] overflow-y-auto [&>*]:min-w-0"
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
       >
@@ -480,6 +479,7 @@ function CouponDialog({ coupon }: { coupon?: Coupon }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 
@@ -723,7 +723,7 @@ function RuleDialog({ rule }: { rule?: DiscountRule }) {
         )}
       </DialogTrigger>
       <DialogContent
-        className="max-h-[85vh] max-w-2xl overflow-y-auto"
+        className="max-h-[85vh] max-w-2xl grid-cols-[minmax(0,1fr)] overflow-y-auto [&>*]:min-w-0"
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
       >
@@ -956,8 +956,8 @@ function DiscountRulesCard() {
     id ? (plansQuery.data?.find((p) => p.id === id)?.name ?? 'Unknown') : 'Any';
 
   return (
-    <Card>
-      <CardHeader visualLevel="section">
+    <Card className="overflow-hidden py-0">
+      <CardHeader visualLevel="section" className="border-b py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <CardTitle>Automatic rules</CardTitle>
@@ -969,23 +969,23 @@ function DiscountRulesCard() {
           <RuleDialog />
         </div>
       </CardHeader>
-      <CardContent>
-        {rulesQuery.isLoading ? (
-          <div className="overflow-hidden rounded-3xl border">
-            <SkeletonTable rows={3} columns={7} />
-          </div>
-        ) : rulesQuery.isError ? (
+      {rulesQuery.isLoading ? (
+        <SkeletonTable rows={3} columns={7} />
+      ) : rulesQuery.isError ? (
+        <div className="p-6">
           <ErrorState onRetry={() => rulesQuery.refetch()} />
-        ) : rules.length === 0 ? (
+        </div>
+      ) : rules.length === 0 ? (
+        <div className="py-4">
           <EmptyState
             icon={Percent}
             title="No automatic rules"
             description="Customers only get a discount if they enter a promo code."
-            viewMode="table"
           />
-        ) : (
-          <div className="overflow-hidden overflow-x-auto rounded-3xl border">
-            <Table className="min-w-[760px]">
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <Table className="min-w-[760px]">
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
@@ -1087,8 +1087,7 @@ function DiscountRulesCard() {
               </TableBody>
             </Table>
           </div>
-        )}
-      </CardContent>
+      )}
     </Card>
   );
 }
@@ -1263,72 +1262,71 @@ export default function DiscountManagementPage() {
   const coupons = useMemo(() => couponsQuery.data ?? [], [couponsQuery.data]);
 
   return (
-    <div className="animate-fade-in-up space-y-6">
-      <PageHeader
-        backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
+    <div className="animate-fade-in-up w-full space-y-6">
+      <ManagementCardHeader
         title="Discounts"
-        description="Promo codes and global discount behaviour"
-      />
+        subtitle="Promo codes, automatic rules, and upgrade credit behaviour."
+        icon={Percent}
+        count={coupons.length}
+        countLabel={coupons.length === 1 ? 'coupon' : 'coupons'}
+        isLoading={couponsQuery.isLoading}
+        action={<CouponDialog />}
+      >
+        <div className="bg-muted/30 border-border/70 inline-flex items-center gap-3 rounded-2xl border px-3 py-1.5">
+          <DiscountsEnabledToggle />
+        </div>
+      </ManagementCardHeader>
 
-      <Card>
-        <CardHeader visualLevel="section">
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <CardTitle className="flex items-center gap-2">
-                Create & manage coupons.
-              </CardTitle>
-              <CardDescription className="max-w-4xl">
-                Codes customers can enter at checkout. Usage limits are enforced
-                before Stripe is called. Turning discounts off removes the
-                promo-code field from checkout, rejects any code submitted
-                directly, and stops the automatic rules below.
-              </CardDescription>
-              <DiscountsEnabledToggle />
-            </div>
-            <CouponDialog />
-            {/* <div className="flex items-center gap-4">
-            </div> */}
-          </div>
+      <Card className="overflow-hidden py-0">
+        <CardHeader visualLevel="section" className="border-b py-4">
+          <CardTitle className="flex items-center gap-2">
+            Coupons
+          </CardTitle>
+          <CardDescription className="max-w-4xl">
+            Codes customers can enter at checkout. Usage limits are enforced
+            before Stripe is called. Turning discounts off removes the
+            promo-code field from checkout, rejects any code submitted directly,
+            and stops the automatic rules below.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          {couponsQuery.isLoading ? (
-            <div className="overflow-hidden rounded-3xl border">
-              <SkeletonTable rows={4} columns={8} />
-            </div>
-          ) : couponsQuery.isError ? (
+        {couponsQuery.isLoading ? (
+          <SkeletonTable rows={4} columns={8} />
+        ) : couponsQuery.isError ? (
+          <div className="p-6">
             <ErrorState onRetry={() => couponsQuery.refetch()} />
-          ) : coupons.length === 0 ? (
+          </div>
+        ) : coupons.length === 0 ? (
+          <div className="py-4">
             <EmptyState
               icon={Percent}
               title="No coupons yet"
               description="Create one to start offering promo codes."
-              viewMode="table"
             />
-          ) : (
-            <div className="overflow-hidden overflow-x-auto rounded-3xl border">
-              <Table className="min-w-[860px]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Value</TableHead>
-                    <TableHead>Redeemable on</TableHead>
-                    <TableHead>Applies for</TableHead>
-                    <TableHead>Uses</TableHead>
-                    <TableHead>Expires</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Stripe</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {coupons.map((coupon) => (
-                    <CouponRow key={coupon.id} coupon={coupon} />
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table className="min-w-[860px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Value</TableHead>
+                  <TableHead>Redeemable on</TableHead>
+                  <TableHead>Applies for</TableHead>
+                  <TableHead>Uses</TableHead>
+                  <TableHead>Expires</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Stripe</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {coupons.map((coupon) => (
+                  <CouponRow key={coupon.id} coupon={coupon} />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </Card>
 
       <DiscountRulesCard />

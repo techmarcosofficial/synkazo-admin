@@ -176,7 +176,7 @@ export default function LifecycleConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {tone === 'danger' ? (
@@ -200,8 +200,8 @@ export default function LifecycleConfirmDialog({
           </Alert>
         ) : null}
 
-        <form onSubmit={handleValidSubmit} noValidate className="space-y-4">
-          <div className="flex flex-col gap-4">
+        <form onSubmit={handleValidSubmit} noValidate className="min-w-0 space-y-4">
+          <div className="flex min-w-0 flex-col gap-4">
             {requiresNameConfirm ? (
               <Field data-invalid={Boolean(nameError)}>
                 <FieldLabel htmlFor="lifecycle-name-confirm">
@@ -236,6 +236,7 @@ export default function LifecycleConfirmDialog({
                   id="lifecycle-reason"
                   placeholder={reasonPlaceholder}
                   rows={3}
+                  className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
                   aria-invalid={
                     Boolean(reasonError) ||
                     (!validateOnSubmit &&

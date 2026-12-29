@@ -4,14 +4,13 @@ import { toast } from 'sonner';
 
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import HeadingPair from '@/components/shared/HeadingPair';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
 import ManagementToolbar from '@/components/shared/ManagementToolbar';
-import PageHeader from '@/components/shared/PageHeader';
 import PaginationBar from '@/components/shared/PaginationBar';
 import SkeletonTable from '@/components/shared/skeletons/SkeletonTable';
 import SharedStatusBadge, { type Tone } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -183,7 +182,7 @@ function LeadDrawer({
                   value={notes ?? lead.adminNotes ?? ''}
                   onChange={(event) => setNotes(event.target.value)}
                   maxLength={5000}
-                  className="min-h-28"
+                  className="field-sizing-fixed min-h-28 min-w-0 [overflow-wrap:anywhere]"
                   placeholder="Add internal context or next steps"
                 />
               </div>
@@ -265,7 +264,7 @@ function LeadNotificationSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="lg">
+      <DialogContent size="lg" className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Lead notification emails</DialogTitle>
           <DialogDescription>
@@ -429,169 +428,194 @@ export default function MarketingPage() {
   };
 
   return (
-    <div className="animate-fade-in-up space-y-6">
-      <PageHeader
-        backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
+    <div className="animate-fade-in-up w-full space-y-4">
+      <ManagementCardHeader
         title="Marketing"
-        description="Review demo requests submitted through the marketing website."
-        actions={
-          <>
-            <Button
-              variant="outline"
-              onClick={() => setNotificationSettingsOpen(true)}
-            >
-              <Mail />
-              Lead email settings
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => leadsQuery.refetch()}
-              disabled={leadsQuery.isFetching}
-            >
-              <RefreshCw
-                className={cn(leadsQuery.isFetching && 'animate-spin')}
-              />
-              Refresh
-            </Button>
-          </>
+        subtitle="Demo requests submitted through the marketing website."
+        icon={Megaphone}
+        count={total}
+        countLabel={total === 1 ? 'lead' : 'leads'}
+        isLoading={leadsQuery.isLoading}
+        action={
+          <Button onClick={() => setNotificationSettingsOpen(true)}>
+            <Mail aria-hidden />
+            Lead email settings
+          </Button>
         }
-      />
+      >
+        <ManagementToolbar
+          directoryLayout
+          filterCount={1}
+          searchValue={search}
+          onSearchChange={(value) => {
+            setSearch(value);
+            resetPage();
+          }}
+          searchPlaceholder="Search demo requests…"
+          searchLabel="Search demo requests"
+          filters={
+            <Select
+              value={status}
+              onValueChange={(value) => {
+                setStatus(value as LeadStatus | 'all');
+                resetPage();
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label="Filter leads by status"
+                className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card w-full min-w-0 [&_[data-slot=select-value]]:truncate"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+          filtersTrailing={
+            <div className="flex shrink-0 items-center gap-1">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Clear filters"
+                  title="Clear filters"
+                  className="text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                  onClick={clearFilters}
+                >
+                  <X className="size-3.5" aria-hidden />
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-xl"
+                onClick={() => leadsQuery.refetch()}
+                disabled={leadsQuery.isFetching}
+              >
+                <RefreshCw
+                  className={cn(
+                    'size-3.5',
+                    leadsQuery.isFetching && 'animate-spin',
+                  )}
+                  aria-hidden
+                />
+                Refresh
+              </Button>
+            </div>
+          }
+        />
+      </ManagementCardHeader>
+
       {leadsQuery.isLoading ? (
-        <Card className="p-0">
+        <Card className="overflow-hidden py-0">
           <SkeletonTable rows={8} columns={6} />
         </Card>
       ) : leadsQuery.isError && !leadsQuery.data ? (
         <ErrorState onRetry={() => leadsQuery.refetch()} />
       ) : isUnfilteredEmpty ? (
-        <EmptyState
-          icon={Megaphone}
-          title="No demo requests yet"
-          description="New website demo requests will appear here."
-        />
+        <Card className="py-4">
+          <EmptyState
+            icon={Megaphone}
+            title="No demo requests yet"
+            description="New website demo requests will appear here."
+          />
+        </Card>
+      ) : leads.length === 0 ? (
+        <Card className="py-4">
+          <EmptyState
+            icon={Megaphone}
+            title="No demo requests match your filters"
+            description="Try a different search or status filter."
+            action={{
+              onClick: clearFilters,
+              icon: X,
+              label: 'Clear filters',
+            }}
+          />
+        </Card>
       ) : (
-        <Card>
-          <CardContent className="space-y-6">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-              <HeadingPair
-                level="h3"
-                title="Manage demo requests"
-                subtitle="Requests submitted from the marketing website."
-              />
-              <ManagementToolbar
-                searchValue={search}
-                onSearchChange={(value) => {
-                  setSearch(value);
-                  resetPage();
-                }}
-                searchPlaceholder="Search demo requests…"
-                filters={
-                  <Select
-                    value={status}
-                    onValueChange={(value) => {
-                      setStatus(value as LeadStatus | 'all');
-                      resetPage();
-                    }}
-                  >
-                    <SelectTrigger className="w-full sm:w-42">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All statuses</SelectItem>
-                      {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                }
-              />
-            </div>
-            {leads.length === 0 ? (
-              <EmptyState
-                icon={Megaphone}
-                title="No demo requests match your filters"
-                description="Try a different search or status filter."
-                action={{
-                  onClick: clearFilters,
-                  icon: X,
-                  label: 'Clear filters',
-                }}
-                viewMode="table"
-              />
-            ) : (
-              <div className="overflow-hidden overflow-x-auto rounded-3xl border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Contact</TableHead>
-                      <TableHead>Company / platforms</TableHead>
-                      <TableHead>Request</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Time</TableHead>
-                      <TableHead className="w-20 text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {leads.map((lead) => (
-                      <TableRow key={lead.id}>
-                        <TableCell>
-                          <div className="font-medium">{lead.name}</div>
-                          <div className="text-muted-foreground text-sm">
-                            {lead.email}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div>{lead.company || '—'}</div>
-                          <div className="text-muted-foreground text-sm">
-                            {lead.platforms || '—'}
-                          </div>
-                        </TableCell>
-                        <TableCell className="max-w-72">
-                          <p className="line-clamp-2">{lead.message || '—'}</p>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={lead.status} />
-                        </TableCell>
-                        <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="size-3.5" />
-                            {formatDate(lead.createdAt)}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setSelectedLead(lead)}
-                            aria-label={`View ${lead.name}`}
-                          >
-                            <Eye className="size-4" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-          <CardFooter>
-            <PaginationBar
-              page={page}
-              totalPages={totalPages}
-              total={total}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                resetPage();
-              }}
-              disabled={leadsQuery.isFetching}
-            />
-          </CardFooter>
+        <Card className="overflow-hidden py-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Company / platforms</TableHead>
+                  <TableHead>Request</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Time</TableHead>
+                  <TableHead className="w-20 text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {leads.map((lead) => (
+                  <TableRow key={lead.id}>
+                    <TableCell className="py-2.5">
+                      <div className="font-medium">{lead.name}</div>
+                      <div className="text-muted-foreground text-sm">
+                        {lead.email}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-2.5">
+                      <div>{lead.company || '—'}</div>
+                      <div className="text-muted-foreground text-sm">
+                        {lead.platforms || '—'}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-72 py-2.5">
+                      <p className="line-clamp-2">{lead.message || '—'}</p>
+                    </TableCell>
+                    <TableCell className="py-2.5 whitespace-nowrap">
+                      <StatusBadge status={lead.status} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground py-2.5 text-sm whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3.5" aria-hidden />
+                        {formatDate(lead.createdAt)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="py-2.5 text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setSelectedLead(lead)}
+                        aria-label={`View ${lead.name}`}
+                      >
+                        <Eye className="size-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </Card>
       )}
+
+      {total > 0 && (
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            resetPage();
+          }}
+          disabled={leadsQuery.isFetching}
+        />
+      )}
+
       <LeadDrawer lead={selectedLead} onClose={() => setSelectedLead(null)} />
       <LeadNotificationSettingsDialog
         open={notificationSettingsOpen}

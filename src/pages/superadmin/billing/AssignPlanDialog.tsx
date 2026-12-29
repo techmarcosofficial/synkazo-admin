@@ -159,7 +159,7 @@ export default function AssignPlanDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Assign plan</DialogTitle>
           <DialogDescription>
@@ -169,7 +169,7 @@ export default function AssignPlanDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Current plan</Label>
             <div className="text-sm">
@@ -271,6 +271,7 @@ export default function AssignPlanDialog({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               rows={2}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               placeholder="Why is this plan being assigned?"
               aria-invalid={reason.length > 0 && !reasonValid}
             />

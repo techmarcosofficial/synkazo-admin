@@ -40,7 +40,7 @@ import {
 } from '@/components/common/PlanIcon';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import PageHeader from '@/components/shared/PageHeader';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
 import StatusBadge from '@/components/shared/StatusBadge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
@@ -639,6 +639,7 @@ function AddPriceDialog({
         </Button>
       </DialogTrigger>
       <DialogContent
+        className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0"
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
       >
@@ -1393,6 +1394,7 @@ function PlanFormDialog(
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Internal description"
                 rows={3}
+                className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
               />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1507,6 +1509,7 @@ function PlanFormDialog(
                 value={marketingFeatures}
                 onChange={(e) => setMarketingFeatures(e.target.value)}
                 rows={5}
+                className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
                 placeholder={
                   '2 projects, 10 sync jobs\nUp to 25,000 records/month\n...'
                 }
@@ -1906,39 +1909,12 @@ export default function PlanManagementPage() {
   );
   const gateway = selectedGateway ?? activeGateway;
 
-  const header = (
-    <PageHeader
-      backTo={{ label: 'Back to Super Admin', to: '/super-admin' }}
-      title="Plan Management"
-      description="Manage the plan catalogue, pricing, and feature limits. Each gateway shows the plans buyable on it."
-      actions={<PlanFormDialog mode="create" gateway={gateway} />}
-    />
-  );
-
-  if (isLoading) {
-    return (
-      <div className="animate-fade-in-up space-y-6">
-        {header}
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
-  }
-
-  if (isError || !data) {
-    return (
-      <div className="animate-fade-in-up space-y-6">
-        {header}
-        <ErrorState
-          description="We couldn't load the plan catalogue."
-          onRetry={() => void refetch()}
-        />
-      </div>
-    );
-  }
-
   const gatewayLabel = gateway === 'razorpay' ? 'Razorpay' : 'Stripe';
-  const visiblePlans = data.filter((plan) => planOnGateway(plan, gateway));
+  const activeGatewayLabel = activeGateway === 'razorpay' ? 'Razorpay' : 'Stripe';
+  const visiblePlans =
+    !isLoading && !isError && data
+      ? data.filter((plan) => planOnGateway(plan, gateway))
+      : [];
   const hasUnverifiedRazorpayCurrency =
     gateway === 'razorpay' &&
     visiblePlans.some(
@@ -1953,28 +1929,78 @@ export default function PlanManagementPage() {
         ),
     );
 
+  const header = (
+    <ManagementCardHeader
+      title="Plan Management"
+      subtitle="Manage the plan catalogue, pricing, and feature limits. Each gateway shows the plans buyable on it."
+      icon={Package}
+      count={visiblePlans.length}
+      countLabel={visiblePlans.length === 1 ? 'plan' : 'plans'}
+      isLoading={isLoading}
+      action={<PlanFormDialog mode="create" gateway={gateway} />}
+    >
+      <div className="bg-muted/40 border-border/70 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs">
+        <span className="text-muted-foreground">Active checkout:</span>
+        <span className="text-foreground font-medium">
+          {activeGatewayLabel}
+        </span>
+      </div>
+    </ManagementCardHeader>
+  );
+
+  const gatewayTabs = (
+    <Tabs
+      value={gateway}
+      onValueChange={(v) => setSelectedGateway(v as PaymentGateway)}
+    >
+      <TabsList aria-label="Payment gateway plans">
+        <TabsTrigger value="stripe" className="gap-1.5">
+          Stripe
+          {activeGateway === 'stripe' && (
+            <StatusBadge status="active" size="xs" />
+          )}
+        </TabsTrigger>
+        <TabsTrigger value="razorpay" className="gap-1.5">
+          Razorpay
+          {activeGateway === 'razorpay' && (
+            <StatusBadge status="active" size="xs" />
+          )}
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+
+  if (isLoading) {
+    return (
+      <div className="animate-fade-in-up w-full space-y-4">
+        {gatewayTabs}
+        {header}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-56 w-full rounded-3xl" />
+          <Skeleton className="h-56 w-full rounded-3xl" />
+          <Skeleton className="h-56 w-full rounded-3xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="animate-fade-in-up w-full space-y-4">
+        {gatewayTabs}
+        {header}
+        <ErrorState
+          description="We couldn't load the plan catalogue."
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="animate-fade-in-up space-y-6">
+    <div className="animate-fade-in-up w-full space-y-4">
+      {gatewayTabs}
       {header}
-      <Tabs
-        value={gateway}
-        onValueChange={(v) => setSelectedGateway(v as PaymentGateway)}
-      >
-        <TabsList>
-          <TabsTrigger value="stripe" className="gap-1.5">
-            Stripe
-            {activeGateway === 'stripe' && (
-              <StatusBadge status="active" size="xs" />
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="razorpay" className="gap-1.5">
-            Razorpay
-            {activeGateway === 'razorpay' && (
-              <StatusBadge status="active" size="xs" />
-            )}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
       <div className="space-y-4">
         {hasUnverifiedRazorpayCurrency && (
           <Alert>
@@ -1995,23 +2021,25 @@ export default function PlanManagementPage() {
           </Alert>
         )}
         {data.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title="No plans yet"
-            description="Create a plan to start building your pricing catalogue."
-            viewMode="card"
-          />
+          <Card className="py-4">
+            <EmptyState
+              icon={Package}
+              title="No plans yet"
+              description="Create a plan to start building your pricing catalogue."
+            />
+          </Card>
         ) : visiblePlans.length === 0 ? (
-          <EmptyState
-            icon={Package}
-            title={`No plans on ${gatewayLabel} yet`}
-            description={
-              gateway === 'razorpay'
-                ? 'Open a plan on the Stripe tab and use “Sync to Razorpay” to make it available here.'
-                : 'No plans have an active Stripe price yet.'
-            }
-            viewMode="card"
-          />
+          <Card className="py-4">
+            <EmptyState
+              icon={Package}
+              title={`No plans on ${gatewayLabel} yet`}
+              description={
+                gateway === 'razorpay'
+                  ? 'Open a plan on the Stripe tab and use “Sync to Razorpay” to make it available here.'
+                  : 'No plans have an active Stripe price yet.'
+              }
+            />
+          </Card>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {visiblePlans.map((plan) => (

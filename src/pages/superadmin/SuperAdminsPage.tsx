@@ -104,7 +104,7 @@ function CreateSuperAdminDialog({
         onOpenChange(o);
       }}
     >
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle>Create super admin</DialogTitle>
           <DialogDescription>
@@ -113,7 +113,7 @@ function CreateSuperAdminDialog({
             server-side.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="sa-email">Email</Label>
             <Input
@@ -153,6 +153,7 @@ function CreateSuperAdminDialog({
               rows={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              className="field-sizing-fixed min-w-0 [overflow-wrap:anywhere]"
             />
             <div className="text-muted-foreground text-xs">
               {reason.trim().length}/{MIN_REASON} characters
