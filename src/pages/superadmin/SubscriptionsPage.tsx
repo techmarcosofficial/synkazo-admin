@@ -1,34 +1,48 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { format } from 'date-fns';
+import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowUpRight,
+  CreditCard,
   Download,
-  List,
+  History,
   ReceiptText,
-  RotateCcw,
   Search,
-  Timeline,
+  X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+
+import {
+  BillingStatusPill,
+  formatBillingDate,
+  formatBillingMoney,
+} from './subscriptions/billingLabels';
+import BillingInspectorDrawer from './subscriptions/BillingInspectorDrawer';
+import SuperAdminActivityTimeline from './subscriptions/SuperAdminActivityTimeline';
+import { ACTIVITY_EVENT_FILTER_OPTIONS } from './subscriptions/billingLabels';
 
 import {
   superAdminBillingOperationsApi as api,
   type BillingEnvironment,
   type BillingListParams,
   type BillingTab,
-  type GlobalBillingActivityRow,
   type GlobalChargeRow,
   type GlobalSubscriptionRow,
 } from '@/api/superAdminBillingOperations';
+import DateRangePicker from '@/components/shared/DateRangePicker';
 import EmptyState from '@/components/shared/EmptyState';
 import ErrorState from '@/components/shared/ErrorState';
-import PageHeader from '@/components/shared/PageHeader';
+import ManagementCardHeader from '@/components/shared/ManagementCardHeader';
 import PaginationBar from '@/components/shared/PaginationBar';
+import SortableTableHead from '@/components/shared/SortableTableHead';
 import SkeletonList from '@/components/shared/skeletons/SkeletonList';
-import LifecycleConfirmDialog from './lifecycle/LifecycleConfirmDialog';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Card } from '@/components/ui/card';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
 import {
   Select,
   SelectContent,
@@ -37,14 +51,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import {
   Table,
   TableBody,
   TableCell,
@@ -52,15 +58,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { showToast } from '@/lib/toast';
 
-const tabs: Array<{ id: BillingTab; label: string }> = [
+const TABS: Array<{ id: BillingTab; label: string }> = [
   { id: 'subscriptions', label: 'Subscriptions' },
   { id: 'charges', label: 'Charges & Invoices' },
   { id: 'activity', label: 'Activity Logs' },
 ];
 
-const subscriptionStatuses = [
+const SUBSCRIPTION_STATUSES = [
   ['all', 'All statuses'],
   ['active', 'Active'],
   ['trialing', 'Trialing'],
@@ -74,7 +81,7 @@ const subscriptionStatuses = [
   ['payment_hold', 'Payment hold'],
 ] as const;
 
-const chargeStatuses = [
+const CHARGE_STATUSES = [
   ['all', 'All statuses'],
   ['paid', 'Paid'],
   ['open', 'Open'],
@@ -86,56 +93,6 @@ const chargeStatuses = [
   ['uncollectible', 'Uncollectible'],
   ['draft', 'Draft'],
 ] as const;
-
-function money(amount: number | null, currency: string | null) {
-  if (amount === null || !currency) return '—';
-  try {
-    const formatter = new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency.toUpperCase(),
-    });
-    const decimals = formatter.resolvedOptions().maximumFractionDigits ?? 2;
-    return formatter.format(amount / 10 ** decimals);
-  } catch {
-    return `${(amount / 100).toFixed(2)} ${currency.toUpperCase()}`;
-  }
-}
-
-function date(value: string | null) {
-  return value ? format(new Date(value), 'MMM d, yyyy') : '—';
-}
-
-function eventLabel(value: string) {
-  return value
-    .replace(/[._]/g, ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-function activityByDay(rows: GlobalBillingActivityRow[]) {
-  const days = new Map<string, GlobalBillingActivityRow[]>();
-  for (const row of rows) {
-    const day = format(new Date(row.createdAt), 'EEEE, MMM d, yyyy');
-    days.set(day, [...(days.get(day) ?? []), row]);
-  }
-  return [...days.entries()];
-}
-
-function Status({ value }: { value: string | null }) {
-  const label = value ? eventLabel(value) : 'Manual override';
-  const tone =
-    value === 'active' || value === 'paid'
-      ? 'bg-success/10 text-foreground before:bg-success'
-      : value === 'failed' || value === 'unpaid' || value === 'canceled'
-        ? 'bg-destructive/10 text-foreground before:bg-destructive'
-        : 'bg-warning/10 text-foreground before:bg-warning';
-  return (
-    <span
-      className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium before:size-1.5 before:rounded-full ${tone}`}
-    >
-      {label}
-    </span>
-  );
-}
 
 function FilterSelect({
   value,
@@ -150,7 +107,11 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="min-w-36" aria-label={label}>
+      <SelectTrigger
+        size="sm"
+        className="border-border/80 bg-card hover:border-foreground/25 dark:bg-card min-w-36"
+        aria-label={label}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -164,636 +125,25 @@ function FilterSelect({
   );
 }
 
-function Inspector({
-  inspect,
-  panel,
-  environment,
-  onClose,
-  onPanel,
-}: {
-  inspect: string | null;
-  panel: 'overview' | 'charges' | 'activity';
-  environment: BillingEnvironment;
-  onClose: () => void;
-  onPanel: (panel: 'overview' | 'charges' | 'activity') => void;
-}) {
-  const [drawerPage, setDrawerPage] = useState(1);
-  const [syncOpen, setSyncOpen] = useState(false);
-  const [holdOpen, setHoldOpen] = useState(false);
-  const [chargeAction, setChargeAction] = useState<'retry' | 'refund' | null>(
-    null,
-  );
-  const queryClient = useQueryClient();
-  const [kind, id] = inspect?.split(':') ?? [];
-  const subscription = useQuery({
-    queryKey: ['billing-operations', 'subscription-detail', environment, id],
-    queryFn: () => api.subscription(id, environment),
-    enabled: !!id && kind === 'subscription',
-  });
-  const charge = useQuery({
-    queryKey: ['billing-operations', 'charge-detail', environment, id],
-    queryFn: () => api.charge(id, environment),
-    enabled: !!id && kind === 'charge',
-  });
-  const organisationId =
-    subscription.data?.organisation.id ?? charge.data?.organisationId;
-  const subscriptionId =
-    subscription.data?.subscription?.id ?? charge.data?.subscriptionId;
-  const scopedParams: BillingListParams = {
-    environment,
-    subscriptionId,
-    page: drawerPage,
-    limit: 20,
-  };
-  const charges = useQuery({
-    queryKey: [
-      'billing-operations',
-      'inspector-charges',
-      environment,
-      subscriptionId,
-      drawerPage,
-    ],
-    queryFn: () => api.charges(scopedParams),
-    enabled: !!subscriptionId && panel === 'charges',
-  });
-  const activity = useQuery({
-    queryKey: [
-      'billing-operations',
-      'inspector-activity',
-      environment,
-      subscriptionId,
-      drawerPage,
-    ],
-    queryFn: () => api.activity(scopedParams),
-    enabled: !!subscriptionId && panel === 'activity',
-  });
-  const loading =
-    kind === 'subscription' ? subscription.isLoading : charge.isLoading;
-  const failed =
-    kind === 'subscription' ? subscription.isError : charge.isError;
-  const name =
-    subscription.data?.organisation.name ??
-    charge.data?.organisationName ??
-    'Billing record';
-  const sync = useMutation({
-    mutationFn: (reason: string) =>
-      api.syncGateway(organisationId!, environment, reason),
-    onSuccess: () => {
-      setSyncOpen(false);
-      showToast.success('Gateway state synchronized.');
-      void queryClient.invalidateQueries({ queryKey: ['billing-operations'] });
-    },
-  });
-  const paymentHold = useMutation({
-    mutationFn: ({ reason, hold }: { reason: string; hold: boolean }) =>
-      api.setPaymentHold(organisationId!, environment, reason, hold),
-    onSuccess: (result) => {
-      setHoldOpen(false);
-      showToast.success(
-        result.paymentHoldActive
-          ? 'Payment hold imposed.'
-          : 'Payment hold cleared.',
-      );
-      void queryClient.invalidateQueries({ queryKey: ['billing-operations'] });
-    },
-  });
-  const retry = useMutation({
-    mutationFn: (reason: string) =>
-      api.retryCharge(organisationId!, charge.data!.id, environment, reason),
-    onSuccess: () => {
-      setChargeAction(null);
-      showToast.success('Charge retry requested.');
-      void queryClient.invalidateQueries({ queryKey: ['billing-operations'] });
-    },
-  });
-  const refund = useMutation({
-    mutationFn: (reason: string) =>
-      api.refundCharge(organisationId!, charge.data!.id, environment, reason),
-    onSuccess: () => {
-      setChargeAction(null);
-      showToast.success('Refund requested.');
-      void queryClient.invalidateQueries({ queryKey: ['billing-operations'] });
-    },
-  });
-
-  return (
-    <>
-      <Sheet
-        open={!!inspect}
-        onOpenChange={(open) => {
-          if (!open) onClose();
-        }}
-      >
-        <SheetContent
-          className="w-full sm:max-w-[560px]"
-          aria-describedby="billing-inspector-description"
-        >
-          <SheetHeader className="border-b pr-14">
-            <SheetTitle>{name}</SheetTitle>
-            <SheetDescription id="billing-inspector-description">
-              {environment === 'production' ? 'Live' : 'Test'} billing record
-            </SheetDescription>
-          </SheetHeader>
-          <nav
-            className="flex gap-1 border-b px-4"
-            aria-label="Inspector sections"
-          >
-            {(['overview', 'charges', 'activity'] as const).map((item) => (
-              <Button
-                key={item}
-                size="sm"
-                variant="ghost"
-                aria-current={panel === item ? 'page' : undefined}
-                className={
-                  panel === item
-                    ? 'border-primary rounded-none border-b-2'
-                    : 'rounded-none'
-                }
-                onClick={() => {
-                  setDrawerPage(1);
-                  onPanel(item);
-                }}
-              >
-                {item === 'activity' ? 'Activity Log' : eventLabel(item)}
-              </Button>
-            ))}
-          </nav>
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            {loading ? (
-              <SkeletonList />
-            ) : failed ? (
-              <ErrorState
-                title="Billing record unavailable"
-                description="Try opening this record again."
-              />
-            ) : null}
-            {!loading &&
-              !failed &&
-              panel === 'overview' &&
-              subscription.data && (
-                <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Status</span>
-                    <Status
-                      value={
-                        subscription.data.organisation.paymentHoldActive
-                          ? 'payment_hold'
-                          : (subscription.data.subscription?.status ?? null)
-                      }
-                    />
-                  </div>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-5 text-sm">
-                    <div>
-                      <dt className="text-muted-foreground">Plan</dt>
-                      <dd className="font-medium">
-                        {subscription.data.plan?.name ?? '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Price</dt>
-                      <dd className="font-medium">
-                        {subscription.data.price
-                          ? `${money(subscription.data.price.amount, subscription.data.price.currency)} / ${subscription.data.price.interval}`
-                          : '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Gateway</dt>
-                      <dd>
-                        {subscription.data.subscription?.gateway ??
-                          subscription.data.organisation.planAccessSource}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Origin</dt>
-                      <dd>
-                        {subscription.data.subscription?.source ??
-                          subscription.data.organisation.planAccessSource}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Period ends</dt>
-                      <dd>
-                        {date(
-                          subscription.data.subscription?.currentPeriodEnd ??
-                            null,
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Trial ends</dt>
-                      <dd>
-                        {date(
-                          subscription.data.subscription?.trialEndsAt ?? null,
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Pending change</dt>
-                      <dd>
-                        {date(
-                          subscription.data.subscription?.pendingPlanChangeAt ??
-                            null,
-                        )}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Cancellation</dt>
-                      <dd>
-                        {subscription.data.subscription?.cancelAtPeriodEnd
-                          ? 'At period end'
-                          : 'Not scheduled'}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="bg-muted/50 rounded-xl p-4 text-sm">
-                    <p className="font-medium">Workspace sync impact</p>
-                    <p className="text-muted-foreground mt-1">
-                      {subscription.data.organisation.paymentHoldActive ||
-                      subscription.data.organisation.manualHoldReason
-                        ? 'A billing or manual hold may pause scheduled syncs.'
-                        : 'No billing hold is active.'}
-                    </p>
-                  </div>
-                  <div className="text-muted-foreground space-y-2 text-xs">
-                    <p>Owner: {subscription.data.organisation.ownerEmail}</p>
-                    <p>
-                      Subscription ID:{' '}
-                      {subscription.data.subscription?.id ??
-                        'Manual plan assignment'}
-                    </p>
-                    <p>
-                      Provider ID:{' '}
-                      {subscription.data.subscription?.stripeSubscriptionId ??
-                        subscription.data.subscription
-                          ?.razorpaySubscriptionId ??
-                        '—'}
-                    </p>
-                  </div>
-                </div>
-              )}
-            {!loading && !failed && panel === 'overview' && charge.data && (
-              <div className="space-y-6 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Status</span>
-                  <Status value={charge.data.status} />
-                </div>
-                <dl className="grid grid-cols-2 gap-5">
-                  {[
-                    [
-                      'Subtotal',
-                      money(charge.data.subtotal, charge.data.currency),
-                    ],
-                    [
-                      'Discount',
-                      money(charge.data.discountAmount, charge.data.currency),
-                    ],
-                    ['Tax', money(charge.data.taxAmount, charge.data.currency)],
-                    [
-                      'Total',
-                      money(charge.data.totalAmount, charge.data.currency),
-                    ],
-                    [
-                      'Paid',
-                      money(charge.data.amountPaid, charge.data.currency),
-                    ],
-                    [
-                      'Refunded',
-                      money(charge.data.refundedAmount, charge.data.currency),
-                    ],
-                    [
-                      'Net collected',
-                      money(charge.data.netCollected, charge.data.currency),
-                    ],
-                    ['Coupon', charge.data.couponCode ?? '—'],
-                    [
-                      'Period',
-                      `${date(charge.data.periodStart)} – ${date(charge.data.periodEnd)}`,
-                    ],
-                    [
-                      'Card',
-                      charge.data.cardLast4
-                        ? `${charge.data.cardBrand ?? 'Card'} •••• ${charge.data.cardLast4}`
-                        : '—',
-                    ],
-                  ].map(([label, value]) => (
-                    <div key={label}>
-                      <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="font-medium">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="text-muted-foreground space-y-1 text-xs">
-                  <p>Invoice: {charge.data.invoiceNumber ?? charge.data.id}</p>
-                  <p>
-                    Payment reference:{' '}
-                    {charge.data.stripePaymentIntentId ??
-                      charge.data.razorpayPaymentId ??
-                      '—'}
-                  </p>
-                </div>
-                {charge.data.hostedInvoiceUrl && (
-                  <a
-                    className="text-primary inline-flex items-center gap-1 hover:underline"
-                    href={charge.data.hostedInvoiceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open hosted invoice <ArrowUpRight className="size-4" />
-                  </a>
-                )}
-                {charge.data.attempts.length > 0 && (
-                  <div>
-                    <h3 className="font-semibold">Payment attempts</h3>
-                    <div className="mt-2 space-y-3">
-                      {charge.data.attempts.map((attempt) => (
-                        <div key={attempt.id} className="rounded-lg border p-3">
-                          <span>
-                            {eventLabel(attempt.status)} ·{' '}
-                            {money(attempt.amount, attempt.currency)}
-                          </span>
-                          <p className="text-muted-foreground">
-                            {date(attempt.occurredAt)}
-                            {attempt.reason ? ` · ${attempt.reason}` : ''}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-            {!loading &&
-              !failed &&
-              panel === 'charges' &&
-              (charges.isLoading ? (
-                <SkeletonList />
-              ) : charges.isError ? (
-                <ErrorState
-                  title="Charges unavailable"
-                  description="Try again shortly."
-                />
-              ) : charges.data?.data.length ? (
-                <div className="space-y-2">
-                  {charges.data.data.map((row) => (
-                    <div
-                      key={row.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
-                    >
-                      <div>
-                        <p className="font-medium">
-                          {row.stripeInvoiceId ??
-                            row.razorpayInvoiceId ??
-                            row.id}
-                        </p>
-                        <p className="text-muted-foreground">
-                          {date(row.createdAt)} · {row.status}
-                        </p>
-                      </div>
-                      <strong>{money(row.totalAmount, row.currency)}</strong>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-muted-foreground text-sm">
-                  No charges for this subscription.
-                </p>
-              ))}
-            {!loading &&
-              !failed &&
-              panel === 'activity' &&
-              (activity.isLoading ? (
-                <SkeletonList />
-              ) : activity.isError ? (
-                <ErrorState
-                  title="Activity unavailable"
-                  description="Try again shortly."
-                />
-              ) : activity.data?.data.length ? (
-                <div className="space-y-5">
-                  {activity.data.data.map((row) => (
-                    <div
-                      key={row.id}
-                      className="border-border border-l-2 pl-4 text-sm"
-                    >
-                      <p className="font-medium">{eventLabel(row.eventType)}</p>
-                      <p className="text-muted-foreground">
-                        {date(row.createdAt)} · {row.oldStatus ?? 'none'} →{' '}
-                        {row.newStatus ?? '—'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-muted-foreground text-sm">
-                  No activity for this subscription.
-                </p>
-              ))}
-            {!loading && !failed && !subscriptionId && panel !== 'overview' && (
-              <p className="text-muted-foreground text-sm">
-                This manual assignment has no provider subscription history.
-              </p>
-            )}
-            {!loading &&
-              !failed &&
-              panel === 'charges' &&
-              !!charges.data?.total && (
-                <PaginationBar
-                  page={drawerPage}
-                  totalPages={Math.ceil(charges.data.total / 20)}
-                  total={charges.data.total}
-                  pageSize={20}
-                  onPageChange={setDrawerPage}
-                  className="mt-6"
-                />
-              )}
-            {!loading &&
-              !failed &&
-              panel === 'activity' &&
-              !!activity.data?.total && (
-                <PaginationBar
-                  page={drawerPage}
-                  totalPages={Math.ceil(activity.data.total / 20)}
-                  total={activity.data.total}
-                  pageSize={20}
-                  onPageChange={setDrawerPage}
-                  className="mt-6"
-                />
-              )}
-          </div>
-          <SheetFooter className="border-t">
-            {environment === 'production' &&
-              subscription.data?.isCurrentSubscription && (
-                <Button
-                  variant="outline"
-                  disabled={paymentHold.isPending}
-                  onClick={() => setHoldOpen(true)}
-                >
-                  {subscription.data.organisation.paymentHoldActive ||
-                  subscription.data.organisation.manualHoldReason
-                    ? 'Clear payment hold'
-                    : 'Impose payment hold'}
-                </Button>
-              )}
-            {charge.data?.gateway === 'stripe' &&
-              ['failed', 'open'].includes(charge.data.status) && (
-                <Button
-                  variant="outline"
-                  disabled={retry.isPending}
-                  onClick={() => setChargeAction('retry')}
-                >
-                  Retry charge
-                </Button>
-              )}
-            {charge.data?.gateway === 'razorpay' &&
-              ['paid', 'partially_refunded'].includes(charge.data.status) && (
-                <Button
-                  variant="outline"
-                  disabled={refund.isPending}
-                  onClick={() => setChargeAction('refund')}
-                >
-                  Refund remaining amount
-                </Button>
-              )}
-            {organisationId &&
-              subscriptionId &&
-              (subscription.data?.isCurrentSubscription ||
-                charge.data?.isCurrentSubscription) && (
-                <Button
-                  variant="outline"
-                  disabled={sync.isPending}
-                  onClick={() => setSyncOpen(true)}
-                >
-                  <RotateCcw className="size-4" /> Sync Gateway
-                </Button>
-              )}
-            {organisationId && (
-              <Button asChild>
-                <Link
-                  to={`/super-admin/organisations/${organisationId}/billing`}
-                >
-                  Manage organisation billing{' '}
-                  <ArrowUpRight className="size-4" />
-                </Link>
-              </Button>
-            )}
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-      <LifecycleConfirmDialog
-        open={syncOpen}
-        onOpenChange={setSyncOpen}
-        title="Sync Gateway"
-        description={`Recheck ${name}'s ${environment === 'production' ? 'Live' : 'Test'} provider subscription and invoices. This can change billing status and workspace sync access.`}
-        actionLabel="Sync Gateway"
-        tone="warning"
-        organisationName={name}
-        requiresNameConfirm
-        minReasonLength={8}
-        reasonPlaceholder="Why is this gateway sync needed?"
-        isSubmitting={sync.isPending}
-        errorMessage={
-          sync.isError
-            ? 'Gateway synchronization failed. Check the selected account and try again.'
-            : null
-        }
-        onSubmit={({ reason }) => sync.mutate(reason)}
-      />
-      <LifecycleConfirmDialog
-        open={holdOpen}
-        onOpenChange={setHoldOpen}
-        title={
-          subscription.data?.organisation.paymentHoldActive ||
-          subscription.data?.organisation.manualHoldReason
-            ? 'Clear payment hold'
-            : 'Impose payment hold'
-        }
-        description={
-          subscription.data?.organisation.paymentHoldActive ||
-          subscription.data?.organisation.manualHoldReason
-            ? `Lift the payment hold for ${name}. Billing access and scheduled syncs can resume if no separate operational hold remains.`
-            : `Pause scheduled sync access for ${name} with a manual payment hold. Existing running syncs are not stopped.`
-        }
-        actionLabel={
-          subscription.data?.organisation.paymentHoldActive ||
-          subscription.data?.organisation.manualHoldReason
-            ? 'Clear payment hold'
-            : 'Impose payment hold'
-        }
-        tone="warning"
-        organisationName={name}
-        requiresNameConfirm
-        minReasonLength={10}
-        reasonPlaceholder="Why is this payment hold changing?"
-        isSubmitting={paymentHold.isPending}
-        errorMessage={
-          paymentHold.isError
-            ? 'Payment hold action failed. Check the current billing state and try again.'
-            : null
-        }
-        onSubmit={({ reason }) =>
-          paymentHold.mutate({
-            reason,
-            hold: !(
-              subscription.data?.organisation.paymentHoldActive ||
-              subscription.data?.organisation.manualHoldReason
-            ),
-          })
-        }
-      />
-      <LifecycleConfirmDialog
-        open={chargeAction === 'retry'}
-        onOpenChange={(open) => setChargeAction(open ? 'retry' : null)}
-        title="Retry charge"
-        description={`Retry this failed Stripe invoice for ${name}. This may charge the customer's saved payment method.`}
-        actionLabel="Retry charge"
-        tone="warning"
-        organisationName={name}
-        requiresNameConfirm
-        minReasonLength={8}
-        reasonPlaceholder="Why is this charge being retried?"
-        isSubmitting={retry.isPending}
-        errorMessage={
-          retry.isError
-            ? 'Charge retry failed. Check the invoice and try again.'
-            : null
-        }
-        onSubmit={({ reason }) => retry.mutate(reason)}
-      />
-      <LifecycleConfirmDialog
-        open={chargeAction === 'refund'}
-        onOpenChange={(open) => setChargeAction(open ? 'refund' : null)}
-        title="Refund remaining amount"
-        description={`Refund the remaining paid amount of this Razorpay charge for ${name}. This action cannot be undone.`}
-        actionLabel="Issue refund"
-        tone="danger"
-        organisationName={name}
-        requiresNameConfirm
-        minReasonLength={8}
-        reasonPlaceholder="Why is this payment being refunded?"
-        isSubmitting={refund.isPending}
-        errorMessage={
-          refund.isError
-            ? 'Refund failed. Check the payment and try again.'
-            : null
-        }
-        onSubmit={({ reason }) => refund.mutate(reason)}
-      />
-    </>
-  );
-}
-
 export default function SubscriptionsPage() {
   const [exporting, setExporting] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab =
-    tabs.find(({ id }) => id === searchParams.get('tab'))?.id ??
+
+  const tab: BillingTab =
+    TABS.find(({ id }) => id === searchParams.get('tab'))?.id ??
     'subscriptions';
   const environment: BillingEnvironment =
     searchParams.get('mode') === 'test' ? 'sandbox' : 'production';
   const search = searchParams.get('search') ?? '';
   const status = searchParams.get('status') ?? 'all';
   const gateway = searchParams.get('gateway') ?? 'all';
+  const subscriptionOrigin = searchParams.get('subscriptionOrigin') ?? 'all';
+  const planId = searchParams.get('planId') ?? 'all';
+  const interval = searchParams.get('interval') ?? 'all';
+  const eventType = searchParams.get('eventType') ?? 'all';
+  const origin = searchParams.get('origin') ?? 'all';
+  const fromDate = searchParams.get('from') ?? '';
+  const toDate = searchParams.get('to') ?? '';
   const pageNumber = Math.max(1, Number(searchParams.get('page')) || 1);
   const inspect = searchParams.get('inspect');
   const panel =
@@ -802,8 +152,13 @@ export default function SubscriptionsPage() {
       : searchParams.get('panel') === 'activity'
         ? 'activity'
         : 'overview';
-  const view = searchParams.get('view') === 'table' ? 'table' : 'timeline';
-  const paymentsOnly = searchParams.get('payments') === 'true';
+
+  const subSortBy: 'name' | 'createdAt' =
+    searchParams.get('sortBy') === 'name' ? 'name' : 'createdAt';
+  const subSortOrder: 'asc' | 'desc' =
+    searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
+  const chargeSortOrder: 'asc' | 'desc' =
+    searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
 
   const update = (
     changes: Record<string, string | null>,
@@ -818,60 +173,118 @@ export default function SubscriptionsPage() {
     setSearchParams(next);
   };
 
+  const hasActiveFilters = useMemo(() => {
+    if (search.trim().length > 0 || gateway !== 'all') return true;
+    if (tab === 'subscriptions') {
+      return (
+        status !== 'all' ||
+        subscriptionOrigin !== 'all' ||
+        planId !== 'all' ||
+        interval !== 'all'
+      );
+    }
+    if (tab === 'charges') {
+      return status !== 'all' || Boolean(fromDate || toDate);
+    }
+    return (
+      eventType !== 'all' || origin !== 'all' || Boolean(fromDate || toDate)
+    );
+  }, [
+    search,
+    gateway,
+    tab,
+    status,
+    subscriptionOrigin,
+    planId,
+    interval,
+    fromDate,
+    toDate,
+    eventType,
+    origin,
+  ]);
+
+  const clearFilters = () => {
+    update(
+      {
+        search: null,
+        status: null,
+        gateway: null,
+        subscriptionOrigin: null,
+        planId: null,
+        interval: null,
+        milestone: null,
+        currency: null,
+        eventType: null,
+        category: null,
+        origin: null,
+        payments: null,
+        from: null,
+        to: null,
+      },
+      true,
+    );
+  };
+
+  const toggleSubSort = (key: 'name' | 'createdAt') => {
+    const nextOrder =
+      subSortBy === key && subSortOrder === 'asc' ? 'desc' : 'asc';
+    update(
+      key === 'createdAt' && nextOrder === 'desc'
+        ? { sortBy: null, sortOrder: null }
+        : { sortBy: key, sortOrder: nextOrder },
+      true,
+    );
+  };
+
+  const toggleChargeSort = () => {
+    const nextOrder = chargeSortOrder === 'desc' ? 'asc' : 'desc';
+    update(
+      nextOrder === 'desc'
+        ? { sortBy: null, sortOrder: null }
+        : { sortBy: 'createdAt', sortOrder: nextOrder },
+      true,
+    );
+  };
+
   const params: BillingListParams = useMemo(
     () => ({
       environment,
       page: pageNumber,
       limit: 20,
-      search: search || undefined,
+      search: search.trim() || undefined,
       status: tab === 'activity' || status === 'all' ? undefined : status,
       gateway:
         gateway === 'stripe' || gateway === 'razorpay' ? gateway : undefined,
-      currency:
-        tab === 'charges'
-          ? (searchParams.get('currency') ?? undefined)
+      from:
+        tab !== 'subscriptions' && fromDate
+          ? `${fromDate}T00:00:00.000Z`
           : undefined,
-      paymentsOnly: tab === 'activity' ? paymentsOnly : undefined,
-      from: searchParams.get('from')
-        ? `${searchParams.get('from')}T00:00:00.000Z`
-        : undefined,
-      to: searchParams.get('to')
-        ? `${searchParams.get('to')}T23:59:59.999Z`
-        : undefined,
+      to:
+        tab !== 'subscriptions' && toDate
+          ? `${toDate}T23:59:59.999Z`
+          : undefined,
+      sortBy: tab === 'subscriptions' ? subSortBy : tab === 'charges' ? 'createdAt' : undefined,
+      sortOrder:
+        tab === 'subscriptions'
+          ? subSortOrder
+          : tab === 'charges'
+            ? chargeSortOrder
+            : undefined,
       planId:
-        tab === 'subscriptions'
-          ? (searchParams.get('planId') ?? undefined)
-          : undefined,
+        tab === 'subscriptions' && planId !== 'all' ? planId : undefined,
       subscriptionOrigin:
-        tab === 'subscriptions'
-          ? ((searchParams.get(
-              'subscriptionOrigin',
-            ) as BillingListParams['subscriptionOrigin']) ?? undefined)
+        tab === 'subscriptions' && subscriptionOrigin !== 'all'
+          ? (subscriptionOrigin as BillingListParams['subscriptionOrigin'])
           : undefined,
       interval:
-        tab === 'subscriptions'
-          ? ((searchParams.get('interval') as BillingListParams['interval']) ??
-            undefined)
-          : undefined,
-      milestone:
-        tab === 'subscriptions'
-          ? ((searchParams.get(
-              'milestone',
-            ) as BillingListParams['milestone']) ?? undefined)
+        tab === 'subscriptions' && interval !== 'all'
+          ? (interval as BillingListParams['interval'])
           : undefined,
       eventType:
-        tab === 'activity'
-          ? (searchParams.get('eventType') ?? undefined)
-          : undefined,
-      category:
-        tab === 'activity'
-          ? ((searchParams.get('category') as BillingListParams['category']) ??
-            undefined)
-          : undefined,
+        tab === 'activity' && eventType !== 'all' ? eventType : undefined,
       origin:
-        tab === 'activity'
-          ? ((searchParams.get('origin') as BillingListParams['origin']) ??
-            undefined)
+        tab === 'activity' && origin !== 'all'
+          ? (origin as BillingListParams['origin'])
           : undefined,
     }),
     [
@@ -881,10 +294,19 @@ export default function SubscriptionsPage() {
       status,
       gateway,
       tab,
-      paymentsOnly,
-      searchParams,
+      fromDate,
+      toDate,
+      subSortBy,
+      subSortOrder,
+      chargeSortOrder,
+      planId,
+      subscriptionOrigin,
+      interval,
+      eventType,
+      origin,
     ],
   );
+
   const exportCharges = async () => {
     setExporting(true);
     try {
@@ -903,31 +325,31 @@ export default function SubscriptionsPage() {
       setExporting(false);
     }
   };
+
   const subscriptions = useQuery({
     queryKey: ['billing-operations', 'subscriptions', params],
     queryFn: () => api.subscriptions(params),
     enabled: tab === 'subscriptions',
   });
+
   const plans = useQuery({
     queryKey: ['billing-operations', 'plan-options'],
     queryFn: api.planOptions,
     enabled: tab === 'subscriptions',
   });
-  const currencies = useQuery({
-    queryKey: ['billing-operations', 'currency-options', environment],
-    queryFn: () => api.currencyOptions(environment),
-    enabled: tab === 'charges',
-  });
+
   const charges = useQuery({
     queryKey: ['billing-operations', 'charges', params],
     queryFn: () => api.charges(params),
     enabled: tab === 'charges',
   });
+
   const activity = useQuery({
     queryKey: ['billing-operations', 'activity', params],
     queryFn: () => api.activity(params),
     enabled: tab === 'activity',
   });
+
   const active =
     tab === 'subscriptions'
       ? subscriptions
@@ -935,33 +357,94 @@ export default function SubscriptionsPage() {
         ? charges
         : activity;
   const total = active.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / 20));
+
   const openSubscription = (row: GlobalSubscriptionRow) =>
     update({
       inspect: `subscription:${row.organisationId}`,
       panel: 'overview',
     });
+
   const openCharge = (row: GlobalChargeRow) =>
-    update({ inspect: `charge:${row.id}`, panel: 'overview' });
-  const openActivity = (row: GlobalBillingActivityRow) =>
-    update({
-      inspect: `subscription:${row.organisationId}`,
-      panel: 'activity',
-    });
+    update({ inspect: `charge:${row.id}`, panel: null });
+
+  const headerConfig =
+    tab === 'subscriptions'
+      ? {
+          title: 'Subscriptions',
+          subtitle:
+            'Workspace subscriptions, plan assignments, and billing status across organisations.',
+          icon: CreditCard,
+          countLabel: total === 1 ? 'subscription' : 'subscriptions',
+        }
+      : tab === 'charges'
+        ? {
+            title: 'Charges & Invoices',
+            subtitle:
+              'Collected payments, failed attempts, and provider invoices across all workspaces.',
+            icon: ReceiptText,
+            countLabel: total === 1 ? 'charge' : 'charges',
+          }
+        : {
+            title: 'Activity Logs',
+            subtitle:
+              'Chronological audit timeline of payments, holds, plan changes, and lifecycle actions.',
+            icon: History,
+            countLabel: total === 1 ? 'event' : 'events',
+          };
+
+  const tabCountFor = (id: BillingTab): number | null => {
+    if (id === 'subscriptions' && subscriptions.data)
+      return subscriptions.data.total;
+    if (id === 'charges' && charges.data) return charges.data.total;
+    if (id === 'activity' && activity.data) return activity.data.total;
+    return null;
+  };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Subscriptions"
-        description="Manage workspace subscriptions, charges, and lifecycle activity across all organisations."
-        showAccountContextAlert={false}
-        actions={
+    <div className="animate-fade-in-up space-y-4">
+      <Tabs
+        value={tab}
+        onValueChange={(nextTab) =>
+          update(
+            {
+              tab: nextTab,
+              status: null,
+              sortBy: null,
+              sortOrder: null,
+              page: null,
+              inspect: null,
+              panel: null,
+            },
+            true,
+          )
+        }
+        className="space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList aria-label="Billing sections">
+            {TABS.map((item) => {
+              const count = tabCountFor(item.id);
+              return (
+                <TabsTrigger key={item.id} value={item.id}>
+                  {item.label}
+                  {count !== null ? ` (${count.toLocaleString()})` : ''}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+
           <div className="flex items-center gap-2">
             <FilterSelect
               label="Gateway environment"
               value={environment}
               onChange={(value) =>
                 update(
-                  { mode: value === 'sandbox' ? 'test' : null, inspect: null },
+                  {
+                    mode: value === 'sandbox' ? 'test' : null,
+                    inspect: null,
+                    panel: null,
+                  },
                   true,
                 )
               }
@@ -973,457 +456,404 @@ export default function SubscriptionsPage() {
             {tab === 'charges' && (
               <Button
                 variant="outline"
+                size="sm"
                 disabled={exporting}
                 onClick={exportCharges}
               >
-                <Download className="size-4" />{' '}
+                <Download className="size-4" aria-hidden />
                 {exporting ? 'Exporting…' : 'Export CSV'}
               </Button>
             )}
           </div>
-        }
-      />
-      <div className="border-b">
-        <nav className="flex flex-wrap gap-5" aria-label="Billing sections">
-          {tabs.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`border-b-2 pb-3 text-sm font-medium ${tab === item.id ? 'border-primary text-foreground' : 'text-muted-foreground hover:text-foreground border-transparent'}`}
-              aria-current={tab === item.id ? 'page' : undefined}
-              onClick={() =>
-                update({
-                  tab: item.id,
-                  status: null,
-                  page: null,
-                  inspect: null,
-                })
-              }
-            >
-              {item.label}
-              {tab === item.id && active.data
-                ? ` (${active.data.total.toLocaleString()})`
-                : ''}
-            </button>
-          ))}
-        </nav>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-56 flex-1">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-          <Input
-            aria-label="Search billing records"
-            value={search}
-            onChange={(event) => update({ search: event.target.value }, true)}
-            placeholder={
-              tab === 'subscriptions'
-                ? 'Search organisation or subscription ID'
-                : tab === 'charges'
-                  ? 'Search invoice, organisation, or coupon'
-                  : 'Search organisation or event'
-            }
-            className="pl-9"
-          />
         </div>
-        {tab !== 'activity' && (
-          <FilterSelect
-            label="Status"
-            value={status}
-            onChange={(value) =>
-              update({ status: value === 'all' ? null : value }, true)
-            }
-            options={
-              tab === 'subscriptions' ? subscriptionStatuses : chargeStatuses
-            }
-          />
-        )}
-        <FilterSelect
-          label="Gateway"
-          value={gateway}
-          onChange={(value) =>
-            update({ gateway: value === 'all' ? null : value }, true)
-          }
-          options={[
-            ['all', 'All gateways'],
-            ['stripe', 'Stripe'],
-            ['razorpay', 'Razorpay'],
-          ]}
-        />
-        {tab === 'subscriptions' && (
-          <FilterSelect
-            label="Subscription origin"
-            value={searchParams.get('subscriptionOrigin') ?? 'all'}
-            onChange={(value) =>
-              update(
-                { subscriptionOrigin: value === 'all' ? null : value },
-                true,
-              )
-            }
-            options={[
-              ['all', 'All origins'],
-              ['marketplace', 'HubSpot Marketplace'],
-              ['self_serve', 'Self serve'],
-              ['manual_override', 'Manual override'],
-            ]}
-          />
-        )}
-        {tab === 'subscriptions' && (
-          <FilterSelect
-            label="Plan"
-            value={searchParams.get('planId') ?? 'all'}
-            onChange={(value) =>
-              update({ planId: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All plans'],
-              ...(plans.data ?? []).map(
-                (plan) => [plan.id, plan.name] as const,
-              ),
-            ]}
-          />
-        )}
-        {tab === 'charges' && (
-          <FilterSelect
-            label="Currency"
-            value={searchParams.get('currency') ?? 'all'}
-            onChange={(value) =>
-              update({ currency: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All currencies'],
-              ...(currencies.data ?? []).map(
-                (currency) => [currency, currency.toUpperCase()] as const,
-              ),
-            ]}
-          />
-        )}
-        {tab === 'subscriptions' && (
-          <FilterSelect
-            label="Billing interval"
-            value={searchParams.get('interval') ?? 'all'}
-            onChange={(value) =>
-              update({ interval: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All intervals'],
-              ['month', 'Monthly'],
-              ['year', 'Yearly'],
-            ]}
-          />
-        )}
-        {tab === 'subscriptions' && (
-          <FilterSelect
-            label="Upcoming milestone"
-            value={searchParams.get('milestone') ?? 'all'}
-            onChange={(value) =>
-              update({ milestone: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All milestones'],
-              ['trial_ending', 'Trials ending soon'],
-              ['renewing', 'Renewing soon'],
-              ['pending_change', 'Scheduled changes'],
-            ]}
-          />
-        )}
-        {tab !== 'subscriptions' && (
-          <>
-            <Input
-              type="date"
-              aria-label="From date"
-              className="w-38"
-              value={searchParams.get('from') ?? ''}
-              onChange={(event) =>
-                update({ from: event.target.value || null }, true)
-              }
-            />
-            <Input
-              type="date"
-              aria-label="To date"
-              className="w-38"
-              value={searchParams.get('to') ?? ''}
-              onChange={(event) =>
-                update({ to: event.target.value || null }, true)
-              }
-            />
-          </>
-        )}
-        {tab === 'activity' && (
-          <Button
-            variant={paymentsOnly ? 'secondary' : 'outline'}
-            onClick={() =>
-              update({ payments: paymentsOnly ? null : 'true' }, true)
-            }
+
+        <section className="space-y-3" aria-label={headerConfig.title}>
+          <ManagementCardHeader
+            title={headerConfig.title}
+            subtitle={headerConfig.subtitle}
+            icon={headerConfig.icon}
+            count={total}
+            countLabel={headerConfig.countLabel}
+            isLoading={active.isLoading}
           >
-            Payments only
-          </Button>
-        )}
-        {tab === 'activity' && (
-          <FilterSelect
-            label="Event category"
-            value={searchParams.get('category') ?? 'all'}
-            onChange={(value) =>
-              update({ category: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All events'],
-              ['payments', 'Payments'],
-              ['refunds', 'Refunds'],
-              ['lifecycle', 'Lifecycle'],
-              ['admin', 'Admin actions'],
-              ['holds', 'Holds'],
-            ]}
-          />
-        )}
-        {tab === 'activity' && (
-          <FilterSelect
-            label="Actor or origin"
-            value={searchParams.get('origin') ?? 'all'}
-            onChange={(value) =>
-              update({ origin: value === 'all' ? null : value }, true)
-            }
-            options={[
-              ['all', 'All origins'],
-              ['admin', 'Super Admin'],
-              ['gateway', 'Gateway'],
-              ['system', 'System'],
-            ]}
-          />
-        )}
-        {tab === 'activity' && (
-          <div className="flex rounded-lg border">
-            <Button
-              size="icon-sm"
-              variant={view === 'timeline' ? 'secondary' : 'ghost'}
-              aria-label="Timeline view"
-              onClick={() => update({ view: null })}
-            >
-              <Timeline className="size-4" />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant={view === 'table' ? 'secondary' : 'ghost'}
-              aria-label="Table view"
-              onClick={() => update({ view: 'table' })}
-            >
-              <List className="size-4" />
-            </Button>
-          </div>
-        )}
-      </div>
-      {active.isLoading ? (
-        <SkeletonList />
-      ) : active.isError ? (
-        <ErrorState
-          title="Billing records unavailable"
-          description="Try loading the list again."
-        />
-      ) : total === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title="No billing records found"
-          description={
-            environment === 'sandbox'
-              ? 'No Test records match these filters.'
-              : 'No Live records match these filters.'
-          }
-        />
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border">
-          {tab === 'subscriptions' && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Organisation</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Gateway</TableHead>
-                  <TableHead>Renews / ends</TableHead>
-                  <TableHead className="sr-only">Inspect</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {subscriptions.data?.data.map((row) => (
-                  <TableRow
-                    key={row.organisationId}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    onClick={() => openSubscription(row)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') openSubscription(row);
-                    }}
-                  >
-                    <TableCell className="font-medium whitespace-nowrap">
-                      {row.organisationName}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {row.planName ?? '—'}
-                      {row.interval ? ` · ${row.interval}` : ''}
-                    </TableCell>
-                    <TableCell>
-                      <Status
-                        value={
-                          row.paymentHoldActive
-                            ? 'payment_hold'
-                            : row.cancelAtPeriodEnd
-                              ? 'pending_cancel'
-                              : row.status
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>{row.gateway ?? 'Manual'}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {date(
-                        row.pendingPlanChangeAt ??
-                          row.trialEndsAt ??
-                          row.currentPeriodEnd,
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <ArrowUpRight className="text-muted-foreground size-4" />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {tab === 'charges' && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invoice / order</TableHead>
-                  <TableHead>Organisation</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Gateway</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Total</TableHead>
-                  <TableHead>Date</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {charges.data?.data.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    onClick={() => openCharge(row)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') openCharge(row);
-                    }}
-                  >
-                    <TableCell className="font-medium whitespace-nowrap">
-                      {row.stripeInvoiceId ?? row.razorpayInvoiceId ?? row.id}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {row.organisationName}
-                    </TableCell>
-                    <TableCell>{row.planName ?? '—'}</TableCell>
-                    <TableCell>{row.gateway}</TableCell>
-                    <TableCell>
-                      <Status value={row.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {money(row.totalAmount, row.currency)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {date(row.createdAt)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {tab === 'activity' && view === 'table' && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Timestamp</TableHead>
-                  <TableHead>Organisation</TableHead>
-                  <TableHead>Event</TableHead>
-                  <TableHead>Transition</TableHead>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Gateway</TableHead>
-                  <TableHead>Actor / source</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {activity.data?.data.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    onClick={() => openActivity(row)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') openActivity(row);
-                    }}
-                  >
-                    <TableCell className="whitespace-nowrap">
-                      {date(row.createdAt)}
-                    </TableCell>
-                    <TableCell>{row.organisationName}</TableCell>
-                    <TableCell>{eventLabel(row.eventType)}</TableCell>
-                    <TableCell>
-                      {row.oldStatus ?? 'none'} → {row.newStatus ?? '—'}
-                    </TableCell>
-                    <TableCell>{money(row.amount, row.currency)}</TableCell>
-                    <TableCell>{row.gateway}</TableCell>
-                    <TableCell>
-                      {row.actorEmail ?? eventLabel(row.origin)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {tab === 'activity' && view === 'timeline' && (
-            <div>
-              {activityByDay(activity.data?.data ?? []).map(([day, rows]) => (
-                <section key={day}>
-                  <h2 className="bg-muted/40 text-muted-foreground px-5 py-2 text-xs font-semibold tracking-wide uppercase">
-                    {day}
-                  </h2>
-                  <div className="divide-y">
-                    {rows.map((row) => (
-                      <button
-                        key={row.id}
-                        type="button"
-                        className="hover:bg-muted/50 flex w-full items-center gap-4 px-5 py-4 text-left"
-                        onClick={() => openActivity(row)}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-full min-w-52 sm:w-64">
+                <InputGroup
+                  uiSize="sm"
+                  className="border-border/80 bg-card hover:border-foreground/25 focus-within:border-ring focus-within:ring-ring/15 dark:bg-card w-full min-w-0 transition-colors focus-within:ring-2"
+                >
+                  <InputGroupAddon>
+                    <Search />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    aria-label="Search billing records"
+                    value={search}
+                    onChange={(event) =>
+                      update({ search: event.target.value || null }, true)
+                    }
+                    placeholder={
+                      tab === 'subscriptions'
+                        ? 'Search organisation or ID…'
+                        : tab === 'charges'
+                          ? 'Search invoice, org, or coupon…'
+                          : 'Search org, invoice, or event…'
+                    }
+                    autoComplete="off"
+                  />
+                  {search && (
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        aria-label="Clear search"
+                        onClick={() => update({ search: null }, true)}
                       >
-                        <span className="text-muted-foreground w-24 shrink-0 text-xs">
-                          {format(new Date(row.createdAt), 'MMM d, HH:mm')}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="font-medium">
-                            {row.organisationName} · {eventLabel(row.eventType)}
-                          </span>
-                          <span className="text-muted-foreground block text-xs">
-                            {row.oldStatus ?? 'none'} → {row.newStatus ?? '—'} ·{' '}
-                            {row.actorEmail ?? eventLabel(row.origin)} ·{' '}
-                            {row.gateway}
-                          </span>
-                        </span>
-                        <span className="text-sm">
-                          {money(row.amount, row.currency)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
+                        <X className="size-3.5" aria-hidden />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  )}
+                </InputGroup>
+              </div>
+
+              {tab !== 'activity' && (
+                <FilterSelect
+                  label="Status"
+                  value={status}
+                  onChange={(value) =>
+                    update({ status: value === 'all' ? null : value }, true)
+                  }
+                  options={
+                    tab === 'subscriptions'
+                      ? SUBSCRIPTION_STATUSES
+                      : CHARGE_STATUSES
+                  }
+                />
+              )}
+
+              {tab === 'activity' && (
+                <FilterSelect
+                  label="Event type"
+                  value={eventType}
+                  onChange={(value) =>
+                    update({ eventType: value === 'all' ? null : value }, true)
+                  }
+                  options={ACTIVITY_EVENT_FILTER_OPTIONS.map((opt) => [
+                    opt.value,
+                    opt.label,
+                  ])}
+                />
+              )}
+
+              <FilterSelect
+                label="Gateway"
+                value={gateway}
+                onChange={(value) =>
+                  update({ gateway: value === 'all' ? null : value }, true)
+                }
+                options={[
+                  ['all', 'All gateways'],
+                  ['stripe', 'Stripe'],
+                  ['razorpay', 'Razorpay'],
+                ]}
+              />
+
+              {tab === 'subscriptions' && (
+                <>
+                  <FilterSelect
+                    label="Subscription origin"
+                    value={subscriptionOrigin}
+                    onChange={(value) =>
+                      update(
+                        {
+                          subscriptionOrigin: value === 'all' ? null : value,
+                        },
+                        true,
+                      )
+                    }
+                    options={[
+                      ['all', 'All origins'],
+                      ['marketplace', 'HubSpot Marketplace'],
+                      ['self_serve', 'Self serve'],
+                      ['manual_override', 'Manual override'],
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Plan"
+                    value={planId}
+                    onChange={(value) =>
+                      update({ planId: value === 'all' ? null : value }, true)
+                    }
+                    options={[
+                      ['all', 'All plans'],
+                      ...(plans.data ?? []).map(
+                        (plan) => [plan.id, plan.name] as const,
+                      ),
+                    ]}
+                  />
+                  <FilterSelect
+                    label="Billing interval"
+                    value={interval}
+                    onChange={(value) =>
+                      update({ interval: value === 'all' ? null : value }, true)
+                    }
+                    options={[
+                      ['all', 'All intervals'],
+                      ['month', 'Monthly'],
+                      ['year', 'Yearly'],
+                    ]}
+                  />
+                </>
+              )}
+
+              {tab === 'activity' && (
+                <FilterSelect
+                  label="Actor or origin"
+                  value={origin}
+                  onChange={(value) =>
+                    update({ origin: value === 'all' ? null : value }, true)
+                  }
+                  options={[
+                    ['all', 'All origins'],
+                    ['admin', 'Super Admin'],
+                    ['gateway', 'Gateway'],
+                    ['system', 'System'],
+                  ]}
+                />
+              )}
+
+              {tab !== 'subscriptions' && (
+                <DateRangePicker
+                  value={{ from: fromDate, to: toDate }}
+                  onChange={(range) =>
+                    update(
+                      {
+                        from: range.from || null,
+                        to: range.to || null,
+                      },
+                      true,
+                    )
+                  }
+                  placeholder="Date range"
+                  className="w-56"
+                />
+              )}
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={clearFilters}
+                  aria-label="Clear filters"
+                  title="Clear filters"
+                  className="text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                >
+                  <X className="size-4" aria-hidden />
+                </Button>
+              )}
             </div>
+          </ManagementCardHeader>
+
+          {active.isLoading ? (
+            <SkeletonList count={6} />
+          ) : active.isError ? (
+            <ErrorState
+              title="Billing records unavailable"
+              description="Try loading the list again."
+              onRetry={() => active.refetch()}
+            />
+          ) : total === 0 ? (
+            <Card className="py-4">
+              <EmptyState
+                icon={headerConfig.icon}
+                title="No billing records found"
+                description={
+                  environment === 'sandbox'
+                    ? 'No Test mode records match these filters.'
+                    : 'No Live mode records match these filters.'
+                }
+                action={
+                  hasActiveFilters
+                    ? {
+                        label: 'Clear filters',
+                        onClick: clearFilters,
+                        icon: X,
+                      }
+                    : null
+                }
+              />
+            </Card>
+          ) : (
+            <Card className="overflow-hidden py-0">
+              {tab === 'subscriptions' && (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <SortableTableHead
+                          active={subSortBy === 'name'}
+                          direction={subSortOrder}
+                          onClick={() => toggleSubSort('name')}
+                        >
+                          Organisation
+                        </SortableTableHead>
+                        <TableHead>Plan</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Gateway</TableHead>
+                        <TableHead>Renews / ends</TableHead>
+                        <SortableTableHead
+                          active={subSortBy === 'createdAt'}
+                          direction={subSortOrder}
+                          onClick={() => toggleSubSort('createdAt')}
+                        >
+                          Date created
+                        </SortableTableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {subscriptions.data?.data.map((row) => (
+                        <TableRow
+                          key={row.organisationId}
+                          className="hover:bg-muted/30 cursor-pointer transition-colors"
+                          tabIndex={0}
+                          onClick={() => openSubscription(row)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') openSubscription(row);
+                          }}
+                        >
+                          <TableCell className="py-2.5">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <Avatar className="size-8 shrink-0">
+                                <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+                                  {(row.organisationName || '?')
+                                    .charAt(0)
+                                    .toUpperCase()}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <p className="truncate font-medium">
+                                  {row.organisationName}
+                                </p>
+                                <p className="text-muted-foreground truncate text-xs">
+                                  {row.ownerEmail}
+                                </p>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-2.5 whitespace-nowrap">
+                            {row.planName ?? '—'}
+                            {row.interval ? ` · ${row.interval}` : ''}
+                          </TableCell>
+                          <TableCell className="py-2.5">
+                            <BillingStatusPill
+                              value={
+                                row.paymentHoldActive
+                                  ? 'payment_hold'
+                                  : row.cancelAtPeriodEnd
+                                    ? 'pending_cancel'
+                                    : row.status
+                              }
+                            />
+                          </TableCell>
+                          <TableCell className="py-2.5 capitalize">
+                            {row.gateway ?? 'Manual'}
+                          </TableCell>
+                          <TableCell className="py-2.5 whitespace-nowrap">
+                            {formatBillingDate(
+                              row.pendingPlanChangeAt ??
+                                row.trialEndsAt ??
+                                row.currentPeriodEnd,
+                            )}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground py-2.5 whitespace-nowrap">
+                            {formatBillingDate(row.createdAt ?? null)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {tab === 'charges' && (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Invoice / order</TableHead>
+                        <TableHead>Organisation</TableHead>
+                        <TableHead>Plan</TableHead>
+                        <TableHead>Gateway</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Total</TableHead>
+                        <SortableTableHead
+                          active
+                          direction={chargeSortOrder}
+                          onClick={toggleChargeSort}
+                        >
+                          Date
+                        </SortableTableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {charges.data?.data.map((row) => (
+                        <TableRow
+                          key={row.id}
+                          className="hover:bg-muted/30 cursor-pointer transition-colors"
+                          tabIndex={0}
+                          onClick={() => openCharge(row)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') openCharge(row);
+                          }}
+                        >
+                          <TableCell className="py-2.5 font-mono text-xs font-medium whitespace-nowrap">
+                            {row.stripeInvoiceId ??
+                              row.razorpayInvoiceId ??
+                              row.id}
+                          </TableCell>
+                          <TableCell className="py-2.5 font-medium whitespace-nowrap">
+                            {row.organisationName}
+                          </TableCell>
+                          <TableCell className="py-2.5 whitespace-nowrap">
+                            {row.planName ?? '—'}
+                          </TableCell>
+                          <TableCell className="py-2.5 capitalize">
+                            {row.gateway}
+                          </TableCell>
+                          <TableCell className="py-2.5">
+                            <BillingStatusPill value={row.status} />
+                          </TableCell>
+                          <TableCell className="py-2.5 font-medium whitespace-nowrap tabular-nums">
+                            {formatBillingMoney(row.totalAmount, row.currency)}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground py-2.5 whitespace-nowrap">
+                            {formatBillingDate(row.createdAt)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {tab === 'activity' && (
+                <SuperAdminActivityTimeline rows={activity.data?.data ?? []} />
+              )}
+            </Card>
           )}
-        </div>
+        </section>
+      </Tabs>
+
+      {totalPages > 1 && (
+        <PaginationBar
+          page={pageNumber}
+          totalPages={totalPages}
+          total={total}
+          pageSize={20}
+          onPageChange={(value) => update({ page: String(value) })}
+        />
       )}
-      <PaginationBar
-        page={pageNumber}
-        totalPages={Math.ceil(total / 20)}
-        total={total}
-        pageSize={20}
-        onPageChange={(value) => update({ page: String(value) })}
-      />
-      <Inspector
-        key={inspect}
+
+      <BillingInspectorDrawer
+        key={inspect ?? 'closed'}
         inspect={inspect}
         panel={panel}
         environment={environment}

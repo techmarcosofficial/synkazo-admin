@@ -47,6 +47,8 @@ export interface BillingListParams {
   currency?: string;
   from?: string;
   to?: string;
+  sortBy?: 'name' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
   eventType?: string;
   category?: 'payments' | 'refunds' | 'lifecycle' | 'admin' | 'holds';
   origin?: 'admin' | 'gateway' | 'system';
@@ -58,6 +60,7 @@ export interface GlobalSubscriptionRow {
   organisationId: string;
   organisationName: string;
   ownerEmail: string;
+  createdAt: string | null;
   planAccessSource: string;
   paymentHoldActive: boolean;
   subscriptionId: string | null;
@@ -88,6 +91,8 @@ export interface GlobalChargeRow {
   currency: string;
   totalAmount: number;
   createdAt: string;
+  hostedInvoiceUrl?: string | null;
+  receiptUrl?: string | null;
 }
 
 export interface GlobalBillingActivityRow {
@@ -104,6 +109,12 @@ export interface GlobalBillingActivityRow {
   amount: number | null;
   currency: string | null;
   actorEmail: string | null;
+  reason?: string | null;
+  planName?: string | null;
+  gatewaySubscriptionId?: string | null;
+  paymentReferenceId?: string | null;
+  environment?: BillingEnvironment | string | null;
+  summary?: string | null;
   origin: 'admin' | 'gateway' | 'system';
   invoiceId: string | null;
 }
