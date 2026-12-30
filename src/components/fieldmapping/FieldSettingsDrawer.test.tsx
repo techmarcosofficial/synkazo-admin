@@ -129,6 +129,51 @@ describe('FieldSettingsDrawer', () => {
     );
   });
 
+  it('displays the human-readable combined field name instead of internal __combine__ key and saves against internal key', () => {
+    const combineId = '__combine__:8bec7727-b6ff-4086-b254-1a872ee0a620';
+    const { onSave } = renderDrawer({
+      mapping: {
+        sourceField: combineId,
+        destField: 'description',
+        transformType: 'combine',
+        transformConfig: {
+          type: 'combine',
+          separator: 'space',
+          components: [
+            { type: 'field', value: 'id' },
+            { type: 'field', value: 'name' },
+          ],
+        },
+        destRules: {},
+        destOnEmpty: { description: 'none' },
+        destUpdatePolicy: { description: 'always' },
+      },
+      destKey: 'description',
+      sourceFieldDef: undefined,
+      sourceFields: [
+        { key: 'id', label: 'Id', type: 'number' },
+        { key: 'name', label: 'Name', type: 'string' },
+      ],
+      destFieldDef: {
+        key: 'description',
+        label: 'Description',
+        type: 'string',
+      },
+    });
+
+    expect(screen.getByText('Id + Name')).toBeInTheDocument();
+    expect(screen.getByText('Description')).toBeInTheDocument();
+    expect(screen.queryByText(combineId)).not.toBeInTheDocument();
+
+    save();
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceKey: combineId,
+        destKey: 'description',
+      }),
+    );
+  });
+
   it('saves the identifier and update policy', async () => {
     const { onSave, onOpenChange } = renderDrawer();
 

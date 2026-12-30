@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   ExternalLink,
-  Filter,
   Link2,
   ShieldCheck,
   Sparkles,
@@ -353,7 +352,7 @@ export default function OrganisationJobMappingPanel({ organisationId, project, j
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-foreground font-semibold">
-                        Active Job-Level Record Filters
+                        Active Skip Conditions
                       </span>
                       {sourceConditions.length > 0 && (
                         <Badge
@@ -400,8 +399,8 @@ export default function OrganisationJobMappingPanel({ organisationId, project, j
                   onClick={() => setFiltersOpen(true)}
                   className="h-8 shrink-0 gap-1.5 self-end text-xs font-medium sm:self-center"
                 >
-                  <Filter className="size-3" />
-                  <span>Configure Filters</span>
+                  <ShieldCheck className="size-3.5" />
+                  <span>Configure Skip Conditions</span>
                 </Button>
               </div>
             )}
@@ -420,7 +419,7 @@ export default function OrganisationJobMappingPanel({ organisationId, project, j
                     className="cursor-pointer gap-2 text-xs"
                   >
                     <ShieldCheck className="text-primary size-3.5" />
-                    <span>Job Filters</span>
+                    <span>Skip Conditions</span>
                     {totalFiltersCount > 0 && (
                       <Badge
                         variant="secondary"
@@ -472,6 +471,8 @@ export default function OrganisationJobMappingPanel({ organisationId, project, j
               mappings={rows}
               onMappingsChange={changeRows}
               excludeConditions={sourceConditions}
+              destinationSkipConditions={destinationConditions}
+              onOpenJobFilters={() => setFiltersOpen(true)}
               onExcludeConditionsChange={(conditions) =>
                 changeSourceConditions(conditions, conditionLogic)
               }

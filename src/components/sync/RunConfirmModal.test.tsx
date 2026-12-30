@@ -71,4 +71,25 @@ describe('RunConfirmModal - Environment Awareness & Safety Reassurance', () => {
 
     expect(defaultProps.onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it('omits baseline warning and Sync All suffix in first-run scheduled sync confirmation', () => {
+    render(
+      <RunConfirmModal
+        {...defaultProps}
+        mode="run"
+        job={{ ...defaultJob, lastSyncedAt: null }}
+        environment="production"
+      />,
+    );
+
+    expect(screen.queryByText(/No baseline yet/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The schedule's clock starts right now — it will not backfill older records.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/For historical data, use Sync All first/i),
+    ).not.toBeInTheDocument();
+  });
 });

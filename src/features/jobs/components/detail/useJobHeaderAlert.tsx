@@ -1,4 +1,4 @@
-import { AlertTriangle, Bookmark, Check, SkipForward } from 'lucide-react';
+import { AlertTriangle, Bookmark, Check } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -175,23 +175,6 @@ export function useJobHeaderAlert(): ResolvedJobHeaderAlert | undefined {
       icon: Bookmark,
       title: `Sync All paused at page ${job.syncAllPage}`,
       description: `The next Sync All continues from page ${job.syncAllPage} instead of restarting at page 1.`,
-    });
-  }
-
-  if (
-    isActive &&
-    !job.lastSyncedAt &&
-    runLogs.length === 0 &&
-    job.checkpointPage == null &&
-    !isSyncing
-  ) {
-    candidates.push({
-      key: 'first-run',
-      variant: 'info',
-      icon: SkipForward,
-      title: 'First run — no historical data loaded yet',
-      description:
-        'Run Now only syncs records changed from this moment on, so it returns 0 the first time. Use Full Resync to load existing historical records.',
     });
   }
 

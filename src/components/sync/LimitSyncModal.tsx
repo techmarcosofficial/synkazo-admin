@@ -1,8 +1,6 @@
-import { format } from 'date-fns';
 import {
   AlertTriangle,
   ArrowRight,
-  Calendar as CalendarIcon,
   ChevronDown,
   ChevronRight,
   Info,
@@ -15,11 +13,14 @@ import { toast } from 'sonner';
 import { jobsApi, type SyncRunDirection } from '@/api/jobs';
 import { syncLogsApi } from '@/api/syncLogs';
 import UpgradeRequiredDialog from '@/components/shared/UpgradeRequiredDialog';
+import DateTimeFieldControl, {
+  combineDateAndTime24,
+  isValidTime24Input,
+} from '@/components/sync/DateTimeFieldControl';
 import SyncRunProgress from '@/components/sync/SyncRunProgress';
 import InfoTip from '@/components/shared/InfoTip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -36,11 +37,6 @@ import {
 } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { sseClient } from '@/lib/sseClient';
 import { mergeSyncProgress } from '@/lib/mergeSyncProgress';
@@ -58,13 +54,6 @@ const STUCK_THRESHOLD = 30;
 
 function defaultBatchSizeForLimit(recordLimit: number): number {
   return recordLimit < 100 ? 10 : 100;
-}
-
-function combineDateTime(date: Date, time: string): Date {
-  const [hours, minutes] = time.split(':').map(Number);
-  const combined = new Date(date);
-  combined.setHours(hours, minutes, 0, 0);
-  return combined;
 }
 
 interface LimitSyncModalProps {
@@ -343,6 +332,22 @@ export default function LimitSyncModal({
     progress?.page ?? 0,
   );
 
+  const liveStartInvalid =
+    dateFilterEnabled && !!startDate && !isValidTime24Input(startTime);
+  const liveEndInvalid =
+    dateFilterEnabled && !!endDate && !isValidTime24Input(endTime);
+  const liveStart = combineDateAndTime24(startDate, startTime);
+  const liveEnd = combineDateAndTime24(endDate, endTime);
+  const liveRangeError =
+    dateFilterEnabled &&
+    !liveStartInvalid &&
+    !liveEndInvalid &&
+    liveStart &&
+    liveEnd &&
+    liveStart >= liveEnd
+      ? 'End Date & time must be after Start Date & time'
+      : null;
+
   const validate = () => {
     const e: Record<string, string> = {};
     if (!limit || limit < 1) e.limit = 'Must be at least 1';
@@ -357,17 +362,29 @@ export default function LimitSyncModal({
           'Enter a valid non-negative integer Customer ID';
       }
     } else if (dateFilterEnabled) {
-      if (contactDateRequired && !startDate)
+      const startTimeSyntaxInvalid =
+        !!startDate && !isValidTime24Input(startTime);
+      const endTimeSyntaxInvalid = !!endDate && !isValidTime24Input(endTime);
+
+      if (startTimeSyntaxInvalid) {
+        e.startDate = 'Enter a valid time.';
+      } else if (contactDateRequired && !startDate) {
         e.startDate =
           'Start Date is required for ServiceTitan Customer Contacts';
-      if (!startDate && !endDate && !contactDateRequired)
+      } else if (!startDate && !endDate && !contactDateRequired) {
         e.startDate = 'Select a Start Date or End Date';
-      const start = startDate
-        ? combineDateTime(startDate, startTime)
-        : undefined;
-      const end = endDate ? combineDateTime(endDate, endTime) : undefined;
-      if (start && end && start > end)
-        e.endDate = 'End Date must be after Start Date';
+      }
+
+      if (endTimeSyntaxInvalid) {
+        e.endDate = 'Enter a valid time.';
+      } else if (
+        !e.startDate &&
+        liveStart &&
+        liveEnd &&
+        liveStart >= liveEnd
+      ) {
+        e.endDate = 'End Date & time must be after Start Date & time';
+      }
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -489,13 +506,13 @@ export default function LimitSyncModal({
         ...(startingCustomerId !== undefined && { startingCustomerId }),
         ...(!isDataformaCustomers &&
           dateFilterEnabled &&
-          startDate && {
-            startDate: combineDateTime(startDate, startTime).toISOString(),
+          liveStart && {
+            startDate: liveStart.toISOString(),
           }),
         ...(!isDataformaCustomers &&
           dateFilterEnabled &&
-          endDate && {
-            endDate: combineDateTime(endDate, endTime).toISOString(),
+          liveEnd && {
+            endDate: liveEnd.toISOString(),
           }),
       })) as { alreadyRunning?: boolean } | undefined;
       if (resp?.alreadyRunning) {
@@ -576,7 +593,7 @@ export default function LimitSyncModal({
       {step === 'config' ? (
         <Button
           onClick={handleStart}
-          disabled={pipelineBlocked || disabled}
+          disabled={pipelineBlocked || disabled || liveStartInvalid || liveEndInvalid || Boolean(liveRangeError)}
           data-guide="run-test-sync"
         >
           <Play /> {runButtonLabel}
@@ -621,6 +638,11 @@ export default function LimitSyncModal({
     startTime,
     endDate,
     endTime,
+    liveStartInvalid,
+    liveEndInvalid,
+    liveRangeError,
+    errors.startDate,
+    errors.endDate,
     startingCustomerIdInput,
     pipelineBlocked,
     disabled,
@@ -901,97 +923,49 @@ export default function LimitSyncModal({
                     </div>
                   </div>
                   {dateFilterEnabled && (
-                    <FieldGroup className="grid gap-2 sm:grid-cols-2">
-                      <Field
-                        data-invalid={!!errors.startDate}
-                        className="space-y-1"
-                      >
-                        <FieldLabel className="text-xs">Start Date</FieldLabel>
-                        <div className="flex gap-2">
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
-                              >
-                                <CalendarIcon className="size-3.5 shrink-0" />
-                                {startDate
-                                  ? format(startDate, 'MMM d, yyyy')
-                                  : 'Start date'}
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0">
-                              <Calendar
-                                mode="single"
-                                selected={startDate}
-                                onSelect={setStartDate}
-                                disabled={(date) =>
-                                  date > new Date() ||
-                                  (!!endDate && date > endDate)
-                                }
-                              />
-                            </PopoverContent>
-                          </Popover>
-                          <Input
-                            type="time"
-                            aria-label="Start time"
-                            className="h-8 w-24 shrink-0 text-xs"
-                            value={startTime}
-                            onChange={(event) => setStartTime(event.target.value)}
-                            disabled={!startDate}
-                          />
-                        </div>
-                        {errors.startDate && (
-                          <p className="text-destructive text-xs">
-                            {errors.startDate}
-                          </p>
-                        )}
-                      </Field>
-                      <Field
-                        data-invalid={!!errors.endDate}
-                        className="space-y-1"
-                      >
-                        <FieldLabel className="text-xs">End Date</FieldLabel>
-                        <div className="flex gap-2">
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                className="h-8 min-w-0 flex-1 justify-start text-xs font-normal"
-                              >
-                                <CalendarIcon className="size-3.5 shrink-0" />
-                                {endDate
-                                  ? format(endDate, 'MMM d, yyyy')
-                                  : 'End date'}
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0">
-                              <Calendar
-                                mode="single"
-                                selected={endDate}
-                                onSelect={setEndDate}
-                                disabled={(date) =>
-                                  date > new Date() ||
-                                  (!!startDate && date < startDate)
-                                }
-                              />
-                            </PopoverContent>
-                          </Popover>
-                          <Input
-                            type="time"
-                            aria-label="End time"
-                            className="h-8 w-24 shrink-0 text-xs"
-                            value={endTime}
-                            onChange={(event) => setEndTime(event.target.value)}
-                            disabled={!endDate}
-                          />
-                        </div>
-                        {errors.endDate && (
-                          <p className="text-destructive text-xs">
-                            {errors.endDate}
-                          </p>
-                        )}
-                      </Field>
+                    <FieldGroup className="grid gap-3 md:grid-cols-2">
+                      <DateTimeFieldControl
+                        idPrefix="limit-start"
+                        label="Start Date"
+                        buttonPlaceholder="Start date"
+                        timePickerLabel="Start time"
+                        date={startDate}
+                        time={startTime}
+                        onDateChange={(d) => {
+                          setStartDate(d);
+                          setErrors((prev) => ({ ...prev, startDate: '', endDate: '' }));
+                        }}
+                        onTimeChange={(t) => {
+                          setStartTime(t);
+                          setErrors((prev) => ({ ...prev, startDate: '', endDate: '' }));
+                        }}
+                        disabledDate={(date) =>
+                          date > new Date() || (!!endDate && date > endDate)
+                        }
+                        error={errors.startDate || null}
+                      />
+
+                      <DateTimeFieldControl
+                        idPrefix="limit-end"
+                        label="End Date"
+                        buttonPlaceholder="End date"
+                        timePickerLabel="End time"
+                        date={endDate}
+                        time={endTime}
+                        onDateChange={(d) => {
+                          setEndDate(d);
+                          setErrors((prev) => ({ ...prev, startDate: '', endDate: '' }));
+                        }}
+                        onTimeChange={(t) => {
+                          setEndTime(t);
+                          setErrors((prev) => ({ ...prev, startDate: '', endDate: '' }));
+                        }}
+                        disabledDate={(date) =>
+                          date > new Date() ||
+                          (!!startDate && date < startDate)
+                        }
+                        error={errors.endDate || liveRangeError}
+                      />
                     </FieldGroup>
                   )}
                 </div>

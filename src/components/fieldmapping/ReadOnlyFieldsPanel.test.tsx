@@ -22,7 +22,7 @@ describe('ReadOnlyFieldsPanel', () => {
       />,
     );
 
-    expect(screen.getByText('Unmapped HubSpot Fields')).toBeInTheDocument();
+    expect(screen.getByText('Unmappable HubSpot Fields')).toBeInTheDocument();
     expect(screen.getByText('3 fields')).toBeInTheDocument();
     expect(screen.getByText('Object ID')).toBeInTheDocument();
     expect(screen.getByText('hs_object_id')).toBeInTheDocument();

@@ -90,6 +90,8 @@ export interface PlanStatus {
   trialPendingStart?: boolean;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  cancelScheduledBy?: 'super_admin' | 'customer' | null;
+  cancelScheduledAt?: string | null;
   limits: PlanLimits;
   overLimit?: OverLimitSummary;
 }
@@ -165,6 +167,8 @@ export interface SubscriptionDetail {
   trialEndAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  cancelScheduledBy?: 'super_admin' | 'customer' | null;
+  cancelScheduledAt?: string | null;
   defaultPaymentMethod: string | null;
   /** Gateway this subscription lives on; Razorpay subscriptions have no saved Stripe card. */
   gateway?: 'stripe' | 'razorpay';

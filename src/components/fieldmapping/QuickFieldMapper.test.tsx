@@ -71,7 +71,10 @@ describe('QuickFieldMapper', () => {
       />,
     );
 
-    expect(screen.getByText('Quick Map Field')).toBeInTheDocument();
+    expect(screen.getByText('Map Fields')).toBeInTheDocument();
+    expect(
+      screen.getByText('— Select source and destination fields.'),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Add mapping row' }),
     ).toBeInTheDocument();

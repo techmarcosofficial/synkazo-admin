@@ -110,12 +110,12 @@ export default function OrganisationCreateJobDialog({
           config.idMappingDestField ||
           (project.destPlatformId === 'hubspot' ? 'hs_object_id' : 'id'),
       });
-      toast.success('Sync job created successfully!');
+      toast.success('Sync flow created successfully!');
       onCreated(job.id);
     } catch (error) {
       const response = error as { response?: { data?: { message?: string | string[] } } };
       const message = response.response?.data?.message;
-      setFormError(Array.isArray(message) ? message.join(', ') : message ?? 'Failed to create sync job. Please try again.');
+      setFormError(Array.isArray(message) ? message.join(', ') : message ?? 'Failed to create sync flow. Please try again.');
     }
   };
 
@@ -126,7 +126,7 @@ export default function OrganisationCreateJobDialog({
       onSubmit={() => void save()}
       isSaving={create.isPending}
       isDirty={Boolean(config.sourceObject || config.destObject || config.name)}
-      submitLabel="Create Sync Job"
+      submitLabel="Create Sync Flow"
     >
       {!connectionReady && <p role="alert" className="text-destructive mb-3 text-sm">Connected source and destination accounts are required.</p>}
       {(sourceObjects.isError || destObjects.isError) && <p role="alert" className="text-destructive mb-3 text-sm">Could not discover project objects. Reopen this dialog to retry.</p>}

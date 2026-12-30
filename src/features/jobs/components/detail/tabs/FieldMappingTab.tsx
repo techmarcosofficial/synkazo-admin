@@ -1,7 +1,6 @@
 import {
   AlertTriangle,
   ExternalLink,
-  Filter,
   Link2,
   ShieldCheck,
   Sparkles,
@@ -12,7 +11,6 @@ import { toast } from 'sonner';
 
 import { useJobDetailContext } from '../context';
 
-import { associationsApi } from '@/api/associations';
 import { connectionsApi } from '@/api/connections';
 import { jobsApi } from '@/api/jobs';
 import type { CrossObjectProperty } from '@/api/jobs';
@@ -46,7 +44,6 @@ import {
   toCanvasField,
   type CanvasField,
 } from '@/features/jobs/utils';
-import { recordMatchesExcludeConditions } from '@/lib/excludeConditions';
 import { useGuideSpot, useIsGuidedJob, type GuideSpot } from '@/features/guide';
 import { classifyTypePair } from '@/lib/fieldMatching';
 import type { Rule } from '@/lib/ruleEngine';
@@ -412,7 +409,6 @@ export default function FieldMappingTab() {
   >(job.destinationSkipConditions ?? []);
   const [conditionsDirty, setConditionsDirty] = useState(false);
   const [conditionsError, setConditionsError] = useState<string | null>(null);
-  const [previewingConditions, setPreviewingConditions] = useState(false);
   const savedConditionsRef = useRef<{
     conditions: ExcludeCondition[];
     logic: 'AND' | 'OR';
@@ -775,53 +771,6 @@ export default function FieldMappingTab() {
     });
   };
 
-  const handlePreviewConditions = async () => {
-    const error = validateExcludeConditions(excludeConditions);
-    if (error) {
-      setConditionsError(error);
-      toast.error(error);
-      return;
-    }
-    if (excludeConditions.length === 0) {
-      toast.info('Add a condition before previewing matches.');
-      return;
-    }
-
-    setPreviewingConditions(true);
-    try {
-      const sample = await associationsApi.getSampleRecord(
-        projectId,
-        job.sourceObject,
-      );
-      if (!sample) {
-        toast.info(
-          'No previously synced source record is available to preview.',
-        );
-        return;
-      }
-      const matches = recordMatchesExcludeConditions(
-        sample,
-        excludeConditions,
-        excludeConditionLogic,
-      );
-      if (matches) {
-        toast.success('Sample preview: this record would be skipped.');
-      } else {
-        toast.info(
-          'Sample preview: this record would continue to field mapping.',
-        );
-      }
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } } };
-      toast.error(
-        e.response?.data?.message ??
-          'Could not load a source record for preview.',
-      );
-    } finally {
-      setPreviewingConditions(false);
-    }
-  };
-
   const persistExcludeConditions = async (): Promise<boolean> => {
     const error =
       validateExcludeConditions(excludeConditions) ??
@@ -1006,7 +955,7 @@ export default function FieldMappingTab() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-foreground font-semibold">
-                      Active Job-Level Record Filters
+                      Active Skip Conditions
                     </span>
                     {excludeConditions.length > 0 && (
                       <Badge
@@ -1053,8 +1002,8 @@ export default function FieldMappingTab() {
                 onClick={() => setShowJobFiltersDialog(true)}
                 className="h-8 shrink-0 gap-1.5 self-end text-xs font-medium sm:self-center"
               >
-                <Filter className="size-3" />
-                <span>Configure Filters</span>
+                <ShieldCheck className="size-3.5" />
+                <span>Configure Skip Conditions</span>
               </Button>
             </div>
           )}
@@ -1067,7 +1016,7 @@ export default function FieldMappingTab() {
                   className="cursor-pointer gap-2 text-xs"
                 >
                   <ShieldCheck className="text-primary size-3.5" />
-                  <span>Job Filters</span>
+                  <span>Skip Conditions</span>
                   {totalFiltersCount > 0 && (
                     <Badge
                       variant="secondary"
@@ -1124,6 +1073,8 @@ export default function FieldMappingTab() {
               ) => void
             }
             excludeConditions={excludeConditions}
+            destinationSkipConditions={destinationSkipConditions}
+            onOpenJobFilters={() => setShowJobFiltersDialog(true)}
             onExcludeConditionsChange={(conditions) =>
               handleExcludeConditionsChange(conditions, excludeConditionLogic)
             }
@@ -1221,8 +1172,6 @@ export default function FieldMappingTab() {
         destinationConditions={destinationSkipConditions}
         onSourceChange={handleExcludeConditionsChange}
         onDestinationChange={handleDestinationConditionsChange}
-        onPreviewSource={handlePreviewConditions}
-        previewingSource={previewingConditions}
         error={displayedConditionsError}
         mappedSourceKeys={mappedSourceKeys}
         mappedDestinationKeys={mappedDestKeys}

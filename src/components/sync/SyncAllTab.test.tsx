@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { format } from 'date-fns';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SyncAllTab from '@/components/sync/SyncAllTab';
@@ -174,5 +182,78 @@ describe('SyncAllTab', () => {
       />,
     );
     expect(screen.getByLabelText(/Starting Customer ID/i)).toHaveValue(5370);
+  });
+
+  it('validates inverted time ranges and submits expected bounds without text date inputs', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(
+      <SyncAllTab
+        projectId="proj-1"
+        jobId="job-1"
+        job={baseJob}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    expect(
+      screen.queryByLabelText('Start Date (YYYY-MM-DD)'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Start time (HH:mm)'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Format: YYYY-MM-DD/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Leave empty to include all earlier records'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Leave unset to sync through the current moment'),
+    ).toBeInTheDocument();
+
+    const startTimeInput = screen.getByLabelText('Start time');
+    const endTimeInput = screen.getByLabelText('End time');
+    const runBtn = screen.getByRole('button', { name: /run sync now/i });
+
+    // Pick Start Date = End Date (2025-01-10) via calendar dropdowns
+    await user.click(screen.getByRole('button', { name: /^start date$/i }));
+    await user.selectOptions(screen.getByLabelText(/choose the year/i), '2025');
+    await user.selectOptions(screen.getByLabelText(/choose the month/i), '0');
+    const startDayBtn = Array.from(
+      within(screen.getByRole('grid')).getAllByRole('button'),
+    ).find((b) => b.hasAttribute('data-day') && b.textContent === '10');
+    expect(startDayBtn).toBeDefined();
+    await user.click(startDayBtn!);
+    await user.keyboard('{Escape}');
+
+    await user.click(
+      screen.getByRole('button', {
+        name: new RegExp(format(new Date(), 'MMM d, yyyy'), 'i'),
+      }),
+    );
+    await user.selectOptions(screen.getByLabelText(/choose the year/i), '2025');
+    await user.selectOptions(screen.getByLabelText(/choose the month/i), '0');
+    const endDayBtn = Array.from(
+      within(screen.getByRole('grid')).getAllByRole('button'),
+    ).find((b) => b.hasAttribute('data-day') && b.textContent === '10');
+    expect(endDayBtn).toBeDefined();
+    await user.click(endDayBtn!);
+
+    // End <= Start blocks submission
+    fireEvent.change(startTimeInput, { target: { value: '12:00' } });
+    fireEvent.change(endTimeInput, { target: { value: '12:00' } });
+    expect(
+      screen.getByText('End Date & time must be after Start Date & time'),
+    ).toBeInTheDocument();
+    expect(runBtn).toBeDisabled();
+
+    // Valid range submits exact ISO timestamps
+    fireEvent.change(endTimeInput, { target: { value: '18:30' } });
+    expect(runBtn).toBeEnabled();
+    fireEvent.click(runBtn);
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      startDate: new Date(2025, 0, 10, 12, 0, 0, 0).toISOString(),
+      endDate: new Date(2025, 0, 10, 18, 30, 0, 0).toISOString(),
+    });
   });
 });

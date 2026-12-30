@@ -51,7 +51,7 @@ export default function ReadOnlyFieldsPanel({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-foreground text-xs">
-                Unmapped {platformLabel} Fields
+                Unmappable {platformLabel} Fields
               </span>
               <Badge
                 variant="secondary"

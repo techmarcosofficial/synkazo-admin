@@ -36,7 +36,7 @@ export default function CreateJobDialogFrame({
     <FormDialog
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title="Create New Sync Job"
+      title="Create New Sync Flow"
       description="Choose what to sync and how records should move."
       size="md"
       isDirty={isDirty}

@@ -24,6 +24,7 @@ interface BillingActionsProps {
   subscriptionStatus: SubscriptionStatus;
   cancelAtPeriodEnd: boolean;
   planAccessSource?: string | null;
+  gateway?: 'stripe' | 'razorpay' | string | null;
   onAssignPlan?: () => void;
   onToggleHold: () => void;
   onCancelAtPeriodEnd: () => void;
@@ -38,6 +39,7 @@ export default function BillingActions({
   subscriptionStatus,
   cancelAtPeriodEnd,
   planAccessSource,
+  gateway,
   onAssignPlan,
   onToggleHold,
   onCancelAtPeriodEnd,
@@ -46,13 +48,16 @@ export default function BillingActions({
   className,
 }: BillingActionsProps) {
   const hasSubscription = subscriptionStatus !== 'none';
+  const isRazorpay =
+    gateway === 'razorpay' || planAccessSource === 'razorpay_subscription';
   const canScheduleCancel =
     hasSubscription &&
     !cancelAtPeriodEnd &&
     subscriptionStatus !== 'pending_cancel' &&
     subscriptionStatus !== 'canceled';
   const canResume =
-    cancelAtPeriodEnd || subscriptionStatus === 'pending_cancel';
+    (cancelAtPeriodEnd || subscriptionStatus === 'pending_cancel') &&
+    !isRazorpay;
   const canCancelImmediate =
     hasSubscription && subscriptionStatus !== 'canceled';
 

@@ -51,7 +51,7 @@ export default function CreateJobDialog({
           ? formRef.current?.save()
           : formRef.current?.next())
       }
-      submitLabel={state.isLastStep ? 'Create Sync Job' : 'Next'}
+      submitLabel={state.isLastStep ? 'Create Sync Flow' : 'Next'}
       currentStep={
         state.stepLabels.length > 1 ? state.stepIndex + 1 : undefined
       }

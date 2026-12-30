@@ -178,7 +178,7 @@ export default function JobDetailsStep({
               id: 'create-job-submit',
               step: 'job',
               target: '[data-guide="create-job-submit"]',
-              title: 'Create your sync job',
+              title: 'Create your sync flow',
               body: 'The name filled in for you. Next you will map fields and run a small test.',
             }),
   );
@@ -219,7 +219,7 @@ export default function JobDetailsStep({
         ? {
             ...o,
             twoWayBlockedReason:
-              cap.reason ?? "Can't be used in a two-way job",
+              cap.reason ?? "Can't be used in a two-way flow",
           }
         : o;
     });
@@ -354,7 +354,14 @@ export default function JobDetailsStep({
           />
         )}
 
-        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[1fr_auto_1fr]">
+        <div
+          className={cn(
+            'grid grid-cols-1 items-start gap-3',
+            allowPlatformSwap && config.syncDirection !== 'one_way'
+              ? 'md:grid-cols-[1fr_auto_1fr]'
+              : 'md:grid-cols-2',
+          )}
+        >
           <div data-guide="job-source">
             <ObjectSelector
               label="Source"
@@ -374,27 +381,29 @@ export default function JobDetailsStep({
             />
           </div>
 
-          <div className="flex items-center justify-center md:pt-9">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              disabled={!allowPlatformSwap}
-              onClick={() =>
-                setConfig((c) => ({
-                  ...c,
-                  sourcePlatform: c.destPlatform,
-                  destPlatform: c.sourcePlatform,
-                  sourceObject: '',
-                  destObject: '',
-                  name: '',
-                }))
-              }
-              title={allowPlatformSwap ? 'Swap source and destination' : 'The project platform direction is fixed'}
-            >
-              <ArrowLeftRight />
-            </Button>
-          </div>
+          {allowPlatformSwap && config.syncDirection !== 'one_way' && (
+            <div className="flex items-center justify-center md:pt-9">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() =>
+                  setConfig((c) => ({
+                    ...c,
+                    sourcePlatform: c.destPlatform,
+                    destPlatform: c.sourcePlatform,
+                    sourceObject: '',
+                    destObject: '',
+                    name: '',
+                  }))
+                }
+                title="Swap source and destination"
+                aria-label="Swap source and destination"
+              >
+                <ArrowLeftRight />
+              </Button>
+            </div>
+          )}
 
           <div data-guide="job-destination">
             <ObjectSelector
@@ -444,19 +453,19 @@ export default function JobDetailsStep({
           )}
       </div>
 
-      {/* Job Details */}
+      {/* Flow Details */}
       <div className={cn(!compact && 'space-y-3 border-t pt-6')}>
         {!compact && (
           <HeadingPair
             visualLevel="card"
             level="h3"
-            title="Job details"
-            subtitle="Give this sync a clear name so it is easy to identify later."
+            title="Flow details"
+            subtitle="Give this sync flow a clear name so it is easy to identify later."
           />
         )}
         <Field data-invalid={!!errors.name}>
           <FieldLabel htmlFor="job-name" required>
-            Job Name
+            Flow Name
           </FieldLabel>
           <Input
             id="job-name"

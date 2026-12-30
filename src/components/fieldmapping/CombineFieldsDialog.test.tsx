@@ -87,7 +87,7 @@ describe('CombineFieldsDialog', () => {
     expect(screen.getAllByText('#3').length).toBeGreaterThan(0);
   });
 
-  it('renders live combined preview panel with test sandbox', () => {
+  it('renders combined preview panel with test sandbox and without Live/Field Transform clutter badges', () => {
     render(
       <CombineFieldsDialog
         open={true}
@@ -98,9 +98,14 @@ describe('CombineFieldsDialog', () => {
       />,
     );
 
-    expect(screen.getByText('Live Combined Preview')).toBeInTheDocument();
+    expect(screen.getByText('Combined Preview')).toBeInTheDocument();
     expect(screen.getByText(/Combination Chain/i)).toBeInTheDocument();
     expect(screen.getByText(/Fill sample data/i)).toBeInTheDocument();
+    expect(screen.queryByText('Field Transform')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live Combined Preview')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live preview')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live Synced')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live Output')).not.toBeInTheDocument();
   });
 
   it('calls onApply with destination and combine config when valid and submitted', () => {
@@ -216,6 +221,105 @@ describe('CombineFieldsDialog', () => {
         ],
       }),
     );
+  });
+
+  it('starts without pre-selected source fields when creating a new combined mapping', () => {
+    render(
+      <CombineFieldsDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        sourceFields={mockSourceFields}
+        destinationFields={mockDestFields}
+        onApply={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('combobox', { name: 'Source field 1' }),
+    ).toHaveTextContent('Choose source field…');
+    expect(
+      screen.getByRole('combobox', { name: 'Source field 2' }),
+    ).toHaveTextContent('Choose source field…');
+    expect(
+      screen.getByText('At least 2 source fields must be selected'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Add combined mapping/i }),
+    ).toBeDisabled();
+  });
+
+  it('keeps delete buttons clickable and validates that at least two fields remain selected', () => {
+    render(
+      <CombineFieldsDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        sourceFields={mockSourceFields}
+        destinationFields={mockDestFields}
+        initial={{
+          destinationField: 'full_name',
+          config: {
+            type: 'combine',
+            separator: 'space',
+            components: [
+              { type: 'field', value: 'first_name' },
+              { type: 'field', value: 'last_name' },
+            ],
+          },
+        }}
+        onApply={vi.fn()}
+      />,
+    );
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove field 1' });
+    expect(removeBtn).toBeEnabled();
+    fireEvent.click(removeBtn);
+
+    expect(
+      screen.queryByTestId('combine-field-item-1'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('At least 2 source fields must be selected'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Save combined mapping/i }),
+    ).toBeDisabled();
+  });
+
+  it('renders New Line separator preview with preserved line breaks', () => {
+    render(
+      <CombineFieldsDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        sourceFields={mockSourceFields}
+        destinationFields={mockDestFields}
+        initial={{
+          destinationField: 'full_name',
+          config: {
+            type: 'combine',
+            separator: 'newline',
+            components: [
+              { type: 'field', value: 'first_name' },
+              { type: 'field', value: 'last_name' },
+            ],
+          },
+        }}
+        onApply={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Preview value for First Name' }),
+      { target: { value: 'Jane' } },
+    );
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Preview value for Last Name' }),
+      { target: { value: 'Doe' } },
+    );
+
+    const preview = screen.getByText(
+      (_, el) => el?.tagName === 'SPAN' && el.textContent === 'Jane\nDoe',
+    );
+    expect(preview).toHaveClass('whitespace-pre-wrap');
   });
 });
 

@@ -26,6 +26,7 @@ interface SubscriptionActionsProps {
   organisation: SuperAdminOrganisationDetail;
   subscriptionStatus: SubscriptionStatus;
   cancelAtPeriodEnd: boolean;
+  gateway?: 'stripe' | 'razorpay' | string | null;
 }
 
 // SA-703/704 — each button opens its own dialog and hits its own
@@ -35,6 +36,7 @@ export default function SubscriptionActions({
   organisation,
   subscriptionStatus,
   cancelAtPeriodEnd,
+  gateway,
 }: SubscriptionActionsProps) {
   const [openAction, setOpenAction] = useState<ActionKey | null>(null);
   const close = () => setOpenAction(null);
@@ -48,10 +50,14 @@ export default function SubscriptionActions({
   // Same guards as the backend permits:
   // - Cancel-at-period-end requires an active subscription that isn't
   //   already scheduled to cancel.
-  // - Resume only reverses a pending_cancel (the delegate service throws
-  //   otherwise; the button just avoids inviting the 400).
+  // - Resume only reverses a pending_cancel on Stripe (Razorpay cancellations
+  //   cannot be reversed once scheduled).
   // - Cancel-immediate is available whenever a subscription exists at
   //   all — the delegate throws if there is nothing to cancel.
+  const resolvedGateway = gateway ?? organisation.plan.gateway ?? null;
+  const isRazorpay =
+    resolvedGateway === 'razorpay' ||
+    organisation.plan.planAccessSource === 'razorpay_subscription';
   const hasSubscription = subscriptionStatus !== 'none';
   const canScheduleCancel =
     hasSubscription &&
@@ -59,9 +65,22 @@ export default function SubscriptionActions({
     subscriptionStatus !== 'pending_cancel' &&
     subscriptionStatus !== 'canceled';
   const canResume =
-    cancelAtPeriodEnd || subscriptionStatus === 'pending_cancel';
+    (cancelAtPeriodEnd || subscriptionStatus === 'pending_cancel') &&
+    !isRazorpay;
   const canCancelImmediate =
     hasSubscription && subscriptionStatus !== 'canceled';
+
+  const cancelScheduledWarnings: string[] = [];
+  if (isRazorpay) {
+    cancelScheduledWarnings.push(
+      'Razorpay cancellations cannot be undone or reversed once scheduled. The organisation can subscribe again after the current period ends.',
+    );
+  }
+  if (organisation.plan.subscriptionStatus === 'trialing') {
+    cancelScheduledWarnings.push(
+      'This organisation is still trialing. Cancelling at period end ends the trial at its normal expiry.',
+    );
+  }
 
   return (
     <>
@@ -106,8 +125,8 @@ export default function SubscriptionActions({
         title="Cancel subscription at period end"
         description="The subscription stays active until the end of the current billing period, then cancels. Access continues through that date; no refunds are issued for the current period."
         bodyWarning={
-          organisation.plan.subscriptionStatus === 'trialing'
-            ? 'This organisation is still trialing. Cancelling at period end ends the trial at its normal expiry.'
+          cancelScheduledWarnings.length > 0
+            ? cancelScheduledWarnings.join(' ')
             : undefined
         }
         actionLabel="Schedule cancellation"

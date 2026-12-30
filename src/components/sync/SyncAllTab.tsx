@@ -2,7 +2,6 @@ import { format } from 'date-fns';
 import {
   AlertTriangle,
   ArrowRight,
-  Calendar as CalendarIcon,
   Clock,
   GitBranch,
   Info,
@@ -12,32 +11,17 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { jobsApi, type SyncRunDirection } from '@/api/jobs';
+import DateTimeFieldControl, {
+  combineDateAndTime24,
+  isValidTime24Input,
+} from '@/components/sync/DateTimeFieldControl';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
-import { cn } from '@/lib/utils';
 import type { Job, SyncEstimate } from '@/types';
-
-// Combines a calendar day with a separate "HH:mm" time input into one instant.
-function combineDateTime(
-  date: Date | undefined,
-  time: string,
-): Date | undefined {
-  if (!date) return undefined;
-  const [hours, minutes] = time.split(':').map(Number);
-  const combined = new Date(date);
-  combined.setHours(hours || 0, minutes || 0, 0, 0);
-  return combined;
-}
 
 function fmtDuration(sec: number | null | undefined): string {
   if (sec == null) return '—';
@@ -154,17 +138,35 @@ export default function SyncAllTab({
     trimmedCustomerId !== '' &&
     parsedStartingCustomerId === undefined;
 
+  const startDateInvalid =
+    !isDataformaCustomers && !!startDate && !isValidTime24Input(startTime);
+  const endDateInvalid =
+    !isDataformaCustomers && !!endDate && !isValidTime24Input(endTime);
+
   // Keep these values stable while the parent renders the action footer.
   const startDateTime = useMemo(
-    () => combineDateTime(startDate, startTime),
+    () => combineDateAndTime24(startDate, startTime),
     [startDate, startTime],
   );
   const endDateTime = useMemo(
-    () => combineDateTime(endDate, endTime),
+    () => combineDateAndTime24(endDate, endTime),
     [endDate, endTime],
   );
 
-  const handleStartDateChange = (d?: Date) => {
+  const rangeError =
+    !isDataformaCustomers &&
+    !startDateInvalid &&
+    !endDateInvalid &&
+    startDateTime &&
+    endDateTime &&
+    startDateTime >= endDateTime
+      ? 'End Date & time must be after Start Date & time'
+      : null;
+
+  const hasDateTimeError =
+    startDateInvalid || endDateInvalid || Boolean(rangeError);
+
+  const handleStartDateChange = (d: Date | undefined) => {
     setStartDate(d);
     setAttempted(false);
   };
@@ -172,7 +174,7 @@ export default function SyncAllTab({
     setStartTime(t);
     setAttempted(false);
   };
-  const handleEndDateChange = (d?: Date) => {
+  const handleEndDateChange = (d: Date | undefined) => {
     setEndDate(d);
     setAttempted(false);
   };
@@ -182,7 +184,7 @@ export default function SyncAllTab({
   };
 
   const handleCheck = async () => {
-    if (invalidCustomerId) return;
+    if (invalidCustomerId || hasDateTimeError) return;
     setChecking(true);
     setCheckError(false);
     setAttempted(false);
@@ -213,7 +215,7 @@ export default function SyncAllTab({
   };
 
   const handleRunSync = () => {
-    if (invalidCustomerId) return;
+    if (invalidCustomerId || hasDateTimeError) return;
     setSyncTriggered(true);
     if (isDataformaCustomers) {
       onConfirm(
@@ -254,14 +256,16 @@ export default function SyncAllTab({
       <Button
         variant="outline"
         onClick={handleCheck}
-        disabled={checking || invalidCustomerId}
+        disabled={checking || invalidCustomerId || hasDateTimeError}
       >
         {checking ? <Spinner /> : <Search />}
         {checking ? 'Checking…' : 'Check records'}
       </Button>
       <Button
         onClick={handleRunSync}
-        disabled={pipelineBlocked || disabled || invalidCustomerId}
+        disabled={
+          pipelineBlocked || disabled || invalidCustomerId || hasDateTimeError
+        }
       >
         <RotateCcw /> Run sync now
       </Button>
@@ -276,6 +280,7 @@ export default function SyncAllTab({
     checking,
     startDateTime,
     endDateTime,
+    hasDateTimeError,
     startingCustomerIdInput,
     invalidCustomerId,
     pipelineBlocked,
@@ -405,94 +410,37 @@ export default function SyncAllTab({
         </FieldGroup>
       ) : (
         <FieldGroup className="gap-2.5">
-          <div className="grid gap-2.5 md:grid-cols-2">
-            <Field className="space-y-1">
-              <FieldLabel className="text-xs">Start Date</FieldLabel>
-              <div className="flex gap-2">
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
-                        !startDate && 'text-muted-foreground',
-                      )}
-                    >
-                      <CalendarIcon className="size-3.5 shrink-0" />
-                      <span className="truncate">
-                        {startDate
-                          ? format(startDate, 'MMM d, yyyy')
-                          : 'Start date'}
-                      </span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={startDate}
-                      onSelect={handleStartDateChange}
-                      disabled={(d) =>
-                        d > new Date() || (!!endDate && d > endDate)
-                      }
-                    />
-                  </PopoverContent>
-                </Popover>
-                <Input
-                  type="time"
-                  className="h-8 w-24 shrink-0 text-xs"
-                  value={startTime}
-                  onChange={(e) => handleStartTimeChange(e.target.value)}
-                  disabled={!startDate}
-                />
-              </div>
-              <p className="text-muted-foreground text-[10px] leading-tight">
-                Leave empty to include all earlier records
-              </p>
-            </Field>
+          <div className="grid gap-3 md:grid-cols-2">
+            <DateTimeFieldControl
+              idPrefix="sync-all-start"
+              label="Start Date"
+              buttonPlaceholder="Start date"
+              timePickerLabel="Start time"
+              date={startDate}
+              time={startTime}
+              onDateChange={handleStartDateChange}
+              onTimeChange={handleStartTimeChange}
+              disabledDate={(d) =>
+                d > new Date() || (!!endDate && d > endDate)
+              }
+              helperText="Leave empty to include all earlier records"
+            />
 
-            <Field className="space-y-1">
-              <FieldLabel className="text-xs">End Date</FieldLabel>
-              <div className="flex gap-2">
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        'h-8 min-w-0 flex-1 shrink justify-start overflow-hidden text-xs font-normal',
-                        !endDate && 'text-muted-foreground',
-                      )}
-                    >
-                      <CalendarIcon className="size-3.5 shrink-0" />
-                      <span className="truncate">
-                        {endDate
-                          ? format(endDate, 'MMM d, yyyy')
-                          : 'End date'}
-                      </span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar
-                      mode="single"
-                      selected={endDate}
-                      onSelect={handleEndDateChange}
-                      disabled={(d) =>
-                        d > new Date() || (!!startDate && d < startDate)
-                      }
-                    />
-                  </PopoverContent>
-                </Popover>
-                <Input
-                  type="time"
-                  className="h-8 w-24 shrink-0 text-xs"
-                  value={endTime}
-                  onChange={(e) => handleEndTimeChange(e.target.value)}
-                  disabled={!endDate}
-                />
-              </div>
-              <p className="text-muted-foreground text-[10px] leading-tight">
-                Leave unset to sync through the current moment
-              </p>
-            </Field>
+            <DateTimeFieldControl
+              idPrefix="sync-all-end"
+              label="End Date"
+              buttonPlaceholder="End date"
+              timePickerLabel="End time"
+              date={endDate}
+              time={endTime}
+              onDateChange={handleEndDateChange}
+              onTimeChange={handleEndTimeChange}
+              disabledDate={(d) =>
+                d > new Date() || (!!startDate && d < startDate)
+              }
+              error={rangeError}
+              helperText="Leave unset to sync through the current moment"
+            />
           </div>
         </FieldGroup>
       )}
@@ -563,7 +511,7 @@ export default function SyncAllTab({
                 variant="outline"
                 size="sm"
                 onClick={handleCheck}
-                disabled={checking || invalidCustomerId}
+                disabled={checking || invalidCustomerId || hasDateTimeError}
               >
                 {checking ? <Spinner /> : <Search />}
                 {checking ? 'Checking…' : 'Check records'}
@@ -571,7 +519,12 @@ export default function SyncAllTab({
               <Button
                 size="sm"
                 onClick={handleRunSync}
-                disabled={pipelineBlocked || disabled || invalidCustomerId}
+                disabled={
+                  pipelineBlocked ||
+                  disabled ||
+                  invalidCustomerId ||
+                  hasDateTimeError
+                }
               >
                 <RotateCcw /> Run sync now
               </Button>

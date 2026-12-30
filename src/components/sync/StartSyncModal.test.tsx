@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import StartSyncModal from './StartSyncModal';
@@ -343,5 +344,95 @@ describe('StartSyncModal', () => {
     expect(
       screen.queryByText(/What records do you want to sync\?/i),
     ).not.toBeInTheDocument();
+  });
+
+  it('validates inverted time ranges and supports calendar month/year dropdowns without text date inputs in Limited run', async () => {
+    const user = userEvent.setup();
+    const limitSync = vi
+      .spyOn(jobsApi, 'limitSync')
+      .mockResolvedValue({ alreadyRunning: true });
+    render(
+      <StartSyncModal
+        projectId="project-1"
+        jobId="job-1"
+        job={{ id: 'job-1', sourceObject: 'jobs', isEnabled: true } as ExtJob}
+        sourcePlatformId="servicetitan"
+        hasBaseline={false}
+        onGoToPipeline={vi.fn()}
+        onClose={vi.fn()}
+        onRunNow={vi.fn()}
+        onLimitSyncDone={vi.fn()}
+        onSyncAll={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /filter by date range/i }),
+    );
+
+    expect(
+      screen.queryByLabelText('Start Date (YYYY-MM-DD)'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Start time (HH:mm)'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Format: YYYY-MM-DD/i)).not.toBeInTheDocument();
+
+    const startTimeInput = screen.getByLabelText('Start time');
+    const endTimeInput = screen.getByLabelText('End time');
+
+    // Pick Start Date: 2023-04-10 via calendar dropdowns + next month
+    await user.click(screen.getByRole('button', { name: /^start date$/i }));
+    await user.selectOptions(screen.getByLabelText(/choose the year/i), '2023');
+    await user.selectOptions(screen.getByLabelText(/choose the month/i), '2');
+    await user.click(screen.getByRole('button', { name: /next month/i }));
+    const startDayBtn = Array.from(
+      within(screen.getByRole('grid')).getAllByRole('button'),
+    ).find((b) => b.hasAttribute('data-day') && b.textContent === '10');
+    expect(startDayBtn).toBeDefined();
+    await user.click(startDayBtn!);
+    expect(
+      screen.getByRole('button', { name: /apr 10, 2023/i }),
+    ).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    // Pick End Date: 2023-04-10 and set End time <= Start time -> range error blocks submit
+    await user.click(screen.getByRole('button', { name: /^end date$/i }));
+    await user.selectOptions(screen.getByLabelText(/choose the year/i), '2023');
+    await user.selectOptions(screen.getByLabelText(/choose the month/i), '3');
+    const endDaySameBtn = Array.from(
+      within(screen.getByRole('grid')).getAllByRole('button'),
+    ).find((b) => b.hasAttribute('data-day') && b.textContent === '10');
+    expect(endDaySameBtn).toBeDefined();
+    await user.click(endDaySameBtn!);
+
+    fireEvent.change(startTimeInput, { target: { value: '09:30' } });
+    fireEvent.change(endTimeInput, { target: { value: '09:30' } });
+    expect(
+      screen.getByText('End Date & time must be after Start Date & time'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /start limited sync/i }),
+    ).toBeDisabled();
+
+    // Set valid time window and submit
+    fireEvent.change(startTimeInput, { target: { value: '08:15' } });
+    fireEvent.change(endTimeInput, { target: { value: '17:45' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /start limited sync/i }),
+    );
+
+    const expectedStart = new Date(2023, 3, 10, 8, 15, 0, 0).toISOString();
+    const expectedEnd = new Date(2023, 3, 10, 17, 45, 0, 0).toISOString();
+    await waitFor(() =>
+      expect(limitSync).toHaveBeenCalledWith(
+        'project-1',
+        'job-1',
+        expect.objectContaining({
+          startDate: expectedStart,
+          endDate: expectedEnd,
+        }),
+      ),
+    );
   });
 });

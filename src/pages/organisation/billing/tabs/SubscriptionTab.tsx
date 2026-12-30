@@ -105,8 +105,11 @@ export default function SubscriptionTab() {
           {pendingCancel ? (
             <div className="border-warning/30 bg-warning/10 flex items-center justify-between rounded-3xl border p-4">
               <p className="text-warning text-sm">
-                Your subscription is scheduled to cancel at the period end.
-                {razorpay && ' You can subscribe again once it ends.'}
+                {sub.cancelScheduledBy === 'super_admin'
+                  ? 'Your subscription is scheduled to cancel at the period end by Synkazo Support / Platform Admin.'
+                  : 'Your subscription is scheduled to cancel at the period end.'}
+                {razorpay &&
+                  ' Razorpay cancellations cannot be reversed — you can subscribe again once it ends.'}
               </p>
               {!razorpay && (
                 <Button onClick={doReactivate} disabled={reactivate.isPending}>

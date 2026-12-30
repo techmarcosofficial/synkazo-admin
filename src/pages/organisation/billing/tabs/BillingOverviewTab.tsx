@@ -484,6 +484,10 @@ export default function BillingOverviewTab() {
               currentPrice={currentPrice}
               hasSubscription={hasSubscription}
               pendingCancel={pendingCancel}
+              gateway={sub?.gateway ?? plan.gateway ?? null}
+              cancelScheduledBy={
+                sub?.cancelScheduledBy ?? plan.cancelScheduledBy ?? null
+              }
               pendingPlanName={pendingPlanName}
               pendingPlanChangeAt={sub?.pendingPlanChangeAt}
               creditBalance={sub?.creditBalance}

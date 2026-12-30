@@ -51,6 +51,12 @@ export interface SuperAdminOrganisationDetail {
     id: string | null;
     name: string;
     subscriptionStatus: SubscriptionStatus;
+    gateway?: 'stripe' | 'razorpay';
+    planAccessSource?:
+      | 'free'
+      | 'stripe_subscription'
+      | 'razorpay_subscription'
+      | 'manual_override';
   };
   access: {
     mode: 'super_admin_organisation_access';
@@ -358,6 +364,9 @@ export interface SuperAdminBillingOverview {
     trialPendingStart: boolean;
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
+    cancelScheduledBy?: 'super_admin' | 'customer' | null;
+    cancelScheduledAt?: string | null;
+    cancelScheduledReason?: string | null;
     overLimit: {
       projects: { count: number; limit: number | null; over: boolean };
       jobs: { count: number; limit: number | null; over: boolean };
@@ -411,6 +420,9 @@ export interface SuperAdminSubscriptionDetail {
   trialEndAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  cancelScheduledBy?: 'super_admin' | 'customer' | null;
+  cancelScheduledAt?: string | null;
+  cancelScheduledReason?: string | null;
   pendingPlanId: string | null;
   pendingPriceId: string | null;
   pendingPlanChangeAt: string | null;

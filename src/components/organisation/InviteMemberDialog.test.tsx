@@ -96,4 +96,38 @@ describe('InviteMemberDialog', () => {
       ],
     });
   });
+
+  it('offers Select all projects in ProjectMultiSelect when inviting an editor', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <InviteMemberDialog open={true} onOpenChange={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await userEvent.type(
+      screen.getByLabelText(/Email Address/i),
+      'invitee-all@example.com',
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByText('Select all projects'));
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /Send Invitation/i }),
+    );
+
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledOnce());
+    expect(mockMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: 'invitee-all@example.com',
+        projectAccess: [
+          { projectId: 'proj-1', permissions: ['read', 'write'] },
+          { projectId: 'proj-2', permissions: ['read', 'write'] },
+        ],
+      }),
+    );
+  });
 });

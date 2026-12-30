@@ -219,6 +219,7 @@ export default function InviteMemberDialog({
               <ProjectMultiSelect
                 value={selectedProjectIds}
                 onChange={handleSelectProjects}
+                allowSelectAll
               />
             </Field>
           )}

@@ -37,7 +37,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ALL_PERMISSIONS,
   GRANULAR_CAPABILITY_GROUPS,
-  PERMISSION_GROUPS,
   getPermissionsForRole,
   roleLabel,
 } from '@/lib/permissions';
@@ -76,10 +75,6 @@ export interface MemberDetailDrawerProps {
   onReactivate?: (member: MemberDetailTarget) => Promise<void> | void;
   onTransferOwnership?: (member: MemberDetailTarget) => void;
 }
-
-const EDITABLE_PERMISSION_GROUPS = PERMISSION_GROUPS.filter(
-  (group) => !['Connections', 'Team', 'Logs'].includes(group.label),
-);
 
 export default function MemberDetailDrawer({
   open,
@@ -1050,7 +1045,7 @@ export default function MemberDetailDrawer({
                   value={projectIds}
                   onChange={setProjectIds}
                   organisationId={orgId}
-                  allowSelectAll={isSuperAdminActor}
+                  allowSelectAll
                 />
               </div>
 
@@ -1068,13 +1063,9 @@ export default function MemberDetailDrawer({
                 <GranularCapabilitiesEditor
                   selected={editPerms}
                   onToggle={togglePerm}
-                  groups={
-                    isSuperAdminActor
-                      ? GRANULAR_CAPABILITY_GROUPS
-                      : EDITABLE_PERMISSION_GROUPS
-                  }
+                  groups={GRANULAR_CAPABILITY_GROUPS}
                   columns={1}
-                  showRawKeys={!isSuperAdminActor}
+                  showRawKeys={false}
                   idPrefix="perm"
                 />
               </div>

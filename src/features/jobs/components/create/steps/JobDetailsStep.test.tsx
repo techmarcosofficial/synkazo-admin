@@ -192,4 +192,30 @@ describe('JobDetailsStep Recipes', () => {
     );
     expect(screen.getByText('New & Updated')).toBeInTheDocument();
   });
+
+  it('uses Flow terminology and hides swap control for One-way sync while keeping it for Two-way sync', () => {
+    const { rerender } = render(
+      <TooltipProvider>
+        <JobDetailsStep {...defaultProps} />
+      </TooltipProvider>,
+    );
+
+    expect(screen.getByText('Flow details')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Flow Name/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Swap source and destination/i }),
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <TooltipProvider>
+        <JobDetailsStep
+          {...defaultProps}
+          config={{ ...defaultProps.config, syncDirection: 'two_way' }}
+        />
+      </TooltipProvider>,
+    );
+    expect(
+      screen.getByRole('button', { name: /Swap source and destination/i }),
+    ).toBeInTheDocument();
+  });
 });

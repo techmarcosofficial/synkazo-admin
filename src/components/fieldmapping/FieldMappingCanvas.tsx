@@ -11,7 +11,6 @@ import {
   ChevronsUpDown,
   ChevronUp,
   HelpCircle,
-  Filter,
   GripVertical,
   ListFilter,
   MoreHorizontal,
@@ -22,6 +21,7 @@ import {
   RotateCcw,
   Search,
   Settings2,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Wand2,
@@ -66,7 +66,10 @@ import FieldSettingsDrawer, {
 import QuickFieldMapper from './QuickFieldMapper';
 import ReadOnlyFieldsPanel from './ReadOnlyFieldsPanel';
 import RuleBuilderModal from './RuleBuilderModal';
-import type { ExcludeCondition } from '@/types/conditions';
+import type {
+  DestinationSkipCondition,
+  ExcludeCondition,
+} from '@/types/conditions';
 
 import { associationsApi } from '@/api/associations';
 import { PlatformIcon } from '@/components/platform';
@@ -1015,8 +1018,12 @@ interface FieldMappingCanvasProps {
    * shifts. When false (saved), all identifiers move to the top of the table.
    */
   isDirty?: boolean;
-  /** Job-level exclude conditions, checked against field names for skip badges/filters. */
+  /** Job-level exclude conditions, checked against field names for job-filter indicators. */
   excludeConditions?: ExcludeCondition[];
+  /** Job-level destination skip conditions (guards), checked against source and destination field names. */
+  destinationSkipConditions?: DestinationSkipCondition[];
+  /** Callback to open the Job-Level Skip Conditions modal from field indicators. */
+  onOpenJobFilters?: () => void;
   /** Callback when a field skip filter is added or updated from the field settings drawer. */
   onExcludeConditionsChange?: (conditions: ExcludeCondition[]) => void;
   /** Target field to focus/highlight from deep linking */
@@ -1055,6 +1062,8 @@ export default function FieldMappingCanvas({
   isFirstTime = false,
   isDirty,
   excludeConditions = [],
+  destinationSkipConditions = [],
+  onOpenJobFilters,
   onExcludeConditionsChange,
   targetField,
   targetSection,
@@ -1590,6 +1599,27 @@ export default function FieldMappingCanvas({
   }, 0);
   const totalRef = Math.max(requiredDest.length, pairCount, 1);
   const progress = Math.min(100, Math.round((readyCount / totalRef) * 100));
+
+  const activeSourceFilterFields = useMemo(() => {
+    const fields = new Set<string>();
+    for (const c of excludeConditions ?? []) {
+      if (c.enabled !== false && c.field) fields.add(c.field);
+    }
+    for (const c of destinationSkipConditions ?? []) {
+      if (c.enabled !== false && c.sourceField) fields.add(c.sourceField);
+    }
+    return fields;
+  }, [excludeConditions, destinationSkipConditions]);
+
+  const activeDestFilterFields = useMemo(() => {
+    const fields = new Set<string>();
+    for (const c of destinationSkipConditions ?? []) {
+      if (c.enabled !== false && c.destinationField) {
+        fields.add(c.destinationField);
+      }
+    }
+    return fields;
+  }, [destinationSkipConditions]);
 
   const combineNames = new Map<string, string>();
   const usedCombineNames: string[] = mappings
@@ -3724,6 +3754,32 @@ export default function FieldMappingCanvas({
                                         </Badge>
                                       )}
                                       <TypeChip type={sf?.type} />
+                                      {activeSourceFilterFields.has(
+                                        m.sourceField,
+                                      ) && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            onOpenJobFilters?.();
+                                          }}
+                                          aria-label={`Open job skip conditions for ${
+                                            m.transformType === 'combine'
+                                              ? (combineNames.get(
+                                                  m.sourceField,
+                                                ) ?? 'Combined fields')
+                                              : (sf?.label ?? m.sourceField)
+                                          }`}
+                                          title="Used in Job-Level Skip Conditions — click to edit"
+                                          className="bg-warning/15 text-warning-foreground hover:bg-warning/25 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11px] font-normal transition-colors"
+                                        >
+                                          <ShieldCheck
+                                            className="text-warning size-2.5 shrink-0"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Skip rule</span>
+                                        </button>
+                                      )}
                                     </div>
                                     <div className="text-muted-foreground truncate font-mono text-[10px]">
                                       {m.transformType === 'combine'
@@ -3838,26 +3894,23 @@ export default function FieldMappingCanvas({
                                       </span>
                                     </Badge>
                                   )}
-                                  {excludeConditions?.some(
-                                    (c) => c.field === m.sourceField,
-                                  ) && (
-                                    <Badge
-                                      variant="secondary"
-                                      size="xs"
-                                      tone="warning"
-                                      className="bg-warning/15 text-warning-foreground hover:bg-warning/25 shrink-0 cursor-pointer gap-1 border-0 font-normal"
-                                      onClick={() =>
-                                        openSettingsDrawer(
-                                          m.sourceField,
-                                          dk,
-                                          'skips',
-                                        )
-                                      }
-                                      title="Edit field filter condition"
+                                  {activeDestFilterFields.has(dk) && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onOpenJobFilters?.();
+                                      }}
+                                      aria-label={`Open job skip conditions for ${df?.label ?? dk}`}
+                                      title="Used in Job-Level Skip Conditions — click to edit"
+                                      className="bg-warning/15 text-warning-foreground hover:bg-warning/25 inline-flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11px] font-normal transition-colors"
                                     >
-                                      <Filter className="text-warning size-2.5 shrink-0" />
-                                      <span>Filter</span>
-                                    </Badge>
+                                      <ShieldCheck
+                                        className="text-warning size-2.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Skip rule</span>
+                                    </button>
                                   )}
                                   <TypeChip type={df?.type} />
                                 </div>
@@ -4229,6 +4282,10 @@ export default function FieldMappingCanvas({
           (f) => f.key === settingsDrawer?.sourceKey,
         )}
         destFieldDef={destFields.find((f) => f.key === settingsDrawer?.destKey)}
+        sourceFields={sourceFields}
+        sourceDisplayName={
+          settingsDrawer ? combineNames.get(settingsDrawer.sourceKey) : undefined
+        }
         isTwoWay={
           showDirectionToggle &&
           Boolean(settingsDrawer?.sourceKey && settingsDrawer?.destKey)

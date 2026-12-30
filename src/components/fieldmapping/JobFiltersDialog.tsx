@@ -1,4 +1,9 @@
-import { AlertCircle, Filter, ShieldAlert, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import type { FieldDef } from './FieldMappingCanvas';
@@ -47,8 +52,6 @@ export default function JobFiltersDialog({
   destinationConditions,
   onSourceChange,
   onDestinationChange,
-  onPreviewSource,
-  previewingSource,
   error,
   mappedSourceKeys,
   mappedDestinationKeys,
@@ -78,9 +81,9 @@ export default function JobFiltersDialog({
                 size="xs"
                 className="gap-1 font-medium"
               >
-                <Filter className="text-primary size-3 shrink-0" />
+                <ShieldCheck className="text-primary size-3 shrink-0" />
                 <span>
-                  {totalCount} Active Filter{totalCount !== 1 ? 's' : ''}
+                  {totalCount} Active Skip Rule{totalCount !== 1 ? 's' : ''}
                 </span>
               </Badge>
             ) : (
@@ -89,7 +92,7 @@ export default function JobFiltersDialog({
                 size="xs"
                 className="text-muted-foreground border-dashed font-normal"
               >
-                No Filters Configured
+                No Skip Rules Configured
               </Badge>
             )}
             {error && (
@@ -105,11 +108,12 @@ export default function JobFiltersDialog({
           </div>
           <DialogTitle className="text-foreground mt-1 flex items-center gap-2 text-base font-semibold">
             <ShieldCheck className="text-primary size-5" />
-            Job-Level Record Filters
+            Job-Level Skip Conditions
           </DialogTitle>
           <DialogDescription className="text-muted-foreground text-xs">
-            Filter records out of the sync process based on source conditions or
-            destination skip rules.
+            Skip matching records during sync based on source conditions or
+            destination skip rules (existing records are not modified or
+            deleted).
           </DialogDescription>
         </DialogHeader>
 
@@ -126,7 +130,7 @@ export default function JobFiltersDialog({
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              All Filters ({totalCount})
+              All Rules ({totalCount})
             </button>
             <button
               type="button"
@@ -138,8 +142,8 @@ export default function JobFiltersDialog({
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <Filter className="size-3 shrink-0" />
-              <span>Source Filters</span>
+              <SlidersHorizontal className="size-3 shrink-0" />
+              <span>Source Conditions</span>
               <Badge
                 size="xs"
                 variant="secondary"
@@ -183,8 +187,6 @@ export default function JobFiltersDialog({
             onDestinationChange={onDestinationChange}
             searchQuery={searchQuery}
             showSourceAddButton
-            onPreviewSource={onPreviewSource}
-            previewingSource={previewingSource}
             mappedSourceKeys={mappedSourceKeys}
             mappedDestinationKeys={mappedDestinationKeys}
             layout="grid"
@@ -202,8 +204,8 @@ export default function JobFiltersDialog({
           ) : (
             <span className="text-muted-foreground mr-auto text-xs">
               {totalCount === 0
-                ? 'All records will sync directly without skip filtering.'
-                : `${totalCount} filter rule${totalCount !== 1 ? 's' : ''} configured.`}
+                ? 'All records will sync without skipping.'
+                : `${totalCount} skip rule${totalCount !== 1 ? 's' : ''} configured.`}
             </span>
           )}
           <Button

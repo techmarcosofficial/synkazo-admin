@@ -336,6 +336,12 @@ export default function OrganisationBillingPage() {
             }}
             title="Schedule cancellation at period end"
             description="The subscription will remain active until the current period end date, then move to Free."
+            bodyWarning={
+              overview?.plan.gateway === 'razorpay' ||
+              overview?.plan.planAccessSource === 'razorpay_subscription'
+                ? 'Razorpay cancellations cannot be undone or reversed once scheduled. The organisation can subscribe again after the current period ends.'
+                : undefined
+            }
             actionLabel="Schedule cancellation"
             tone="warning"
             organisationName={organisation.name}
@@ -372,8 +378,8 @@ export default function OrganisationBillingPage() {
             tone="warning"
             organisationName={organisation.name}
             requiresNameConfirm={false}
-            minReasonLength={0}
-            reasonPlaceholder="Optional reason for audit log"
+            minReasonLength={10}
+            reasonPlaceholder="Why is this cancellation being reversed? (min 10 characters)"
             isSubmitting={resumeMutation.isPending}
             errorMessage={
               resumeMutation.isError
@@ -382,7 +388,7 @@ export default function OrganisationBillingPage() {
             }
             onSubmit={({ reason }) => {
               resumeMutation.mutate(
-                { reason: reason.trim() || 'Resumed by Super Admin' },
+                { reason },
                 {
                   onSuccess: () => {
                     showToast.success('Subscription resumed.');
@@ -405,8 +411,8 @@ export default function OrganisationBillingPage() {
             tone="danger"
             organisationName={organisation.name}
             requiresNameConfirm
-            minReasonLength={10}
-            reasonPlaceholder="Why is this subscription being cancelled immediately?"
+            minReasonLength={20}
+            reasonPlaceholder="Why is this subscription being cancelled immediately? (min 20 characters)"
             isSubmitting={cancelImmediateMutation.isPending}
             errorMessage={
               cancelImmediateMutation.isError
@@ -531,6 +537,7 @@ export default function OrganisationBillingPage() {
           subscriptionStatus={overview.plan.subscriptionStatus}
           cancelAtPeriodEnd={overview.plan.cancelAtPeriodEnd}
           planAccessSource={overview.plan.planAccessSource}
+          gateway={overview.plan.gateway}
           onAssignPlan={() => setAssignPlanOpen(true)}
           onToggleHold={() => {
             setHoldError(null);
@@ -652,6 +659,17 @@ export default function OrganisationBillingPage() {
                     }
                     hasSubscription={overview.plan.subscriptionStatus !== 'none'}
                     pendingCancel={overview.plan.cancelAtPeriodEnd}
+                    gateway={overview.plan.gateway ?? null}
+                    cancelScheduledBy={
+                      subscription?.cancelScheduledBy ??
+                      overview.plan.cancelScheduledBy ??
+                      null
+                    }
+                    cancelScheduledReason={
+                      subscription?.cancelScheduledReason ??
+                      overview.plan.cancelScheduledReason ??
+                      null
+                    }
                     defaultCard={subscription?.paymentMethod ?? null}
                     canManageCards={false}
                   />

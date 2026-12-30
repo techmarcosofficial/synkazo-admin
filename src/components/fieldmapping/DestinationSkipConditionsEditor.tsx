@@ -83,16 +83,24 @@ export default function DestinationSkipConditionsEditor({
             : 'bg-muted/20 border-border/60 border-b px-4 py-3',
         )}
       >
-        <div className="flex items-center gap-2">
-          <h3
-            id="destination-conditions-heading"
-            className="text-sm font-semibold"
-          >
-            Destination conditions
-          </h3>
-          <Badge variant="secondary" className="text-[11px] font-normal">
-            {conditions.length}
-          </Badge>
+        <div>
+          <div className="flex items-center gap-2">
+            <h3
+              id="destination-conditions-heading"
+              className="text-sm font-semibold"
+            >
+              Destination conditions
+            </h3>
+            <Badge variant="secondary" className="text-[11px] font-normal">
+              {conditions.length}
+            </Badge>
+          </div>
+          {embedded && (
+            <p className="text-muted-foreground mt-0.5 text-xs">
+              Checked after an existing destination record is matched; skips
+              updating that record when matched.
+            </p>
+          )}
         </div>
       </div>
 

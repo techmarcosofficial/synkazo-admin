@@ -146,6 +146,9 @@ export interface GlobalSubscriptionDetail {
     pendingPlanId: string | null;
     cancelAtPeriodEnd: boolean;
     canceledAt: string | null;
+    cancelScheduledBy?: 'super_admin' | 'customer' | null;
+    cancelScheduledAt?: string | null;
+    cancelScheduledReason?: string | null;
   } | null;
   plan: { id: string; name: string } | null;
   price: { amount: number; currency: string; interval: string } | null;

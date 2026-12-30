@@ -31,7 +31,7 @@ export default function ProjectKeyMetrics({
           icon: Database,
         },
         {
-          label: 'Active sync jobs',
+          label: 'Active sync flows',
           value: `${enabledJobCount} of ${jobs.length}`,
           tone: 'bg-muted text-muted-foreground',
           icon: BriefcaseBusiness,

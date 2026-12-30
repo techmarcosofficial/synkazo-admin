@@ -438,9 +438,10 @@ describe('MemberDetailDrawer', () => {
     );
   });
 
-  it('keeps org admin Role & Permissions copy and raw keys unchanged', async () => {
+  it('allows org admins to select all projects, toggle Manage Connections, and view clean capability labels without exposing Super Admin role', async () => {
     authState.currentUser.role = 'org_admin';
-    renderDrawer({ isSuperAdmin: false });
+    const onOpenChange = vi.fn();
+    renderDrawer({ isSuperAdmin: false, onOpenChange });
 
     await userEvent.click(
       screen.getByRole('tab', { name: /Role & Permissions/i }),
@@ -449,13 +450,31 @@ describe('MemberDetailDrawer', () => {
     expect(
       screen.getByText(/Only the selected projects will be accessible/i),
     ).toBeInTheDocument();
-    expect(screen.getByText('project.view')).toBeInTheDocument();
-    expect(
-      screen.queryByLabelText('Manage Connections'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Super Admin')).not.toBeInTheDocument();
+    expect(screen.queryByText('project.view')).not.toBeInTheDocument();
+    expect(screen.queryByText('connection.manage')).not.toBeInTheDocument();
+
+    const manageConnections = screen.getByLabelText('Manage Connections');
+    expect(manageConnections).not.toBeChecked();
+    await userEvent.click(manageConnections);
+    expect(manageConnections).toBeChecked();
 
     await userEvent.click(screen.getByRole('combobox'));
-    expect(screen.queryByText('Select all projects')).not.toBeInTheDocument();
+    const selectAllOption = await screen.findByText('Select all projects');
+    await userEvent.click(selectAllOption);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledOnce());
+    expect(mockMutateAsync.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({
+        permissions: expect.arrayContaining(['connection.manage']),
+        projectAccess: [
+          { projectId: 'proj-1', permissions: ['read', 'write'] },
+          { projectId: 'proj-2', permissions: ['read', 'write'] },
+        ],
+      }),
+    );
   });
 
   it('supports setting password manually with validation for org admin', async () => {

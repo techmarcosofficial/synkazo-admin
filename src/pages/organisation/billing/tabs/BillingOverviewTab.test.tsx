@@ -321,4 +321,44 @@ describe('BillingOverviewTab', () => {
     expect(screen.getByTestId('stripe-change-plan-form')).toBeInTheDocument();
     expect(screen.queryByTestId('razorpay-change-plan-form')).not.toBeInTheDocument();
   });
+
+  it('shows Synkazo Support / Platform Admin attribution without leaking internal admin reason on pending cancel', () => {
+    const prevPlan = { ...mocks.plan };
+    const prevSub = { ...mocks.subscription };
+    mocks.plan = {
+      ...mocks.plan,
+      subscriptionStatus: 'pending_cancel',
+      cancelAtPeriodEnd: true,
+      cancelScheduledBy: 'super_admin',
+    } as typeof mocks.plan;
+    mocks.subscription = {
+      ...mocks.subscription,
+      gateway: 'razorpay',
+      status: 'pending_cancel',
+      cancelAtPeriodEnd: true,
+      cancelScheduledBy: 'super_admin',
+      cancelScheduledReason: 'Internal secret admin reason',
+    } as typeof mocks.subscription;
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/organization/billing?section=overview']}>
+          <BillingOverviewTab />
+        </MemoryRouter>,
+      );
+
+      expect(
+        screen.getByText(/by Synkazo Support \/ Platform Admin\./i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(/Razorpay cancellations cannot be reversed\./i),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Internal secret admin reason/i),
+      ).not.toBeInTheDocument();
+    } finally {
+      mocks.plan = prevPlan;
+      mocks.subscription = prevSub;
+    }
+  });
 });

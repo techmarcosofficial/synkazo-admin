@@ -389,4 +389,77 @@ describe('OrganisationBillingPage', () => {
     fireEvent.click(dismissBtn);
     expect(screen.queryByText('Over-plan resources')).not.toBeInTheDocument();
   });
+
+  it('requires min 10 characters on Resume and min 20 characters on Cancel immediately dialogs', async () => {
+    mocks.overview = {
+      ...overviewFixture,
+      plan: {
+        ...overviewFixture.plan,
+        gateway: 'stripe',
+        subscriptionStatus: 'pending_cancel',
+        cancelAtPeriodEnd: true,
+        cancelScheduledBy: 'super_admin',
+        cancelScheduledReason: 'Customer requested period end stop',
+      },
+    };
+    renderPage();
+
+    expect(
+      await screen.findByText(/by Super Admin\./i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Reason: Customer requested period end stop/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Reason: Customer requested period end stop/i),
+    ).toHaveClass('break-words', '[overflow-wrap:anywhere]');
+
+    fireEvent.click(screen.getByRole('button', { name: /resume subscription/i }));
+    expect(await screen.findByText(/\(min 10 characters\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/min 0 characters/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel immediately/i }));
+    expect(await screen.findByText(/\(min 20 characters\)/i)).toBeInTheDocument();
+  });
+
+  it('hides Resume subscription and warns on Schedule cancellation for Razorpay subscriptions', async () => {
+    mocks.overview = {
+      ...overviewFixture,
+      plan: {
+        ...overviewFixture.plan,
+        gateway: 'razorpay',
+        planAccessSource: 'razorpay_subscription',
+        subscriptionStatus: 'pending_cancel',
+        cancelAtPeriodEnd: true,
+      },
+    };
+    renderPage();
+
+    expect(await screen.findByText(/Razorpay cancellations cannot be reversed\./i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /resume subscription/i }),
+    ).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.overview = {
+      ...overviewFixture,
+      plan: {
+        ...overviewFixture.plan,
+        gateway: 'razorpay',
+        planAccessSource: 'razorpay_subscription',
+        subscriptionStatus: 'active',
+        cancelAtPeriodEnd: false,
+      },
+    };
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /cancel at period end/i }),
+    );
+    expect(
+      await screen.findByText(
+        /Razorpay cancellations cannot be undone or reversed once scheduled\./i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

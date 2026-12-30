@@ -56,7 +56,7 @@ export function FieldMappingWorkspaceHeader({
                 className="h-8 gap-1.5 text-xs font-medium"
               >
                 <ShieldCheck className="text-primary size-3.5" />
-                <span>Job Filters</span>
+                <span>Skip Conditions</span>
                 {filtersCount != null && filtersCount > 0 && (
                   <Badge variant="secondary" size="xs" className="ml-1 text-[10px]">
                     {filtersCount}

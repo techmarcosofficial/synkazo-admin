@@ -1030,7 +1030,7 @@ export const CreateJobForm = forwardRef<
   }
 
   const summaryItems: [string, string][] = [
-    ['Job Name', config.name],
+    ['Flow Name', config.name],
     [
       'Source',
       `${platforms.find((p) => p.platformId === config.sourcePlatform)?.label ?? config.sourcePlatform} · ${getObjLabel(config.sourcePlatform, config.sourceObject)}`,

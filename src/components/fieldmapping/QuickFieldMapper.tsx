@@ -257,10 +257,10 @@ export default function QuickFieldMapper({
             <Sparkles className="size-3.5" />
           </div>
           <span className="text-foreground text-xs font-semibold">
-            Quick Map Field
+            Map Fields
           </span>
           <span className="text-muted-foreground text-xs">
-            — Select source & target in 1 step
+            — Select source and destination fields.
           </span>
         </div>
 

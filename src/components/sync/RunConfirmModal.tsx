@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
 import type { InitialSyncPeriod } from '@/features/jobs/hooks';
 import type { Job, ProjectEnvironment, SyncEstimate } from '@/types';
 
@@ -275,7 +276,12 @@ export default function RunConfirmModal({
       {pipelineAlert}
 
       <div className="overflow-hidden rounded-4xl border">
-        <div className="bg-muted/40 flex items-center gap-3 border-b px-4 py-3">
+        <div
+          className={cn(
+            'bg-muted/40 flex items-center gap-3 px-4 py-3',
+            (!isFirstSync || estimateLoading || estimateError) && 'border-b',
+          )}
+        >
           <Clock className="text-muted-foreground size-3.5 shrink-0" />
           <span className="text-muted-foreground text-xs">Last synced</span>
           <div className="ml-auto text-right">
@@ -288,72 +294,64 @@ export default function RunConfirmModal({
           </div>
         </div>
 
-        <div className="bg-muted/40 space-y-2 px-4 py-3">
-          {!isFirstSync && lastSyncedFull && (
-            <p className="text-muted-foreground text-[10px]">
-              This will only sync records created or updated since the last sync
-              date. Looking for changes after:{' '}
-              <strong className="text-foreground">{lastSyncedFull}</strong>
-            </p>
-          )}
-          {estimateLoading ? (
-            <div className="text-muted-foreground flex items-center gap-2.5">
-              <Spinner className="size-3.5" />
-              <span className="text-xs">Estimating records to sync…</span>
-            </div>
-          ) : estimateError ? (
-            <div className="text-muted-foreground flex items-center gap-2.5 text-xs">
-              <Database className="size-3.5 shrink-0" />
-              <span>
-                Could not estimate record count — sync will proceed normally.
-              </span>
-            </div>
-          ) : isFirstSync ? (
-            <div className="flex items-start gap-2.5 text-xs">
-              <AlertTriangle className="text-warning mt-0.5 size-3.5 shrink-0" />
-              <span>
-                No baseline yet — this will return{' '}
-                <strong className="text-foreground">0 records</strong>. Run{' '}
-                <strong className="text-foreground">Sync All Records</strong>{' '}
-                first to establish one.
-              </span>
-            </div>
-          ) : countAvailable ? (
-            <div className="space-y-1.5">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
-                <Row
-                  label="Records to sync"
-                  value={(estimate.totalRecords ?? 0).toLocaleString()}
-                />
-                <Row
-                  label="Est. time"
-                  value={fmtDuration(estimate.estimatedSeconds)}
-                />
-              </div>
+        {(!isFirstSync || estimateLoading || estimateError) && (
+          <div className="bg-muted/40 space-y-2 px-4 py-3">
+            {!isFirstSync && lastSyncedFull && (
               <p className="text-muted-foreground text-[10px]">
-                Changed since last sync · {estimate.ratePerSec} rec/s
+                This will only sync records created or updated since the last sync
+                date. Looking for changes after:{' '}
+                <strong className="text-foreground">{lastSyncedFull}</strong>
               </p>
-            </div>
-          ) : (
-            <div className="flex items-start gap-2.5 text-xs">
-              <AlertTriangle className="text-warning mt-0.5 size-3.5 shrink-0" />
-              <span>
-                Exact count unavailable — will sync all records changed since
-                last sync.
-                {estimate?.estimatedSeconds != null && (
-                  <>
-                    {' '}
-                    Est.{' '}
-                    <strong className="text-foreground">
-                      {fmtDuration(estimate.estimatedSeconds)}
-                    </strong>
-                    .
-                  </>
-                )}
-              </span>
-            </div>
-          )}
-        </div>
+            )}
+            {estimateLoading ? (
+              <div className="text-muted-foreground flex items-center gap-2.5">
+                <Spinner className="size-3.5" />
+                <span className="text-xs">Estimating records to sync…</span>
+              </div>
+            ) : estimateError ? (
+              <div className="text-muted-foreground flex items-center gap-2.5 text-xs">
+                <Database className="size-3.5 shrink-0" />
+                <span>
+                  Could not estimate record count — sync will proceed normally.
+                </span>
+              </div>
+            ) : countAvailable ? (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                  <Row
+                    label="Records to sync"
+                    value={(estimate.totalRecords ?? 0).toLocaleString()}
+                  />
+                  <Row
+                    label="Est. time"
+                    value={fmtDuration(estimate.estimatedSeconds)}
+                  />
+                </div>
+                <p className="text-muted-foreground text-[10px]">
+                  Changed since last sync · {estimate.ratePerSec} rec/s
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2.5 text-xs">
+                <AlertTriangle className="text-warning mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  Exact count unavailable — will sync all records changed since
+                  last sync.
+                  {estimate?.estimatedSeconds != null && (
+                    <>
+                      {' '}
+                      Est.{' '}
+                      <strong className="text-foreground">
+                        {fmtDuration(estimate.estimatedSeconds)}
+                      </strong>
+                      .
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {hasCheckpoint && (
@@ -409,8 +407,7 @@ export default function RunConfirmModal({
                   ? customSince
                     ? `The schedule will start from ${format(new Date(customSince), 'MMM d, yyyy · h:mm a')}.`
                     : 'Pick a date and time to start the schedule from.'
-                  : `The schedule will start from ${INITIAL_SYNC_PERIOD_OPTIONS.find((o) => o.value === initialSyncPeriod)?.label.toLowerCase()} instead of right now.`}{' '}
-              For historical data, use <strong>Sync All</strong> first.
+                  : `The schedule will start from ${INITIAL_SYNC_PERIOD_OPTIONS.find((o) => o.value === initialSyncPeriod)?.label.toLowerCase()} instead of right now.`}
             </AlertDescription>
           </Alert>
         </FieldGroup>

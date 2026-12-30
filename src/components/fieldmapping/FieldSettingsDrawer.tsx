@@ -33,6 +33,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { combineMappingName, type CombineConfig } from '@/lib/combineFields';
 import type { Rule } from '@/lib/ruleEngine';
 import { validateRules } from '@/lib/ruleValidation';
 import { cn } from '@/lib/utils';
@@ -78,6 +79,8 @@ export interface FieldSettingsDrawerProps {
   destKey: string | null;
   sourceFieldDef?: FieldDef;
   destFieldDef?: FieldDef;
+  sourceFields?: FieldDef[];
+  sourceDisplayName?: string;
   isTwoWay?: boolean;
   canUseTransforms?: boolean;
   promptUpgrade?: (message: string) => void;
@@ -114,6 +117,8 @@ export default function FieldSettingsDrawer({
   destKey,
   sourceFieldDef,
   destFieldDef,
+  sourceFields,
+  sourceDisplayName,
   isTwoWay = false,
   canUseTransforms = true,
   promptUpgrade,
@@ -225,7 +230,19 @@ export default function FieldSettingsDrawer({
     onOpenChange(false);
   };
 
-  const sourceName = sourceFieldDef?.label || sourceKey || 'Constant value';
+  const combinedSourceName =
+    mapping.transformType === 'combine' && mapping.transformConfig
+      ? combineMappingName(
+          mapping.transformConfig as unknown as CombineConfig,
+          sourceFields ?? [],
+        )
+      : undefined;
+  const sourceName =
+    sourceFieldDef?.label ||
+    sourceDisplayName ||
+    combinedSourceName ||
+    sourceKey ||
+    'Constant value';
   const destName = destFieldDef?.label || destKey || 'Constant value';
   const emptyIsSet =
     onEmpty !== 'none' || (isTwoWay && reverseOnEmpty !== 'none');

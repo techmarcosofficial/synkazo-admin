@@ -54,6 +54,9 @@ export interface UpcomingBillingAndPaymentCardProps {
   currentPrice?: { amount: number; currency: string } | null;
   hasSubscription: boolean;
   pendingCancel?: boolean;
+  gateway?: 'stripe' | 'razorpay' | string | null;
+  cancelScheduledBy?: 'super_admin' | 'customer' | null;
+  cancelScheduledReason?: string | null;
   pendingPlanName?: string | null;
   pendingPlanChangeAt?: string | null;
   creditBalance?: number | null;
@@ -77,6 +80,9 @@ export default function UpcomingBillingAndPaymentCard({
   currentPrice,
   hasSubscription,
   pendingCancel = false,
+  gateway,
+  cancelScheduledBy = null,
+  cancelScheduledReason = null,
   pendingPlanName,
   pendingPlanChangeAt,
   creditBalance,
@@ -134,27 +140,59 @@ export default function UpcomingBillingAndPaymentCard({
 
       <CardContent className="space-y-4">
         {/* ── Contextual Lifecycle Alerts ─────────────────────────────────── */}
-        {pendingCancel && (
-          <div className="border-warning/30 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="text-warning size-4 shrink-0" />
-              <p className="text-warning text-xs font-medium">
-                Subscription scheduled to cancel on {formatDate(renewalDate)}.
-              </p>
+        {pendingCancel && (() => {
+          const isRazorpay = gateway === 'razorpay';
+          const scheduledByAdmin = cancelScheduledBy === 'super_admin';
+          const dateLabel = formatDate(renewalDate);
+          const cancelMessage = scheduledByAdmin
+            ? variant === 'tenant'
+              ? `Subscription scheduled to cancel on ${dateLabel} by Synkazo Support / Platform Admin.`
+              : `Subscription scheduled to cancel on ${dateLabel} by Super Admin.`
+            : variant === 'superadmin' && cancelScheduledBy === 'customer'
+              ? `Subscription scheduled to cancel on ${dateLabel} by customer.`
+              : `Subscription scheduled to cancel on ${dateLabel}.`;
+
+          return (
+            <div className="border-warning/30 bg-warning/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <AlertTriangle className="text-warning mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="text-warning text-xs font-medium break-words [overflow-wrap:anywhere]">
+                    {cancelMessage}
+                  </p>
+                  {variant === 'superadmin' &&
+                  scheduledByAdmin &&
+                  cancelScheduledReason ? (
+                    <p className="text-warning/90 text-xs break-words [overflow-wrap:anywhere]">
+                      Reason: {cancelScheduledReason}
+                    </p>
+                  ) : null}
+                  {isRazorpay ? (
+                    <p className="text-warning/90 text-xs break-words [overflow-wrap:anywhere]">
+                      Razorpay cancellations cannot be reversed.{' '}
+                      {variant === 'tenant'
+                        ? 'You can subscribe again after the current period ends.'
+                        : 'The organisation can subscribe again after the current period ends.'}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {onReactivateSubscription && (
+                <Button
+                  size="sm"
+                  className="rounded-lg h-7 text-xs"
+                  onClick={onReactivateSubscription}
+                  disabled={isReactivating}
+                >
+                  {isReactivating && (
+                    <Loader2 className="mr-1.5 size-3 animate-spin" />
+                  )}
+                  Reactivate
+                </Button>
+              )}
             </div>
-            {onReactivateSubscription && (
-              <Button
-                size="sm"
-                className="rounded-lg h-7 text-xs"
-                onClick={onReactivateSubscription}
-                disabled={isReactivating}
-              >
-                {isReactivating && <Loader2 className="mr-1.5 size-3 animate-spin" />}
-                Reactivate
-              </Button>
-            )}
-          </div>
-        )}
+          );
+        })()}
 
         {pendingPlanName && pendingPlanChangeAt && (
           <div className="border-info/30 bg-info/10 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">

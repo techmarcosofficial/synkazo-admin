@@ -219,11 +219,19 @@ export default function ExcludeConditionsEditor({
                 : 'bg-muted/20 border-border/60 border-b px-4 py-3',
             )}
           >
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold">Source conditions</h3>
-              <Badge variant="secondary" className="text-[11px] font-normal">
-                {conditions.length}
-              </Badge>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold">Source conditions</h3>
+                <Badge variant="secondary" className="text-[11px] font-normal">
+                  {conditions.length}
+                </Badge>
+              </div>
+              {embedded && (
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  Checked against incoming source data before mapping; matching
+                  records are skipped during sync.
+                </p>
+              )}
             </div>
 
             <div className="border-border/80 bg-muted/40 inline-flex rounded-xl border p-0.5 text-xs">

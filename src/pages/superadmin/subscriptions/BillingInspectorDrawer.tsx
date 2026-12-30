@@ -100,9 +100,11 @@ function MetricField({
   value: string | null | undefined;
 }) {
   return (
-    <div className="space-y-0.5">
+    <div className="min-w-0 space-y-0.5">
       <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="text-foreground text-sm font-medium">{value || '—'}</dd>
+      <dd className="text-foreground text-sm font-medium break-words [overflow-wrap:anywhere]">
+        {value || '—'}
+      </dd>
     </div>
   );
 }
@@ -397,12 +399,23 @@ export default function BillingInspectorDrawer({
                         label="Cancellation"
                         value={
                           subscription.data.subscription?.cancelAtPeriodEnd
-                            ? 'Scheduled at period end'
+                            ? subscription.data.subscription.cancelScheduledBy === 'super_admin'
+                              ? 'Scheduled at period end (by Super Admin)'
+                              : subscription.data.subscription.cancelScheduledBy === 'customer'
+                                ? 'Scheduled at period end (by customer)'
+                                : 'Scheduled at period end'
                             : subscription.data.subscription?.canceledAt
                               ? `Cancelled ${formatBillingDate(subscription.data.subscription.canceledAt)}`
                               : 'Not scheduled'
                         }
                       />
+                      {subscription.data.subscription?.cancelAtPeriodEnd &&
+                      subscription.data.subscription.cancelScheduledReason ? (
+                        <MetricField
+                          label="Cancellation reason"
+                          value={subscription.data.subscription.cancelScheduledReason}
+                        />
+                      ) : null}
                     </dl>
                   </section>
 

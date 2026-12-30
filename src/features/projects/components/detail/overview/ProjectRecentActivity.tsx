@@ -89,7 +89,7 @@ export default function ProjectRecentActivity({
           <EmptyState
             icon={Clock3}
             title="No activity yet"
-            description="Sync activity will appear here once a sync job runs."
+            description="Sync activity will appear here once a sync flow runs."
           />
         ) : (
           rows.map((log) => {

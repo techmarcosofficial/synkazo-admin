@@ -17,7 +17,7 @@ describe('JobFiltersDialog', () => {
     { key: 'customer_email', label: 'Customer Email', type: 'string' },
   ];
 
-  it('renders title, segmented switcher, and done button without card-in-card nesting', () => {
+  it('renders skip-condition terminology with no visible filter wording and no Preview matches button', () => {
     render(
       <JobFiltersDialog
         open={true}
@@ -32,14 +32,28 @@ describe('JobFiltersDialog', () => {
       />,
     );
 
-    expect(screen.getByText('Job-Level Record Filters')).toBeInTheDocument();
-    expect(screen.getByText('All Filters (0)')).toBeInTheDocument();
-    expect(screen.getByText('Source Filters')).toBeInTheDocument();
+    expect(screen.getByText('Job-Level Skip Conditions')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Skip matching records during sync/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('No Skip Rules Configured')).toBeInTheDocument();
+    expect(screen.getByText('All Rules (0)')).toBeInTheDocument();
+    expect(screen.getByText('Source Conditions')).toBeInTheDocument();
     expect(screen.getByText('Destination Guards')).toBeInTheDocument();
+    expect(
+      screen.getByText('All records will sync without skipping.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Preview matches/i }),
+    ).not.toBeInTheDocument();
+
+    const dialogText = screen.getByRole('dialog').textContent ?? '';
+    expect(dialogText).not.toMatch(/\bfilters?(?:ing)?\b/i);
   });
 
-  it('allows switching between tabs (All, Source Filters, Destination Guards)', () => {
+  it('allows switching between tabs and preserving Match All / Match Any with no filter wording', () => {
+    const onSourceChange = vi.fn();
     render(
       <JobFiltersDialog
         open={true}
@@ -57,17 +71,30 @@ describe('JobFiltersDialog', () => {
             destinationField: 'customer_email',
           },
         ]}
-        onSourceChange={vi.fn()}
+        onSourceChange={onSourceChange}
         onDestinationChange={vi.fn()}
       />,
     );
 
-    // Initial state: Both are visible under 'All Filters'
+    expect(screen.getByText('2 Active Skip Rules')).toBeInTheDocument();
+    expect(screen.getByText('2 skip rules configured.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Preview matches/i }),
+    ).not.toBeInTheDocument();
+
+    const dialogText = screen.getByRole('dialog').textContent ?? '';
+    expect(dialogText).not.toMatch(/\bfilters?(?:ing)?\b/i);
+
+    // Initial state: Both are visible under 'All Rules'
     expect(screen.getByText('Source conditions')).toBeInTheDocument();
     expect(screen.getByText('Destination conditions')).toBeInTheDocument();
 
-    // Click 'Source Filters'
-    fireEvent.click(screen.getByRole('button', { name: /Source Filters/i }));
+    // Match All -> Match Any still works
+    fireEvent.click(screen.getByRole('button', { name: 'Match Any' }));
+    expect(onSourceChange).toHaveBeenCalledWith(expect.any(Array), 'OR');
+
+    // Click 'Source Conditions'
+    fireEvent.click(screen.getByRole('button', { name: /Source Conditions/i }));
     expect(screen.getByText('Source conditions')).toBeInTheDocument();
     expect(
       screen.queryByText('Destination conditions'),
@@ -82,11 +109,10 @@ describe('JobFiltersDialog', () => {
   });
 
   it('displays validation error and disables Done button when error is passed', () => {
-    const onOpenChange = vi.fn();
     render(
       <JobFiltersDialog
         open={true}
-        onOpenChange={onOpenChange}
+        onOpenChange={vi.fn()}
         sourceFields={mockSourceFields}
         destinationFields={mockDestinationFields}
         sourceConditions={[{ field: '', operator: 'equals', value: 'test' }]}
@@ -120,9 +146,7 @@ describe('JobFiltersDialog', () => {
       />,
     );
 
-    // Inline field validation indicator should appear
     expect(screen.getByText('Please select a field')).toBeInTheDocument();
-    // Inline comparison value validation indicator should appear for 'equals'
     expect(screen.getByText('Comparison value required')).toBeInTheDocument();
   });
 });

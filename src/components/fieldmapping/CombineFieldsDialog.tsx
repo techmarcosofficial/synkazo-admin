@@ -64,6 +64,11 @@ export interface CombineFieldsDialogProps {
   initial?: { destinationField: string; config: CombineConfig } | null;
 }
 
+const EMPTY_COMBINE_SLOTS = (): CombineComponent[] => [
+  { type: 'field', value: '' },
+  { type: 'field', value: '' },
+];
+
 export default function CombineFieldsDialog({
   open,
   onOpenChange,
@@ -72,14 +77,12 @@ export default function CombineFieldsDialog({
   onApply,
   initial,
 }: CombineFieldsDialogProps) {
-  const initialFields = useMemo(() => sourceFields.slice(0, 2), [sourceFields]);
-
   const [destinationField, setDestinationField] = useState('');
   const [name, setName] = useState('');
   const [separator, setSeparator] = useState<CombineSeparator>('space');
   const [customSeparator, setCustomSeparator] = useState('');
   const [components, setComponents] = useState<CombineComponent[]>(
-    initialFields.map((field) => ({ type: 'field', value: field.key })),
+    EMPTY_COMBINE_SLOTS,
   );
   const [samples, setSamples] = useState<Record<string, string>>({});
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -101,23 +104,25 @@ export default function CombineFieldsDialog({
       setComponents(
         fieldComponents.length >= 2
           ? fieldComponents
-          : initialFields.map((field) => ({ type: 'field', value: field.key })),
+          : [
+              ...fieldComponents,
+              ...Array.from(
+                { length: Math.max(0, 2 - fieldComponents.length) },
+                () => ({ type: 'field' as const, value: '' }),
+              ),
+            ],
       );
     } else {
       setDestinationField('');
       setName('');
       setSeparator('space');
       setCustomSeparator('');
-      setComponents(
-        sourceFields
-          .slice(0, 2)
-          .map((field) => ({ type: 'field', value: field.key })),
-      );
+      setComponents(EMPTY_COMBINE_SLOTS());
     }
     setSamples({});
     setDraggedIndex(null);
     setDragOverIndex(null);
-  }, [initial, open, sourceFields, initialFields]);
+  }, [initial, open]);
 
   const fieldKeys = useMemo(
     () =>
@@ -125,6 +130,10 @@ export default function CombineFieldsDialog({
         .filter((component) => component.type === 'field')
         .map((component) => component.value),
     [components],
+  );
+  const selectedFieldKeys = useMemo(
+    () => fieldKeys.filter(Boolean),
+    [fieldKeys],
   );
 
   const duplicateKeys = useMemo(() => {
@@ -139,16 +148,19 @@ export default function CombineFieldsDialog({
   }, [fieldKeys]);
 
   const hasDuplicates = duplicateKeys.size > 0;
-  const allFieldsChosen = fieldKeys.length >= 2 && fieldKeys.every(Boolean);
+  const allFieldsChosen =
+    selectedFieldKeys.length >= 2 && fieldKeys.every(Boolean);
   const valid = Boolean(destinationField) && allFieldsChosen && !hasDuplicates;
 
   const validationMessage = useMemo(() => {
-    if (!destinationField) return 'Select a target destination field';
-    if (fieldKeys.length < 2) return 'Add at least 2 source fields to combine';
+    if (fieldKeys.length < 2 || selectedFieldKeys.length < 2) {
+      return 'At least 2 source fields must be selected';
+    }
     if (fieldKeys.some((k) => !k)) return 'Choose a source field for every slot';
     if (hasDuplicates) return 'Duplicate source field selected in pipeline';
+    if (!destinationField) return 'Select a target destination field';
     return null;
-  }, [destinationField, fieldKeys, hasDuplicates]);
+  }, [destinationField, fieldKeys, selectedFieldKeys.length, hasDuplicates]);
 
   const config = useMemo<CombineConfig>(
     () => ({
@@ -172,13 +184,7 @@ export default function CombineFieldsDialog({
   };
 
   const addField = () => {
-    // Pick the first unselected source field if available
-    const selected = new Set(fieldKeys);
-    const available = sourceFields.find((f) => !selected.has(f.key));
-    setComponents((current) => [
-      ...current,
-      { type: 'field', value: available ? available.key : '' },
-    ]);
+    setComponents((current) => [...current, { type: 'field', value: '' }]);
   };
 
   // Preview combined output
@@ -210,19 +216,14 @@ export default function CombineFieldsDialog({
       >
         {/* Fixed Header */}
         <DialogHeader className="bg-background shrink-0 border-b border-border px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <Badge
-              variant="outline"
-              className="text-muted-foreground text-[11px] font-medium"
-            >
-              Field Transform
-            </Badge>
-            {fieldKeys.length > 0 && (
+          {fieldKeys.filter(Boolean).length > 0 && (
+            <div className="flex items-center gap-2">
               <Badge className="border-0 bg-primary/10 text-primary text-[11px] font-semibold">
-                {fieldKeys.length} Source Field{fieldKeys.length !== 1 ? 's' : ''}
+                {fieldKeys.filter(Boolean).length} Source Field
+                {fieldKeys.filter(Boolean).length !== 1 ? 's' : ''}
               </Badge>
-            )}
-          </div>
+            </div>
+          )}
           <DialogTitle className="text-foreground mt-1 flex items-center gap-2 text-base font-semibold">
             <Layers className="text-primary size-5" />
             Combine Multiple Fields
@@ -443,10 +444,10 @@ export default function CombineFieldsDialog({
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          disabled={components.length <= 2}
                           onClick={() => removeField(index)}
                           aria-label={`Remove field ${index + 1}`}
-                          className="size-7 text-muted-foreground hover:text-destructive cursor-pointer disabled:opacity-30 shrink-0 rounded-lg"
+                          title={`Remove field ${index + 1}`}
+                          className="size-7 text-muted-foreground hover:text-destructive cursor-pointer shrink-0 rounded-lg"
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -473,14 +474,6 @@ export default function CombineFieldsDialog({
                   <Label className="text-xs font-semibold text-foreground">
                     Separator between fields:
                   </Label>
-                  <span className="text-[11px] text-muted-foreground font-mono">
-                    {separator === 'custom'
-                      ? customSeparator
-                        ? `"${customSeparator}"`
-                        : 'Custom'
-                      : SEPARATOR_PRESETS.find((s) => s.id === separator)
-                          ?.preview}
-                  </span>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
@@ -573,16 +566,13 @@ export default function CombineFieldsDialog({
                   </div>
                   <div>
                     <h4 className="text-xs font-semibold text-foreground">
-                      Live Combined Preview
+                      Combined Preview
                     </h4>
                     <p className="text-[11px] text-muted-foreground">
                       Interactive output trace
                     </p>
                   </div>
                 </div>
-                <Badge className="border-0 bg-primary/10 text-primary text-[10px] font-medium">
-                  Live preview
-                </Badge>
               </div>
 
               {/* Visual Formula Token Chain (Flex-Wrap, theme tokens, no shadows) */}
@@ -666,11 +656,6 @@ export default function CombineFieldsDialog({
                   <span className="text-[11px] font-semibold text-muted-foreground">
                     Resulting Destination Value:
                   </span>
-                  {previewResult && (
-                    <span className="text-[10px] text-success font-medium">
-                      ● Live Synced
-                    </span>
-                  )}
                 </div>
                 <div
                   aria-live="polite"
@@ -678,12 +663,12 @@ export default function CombineFieldsDialog({
                 >
                   <div className="min-w-0 flex-1">
                     {previewResult ? (
-                      <span className="text-xs font-semibold text-foreground font-mono break-all select-all">
+                      <span className="block text-xs font-semibold text-foreground font-mono whitespace-pre-wrap break-words select-all">
                         {previewResult}
                       </span>
                     ) : (
                       <span className="text-xs text-muted-foreground italic">
-                        {fieldKeys.length < 2
+                        {selectedFieldKeys.length < 2
                           ? 'Select at least 2 source fields'
                           : 'Enter test values below to preview'}
                       </span>
@@ -691,9 +676,6 @@ export default function CombineFieldsDialog({
                   </div>
                   {previewResult && (
                     <div className="flex items-center gap-1 shrink-0">
-                      <Badge tone="success" className="border-0 bg-success/15 text-success text-[10px] font-medium">
-                        Live Output
-                      </Badge>
                       <Button
                         type="button"
                         variant="ghost"

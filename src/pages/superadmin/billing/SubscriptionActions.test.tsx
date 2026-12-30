@@ -141,4 +141,30 @@ describe('SubscriptionActions', () => {
     // name to confirm — the input is labelled by that confirmation.
     expect(screen.getByLabelText(/to confirm/i)).toBeInTheDocument();
   });
+
+  it('hides Resume subscription and shows Razorpay irreversibility warning for Razorpay orgs', () => {
+    renderComponent({
+      subscriptionStatus: 'pending_cancel',
+      cancelAtPeriodEnd: true,
+      gateway: 'razorpay',
+    });
+    expect(
+      screen.queryByRole('button', { name: /resume subscription/i }),
+    ).toBeNull();
+
+    cleanup();
+    renderComponent({
+      subscriptionStatus: 'active',
+      cancelAtPeriodEnd: false,
+      gateway: 'razorpay',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /cancel at period end/i }),
+    );
+    expect(
+      screen.getByText(
+        /Razorpay cancellations cannot be undone or reversed once scheduled\./i,
+      ),
+    ).toBeInTheDocument();
+  });
 });
