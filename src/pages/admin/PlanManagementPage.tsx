@@ -586,8 +586,13 @@ function AddPriceDialog({
 
   const submit = async () => {
     const dollars = Number(amount);
-    if (!amount.trim() || !Number.isFinite(dollars) || dollars < 0) {
-      setAmountError('Enter a valid amount.');
+    if (
+      !amount.trim() ||
+      !Number.isFinite(dollars) ||
+      dollars < 0.1 ||
+      Math.round(dollars * 100) < 10
+    ) {
+      setAmountError('Enter an amount of at least $0.10.');
       return;
     }
     if (plan) {
@@ -665,6 +670,8 @@ function AddPriceDialog({
             <Input
               id="price-amount"
               type="number"
+              min="0.1"
+              step="0.01"
               value={amount}
               onChange={(e) => {
                 setAmount(e.target.value);

@@ -268,4 +268,40 @@ describe('PlanManagementPage', () => {
     // Tab button says "Razorpay", price rows must not render a "Razorpay" badge.
     expect(screen.getAllByText('Razorpay')).toHaveLength(1);
   });
+
+  it('rejects adding a price below $0.10 and accepts $0.10 in the Add price modal', async () => {
+    state.plans = [
+      basePlan({
+        prices: [
+          {
+            ...basePlan().prices[0],
+            razorpayPlanId: 'plan_rzp_1',
+          },
+        ],
+      }),
+    ];
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(screen.getByRole('button', { name: /Add price/i }));
+    const amountInput = screen.getByLabelText(/Amount/i);
+    await user.type(amountInput, '0.05');
+    await user.click(screen.getByRole('button', { name: 'Add price' }));
+
+    expect(
+      screen.getByText('Enter an amount of at least $0.10.'),
+    ).toBeInTheDocument();
+    expect(state.addPrice).not.toHaveBeenCalled();
+
+    await user.clear(amountInput);
+    await user.type(amountInput, '0.1');
+    await user.click(screen.getByRole('button', { name: 'Add price' }));
+
+    await waitFor(() =>
+      expect(state.addPrice).toHaveBeenCalledWith({
+        id: 'plan-1',
+        body: { amount: 10, billingInterval: 'month', discountPercent: null },
+      }),
+    );
+  });
 });
